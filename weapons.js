@@ -22,7 +22,7 @@ export const WEAPONS={
   falloff:{near:25,far:60,mult:.85},auto:false,zoom:1.4,sound:'ratchet',killReward:300,speed:.96,pen:.78},
  // Buffed hard (user, 2026-12): one-shots to ~9 m, still two-shots at mid range, faster pump, tighter pattern.
  clapper:{name:'Clapper',slot:'primary',price:1100,mag:7,reserve:35,rate:.7,dmg:22,head:1.5,pellets:9,spread:.044,
-  adsSpread:.034,moveSpread:.016,airSpread:.05,bloom:0,recoil:{up:.08,side:.02,recover:7},reload:2.3,range:34,
+  adsSpread:.034,moveSpread:.016,airSpread:.05,bloom:0,recoil:{up:.08,side:.02,recover:7},reload:.45,tube:true,range:34,
   falloff:{near:7,far:27,mult:.16},auto:false,zoom:1.1,sound:'shotgun',killReward:900,speed:.98,pen:.75},
  // One-shot body from ~15.5 m (88 * falloff >= 100), head always.
  longspring:{name:'Long Spring',slot:'primary',price:4750,mag:5,reserve:20,rate:1.35,dmg:88,head:3,pellets:1,spread:.09,
@@ -82,9 +82,17 @@ export function tickWeapon(p,dt){
  if(p.reload>0&&(p.reload-=dt)<=0){
   p.reload=0
   const a=p.ammo?.[weaponId(p)]
-  if(a&&w){const n=Math.min(w.mag-a.mag,a.reserve);a.mag+=n;a.reserve-=n}
-  at('reloaded')
+  if(a&&w?.tube){
+   // Tube magazine: one shell per `reload` seconds, each with its own click, until full or out of reserve.
+   if(a.reserve>0&&a.mag<w.mag){a.mag++;a.reserve--}
+   if(a.mag<w.mag&&a.reserve>0){p.reload=w.reload;at('reload')}else at('reloaded')
+  }else{
+   if(a&&w){const n=Math.min(w.mag-a.mag,a.reserve);a.mag+=n;a.reserve-=n}
+   at('reloaded')
+  }
  }
+ // A tube reload stops the moment you pull the trigger with a shell in.
+ if(w?.tube&&p.reload>0&&p.input?.fire&&!p.trig&&(p.ammo?.[weaponId(p)]?.mag??0)>0)p.reload=0
  return ev
 }
 export function startReload(p){

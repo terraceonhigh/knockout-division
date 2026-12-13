@@ -215,3 +215,16 @@ test('boxing gloves are part of the hitbox and turn with the robot',async()=>{
   }
  }
 })
+
+test('Clapper loads its tube one shell at a time, and a trigger pull cuts the reload short', ()=>{
+ const p={x:0,y:0,z:0,slot:'primary',weapons:{primary:'clapper'},ammo:{clapper:{mag:2,reserve:3}},input:{reload:true}}
+ const ev=[];let t=0
+ for(;t<.5;t+=1/60){ev.push(...tickWeapon(p,1/60));p.input.reload=false}
+ assert.deepEqual(p.ammo.clapper,{mag:3,reserve:2},'one shell after one shell-time')
+ assert.ok(p.reload>0,'still loading')
+ p.input.fire=true;tickWeapon(p,1/60)
+ assert.equal(p.reload,0,'trigger pull stops the reload with 3 in the tube')
+ p.input={reload:true};for(t=0;t<3;t+=1/60){ev.push(...tickWeapon(p,1/60));p.input.reload=false}
+ assert.deepEqual(p.ammo.clapper,{mag:5,reserve:0},'loads until the reserve runs out')
+ assert.equal(ev.filter(e=>e.type==='reloaded').length,1)
+})

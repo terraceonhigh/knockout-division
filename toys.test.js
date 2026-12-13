@@ -3,10 +3,12 @@ import assert from 'node:assert/strict'
 import * as T from './vendor/three.js'
 import {compile} from './level.js'
 import {maps} from './maps.js'
-import {createToys,layout,KINDS,PLACES,path} from './toys.js'
+import {createToys,layout,KINDS,PLACES,PARADE,path} from './toys.js'
+import {routeClear,base} from './modes.js'
 
 const levels=Object.fromEntries(maps.map(m=>[m.id,compile(m.graph)]))
 const draws=o=>{let n=0;o.traverse(v=>{if(v.isMesh&&v.visible!==false)n++});return n}
+const seg=(p,a,b)=>{const dx=b[0]-a[0],dz=b[1]-a[1],k=Math.max(0,Math.min(1,((p.x-a[0])*dx+(p.z-a[1])*dz)/((dx*dx+dz*dz)||1)));return Math.hypot(a[0]+dx*k-p.x,a[1]+dz*k-p.z)}
 const finite=m=>m.elements.every(Number.isFinite)
 const toysOf=(id,sound)=>createToys(T,levels[id],id,{sound})
 
@@ -59,14 +61,39 @@ test('toys stay off the plant spots, stand on real ground and keep stationary fl
    for(const [px,pz] of o.path||[])far(px,pz,y,4,kind+' path')
    if(o.zone)far(o.zone[0],o.zone[1],y,4+o.zone[2],kind+' zone')
   }
-  // The band parades through non-site rooms on one floor.
-  for(const [x,z] of P.band){
-   const a=L.areaAt(x,0.2,z)
-   assert.ok(a&&!a.tag?.startsWith('site'),`${m.id} band at ${x},${z}`)
-   far(x,z,0,8,'band')
+  for(const [px,pz] of P.band)assert.ok(L.areaAt(px,.2,pz),`${m.id} band corner ${px},${pz} on the ground floor`)
+ }
+})
+
+// The parade is a grand tour: a lap of the ground floor through mid, both halves and most rooms, clear of walls,
+// props, ramps, belts, the car lift and the other toys, passing the bomb sites only at their edges.
+test('the band parades a grand tour of the map',()=>{
+ for(const m of maps){
+  const L=levels[m.id],P=PLACES[m.id],r=path(P.band),o={},rooms=new Set(),b=[0,1].map(t=>base(L,t))
+  assert.ok(routeClear(L,P.band,.75),`${m.id} band route clear of walls, props, ramps and movers`)
+  let site=0,near=[0,0]
+  for(let s=0;s<r.total;s+=.5){
+   r.at(s,o);const a=L.areaAt(o.x,.2,o.z)
+   assert.ok(a&&a.y===0,`${m.id} band leaves the ground floor at ${o.x.toFixed(1)},${o.z.toFixed(1)}`)
+   rooms.add(a.id);if(a.tag?.startsWith('site'))site+=.5
+   for(const p of L.sites)assert.ok(Math.hypot(o.x-p.x,o.z-p.z)>3.5,`${m.id} band over plant spot ${p.name}`)
+   for(const q of [...L.belts,...L.lifts])assert.ok(Math.hypot(Math.max(q.x0-o.x,0,o.x-q.x1),Math.max(q.z0-o.z,0,o.z-q.z1))>1.5,`${m.id} band by a belt or lift`)
+   for(const [kind,x,z,,t={}] of P.toys){
+    if((t.y??0)>1||(t.at??0)>1)continue
+    const pts=t.path?(t.pingpong?t.path:[...t.path,t.path[0]]):null
+    const d=pts?Math.min(...pts.slice(1).map((q,i)=>seg(o,pts[i],q))):Math.hypot((t.zone?.[0]??x)-o.x,(t.zone?.[1]??z)-o.z)-(t.zone?.[2]??0)
+    assert.ok(d>1.2,`${m.id} band marches through the ${kind} at ${o.x.toFixed(1)},${o.z.toFixed(1)}`)
+   }
+   const q={x:o.x,y:0,z:o.z},d0=L.pathLength(b[0],q),d1=L.pathLength(b[1],q)
+   if(d0<d1-10)near[0]++;if(d1<d0-10)near[1]++
   }
-  const r=path(P.band),o={}
-  for(let s=0;s<r.total;s+=.5){r.at(s,o);assert.ok(L.areaAt(o.x,.2,o.z),`${m.id} band route leaves the floor at ${o.x.toFixed(1)},${o.z.toFixed(1)}`)}
+  const ground=L.areas.filter(a=>a.y===0).length
+  assert.ok(rooms.has(L.areas.find(a=>a.tag==='mid').id),`${m.id} band skips mid`)
+  assert.ok(rooms.size>=10&&rooms.size>=ground*.55,`${m.id} band visits ${rooms.size} of ${ground} rooms`)
+  assert.ok(near[0]>40&&near[1]>40,`${m.id} band tours both halves (${near})`)
+  assert.ok(site<.15*r.total,`${m.id} band spends ${site} m of ${r.total.toFixed(0)} on the bomb sites`)
+  const lap=r.total/PARADE
+  assert.ok(lap>170&&lap<300,`${m.id} lap ${lap.toFixed(0)} s`)
  }
 })
 

@@ -15,7 +15,7 @@ export const isObjective=m=>m in MODES
 // neutralise, then capture), seconds per point for each fort held.
 export const FORT_R=3.5,CAP=4,FORT_TICK=2
 // Band Hill: zone radius around the drum major, marching speed (m/s), seconds per point.
-export const HILL_R=5,MARCH=.9,HILL_TICK=1
+export const HILL_R=5,MARCH=1.1,HILL_TICK=1
 // Steal the Teddy: touch radius, home stand radius, seconds before a dropped teddy goes home on its own.
 export const TOUCH=1.3,HOME_R=1.8,RETURN=20
 // A teddy carrier runs at this share of the one run speed (there is no sprint to take away): slow enough to be chased
@@ -57,10 +57,12 @@ export function base(level,t){
 // covers one raid lane. `stolen`: the side rooms a robbed team respawns in (see objSpawns), where the teddy list's
 // side rooms don't suit: on the Playground a robbed team uses one side room each (blue's Scooter Park, red's Treasure
 // Cave); with both, red's Moat and Sandcastle exits cut off blue's carriers by the Climbing Frame. In Playset Town
-// robbed blue uses only the Petrol Station. Band Hill on the Toy Factory and Playset Town keeps
-// each spawn room and one side room per team, picked by measured matches like the rest.
+// robbed blue uses only the Petrol Station. Band Hill keeps each spawn room and one side room per
+// team everywhere but the Bunk Room, picked with the band's tour (by path distance over a lap, then measured matches):
+// on the Toy Box red respawns in the Spray Booth, not the Gatehouse beside the Castle Courtyard the band crosses; on the
+// Backyard blue's North Gate opens onto the Garden Hose Lane the band marches.
 const TB=['lid','hingeW','case','glue']
-export const OBJ_SPAWNS={toybox:{hill:TB,teddy:TB},yard:{hill:['drive','gateS','porch','gutter']},park:{stolen:['bikeE','benchE']},
+export const OBJ_SPAWNS={toybox:{hill:['lid','hingeW','case','paint'],teddy:TB},yard:{hill:['drive','gateN','porch','compost']},park:{hill:['gate','bikeE','kitchen','benchE'],stolen:['bikeE','benchE']},
  factory:{hill:['dock','bayW','line','tape']},town:{hill:['depot','lotE','hall','garage'],stolen:['lotE','dispatch','garage']}}
 // Steal the Teddy: while a team's teddy is away from its stand (carried or dropped), that team respawns in its side
 // rooms only, never beside the empty stand, so the thief's getaway isn't cut off by defenders fresh out of respawn.
@@ -116,22 +118,28 @@ export function fortSpots(level){
  return out
 }
 
-// Band Hill routes: closed loops through mid (the parade's own loop sits in team 0's spawn room). Each is placed so the
-// loop is, on average, about as far by path from both teams' spawn points (TDM spawns spread into side rooms, unevenly),
-// and HILL_START is where the parade sets off: the metre along the loop where both teams, running from their spawns,
+// Band Hill routes: tours of the map out of mid and back (the parade's own grand tour passes through the spawn rooms).
+// Each runs out along the lanes off mid into both teams' halves and back (out on one side of a lane, back on the other,
+// so the band never meets its own tail) and through a side room or site, on the ground floor and clear of walls, props, belts and
+// lifts, and far enough from every objective spawn point that a respawn never lands in the ring. Built from
+// waypoints by grid search with 0.9 m clearance, then pulled straight. The legs are sized so that over a lap the band
+// spends about as long nearer each team by path (tuned with headless matches from both sides, as for the spawn rooms),
+// and HILL_START is where the parade sets off: the metre along the tour where both teams, running from their spawns,
 // meet the moving band at the same moment. Others: a square loop around the mid area's centre, as large as stays clear.
 export const HILL_ROUTES={
- toybox:[[-2.5,-7.8],[2,-7.8],[2,2.7],[-2.5,2.7]],
- yard:[[-5.1,-4.9],[2.1,-4.9],[2.1,3.9],[-5.1,3.9]],
- bunk:[[-6.9,-6.8],[1.9,-6.8],[1.9,2.8],[-6.9,2.8]],
- park:[[-7,-9.5],[6,-9.5],[6,6.5],[-7,6.5]],
- factory:[[-9,-5],[2.5,-5],[2.5,1],[-9,1]],
- town:[[-3,-9],[7,-9],[7,3],[-3,3]]
+ toybox:[[2,-7.5],[-6.8,-6.3],[-7,-6],[-9,-5],[-17,-5],[-28.3,-4],[-28.3,10],[-30,12],[-31.8,10],[-31.8,-6],[-28,-17],[-26.3,-13.5],[-26,-13.3],[-24,-12.5],[-24,-8.5],[-23.5,-7],[-23.3,-6.8],[-17.8,-6.8],[-17,-7],[-9,-6],[-7,-4],[-6.8,-3.8],[-5.8,-3],[-4.5,-0.5],[-3.5,3],[-3.5,14],[-2.5,15.5],[-1.5,14],[-1.5,3],[-1.3,2.8],[1,0],[4.5,-11],[4.5,-20],[5.5,-21.5],[6.5,-20],[6.5,-12]],
+ yard:[[0,-8],[3.3,-8.8],[3.5,-9],[3.5,-21],[3.3,-21.3],[-18.3,-21.3],[-20,-22.3],[-18,-23.3],[6,-23.3],[7.5,-22.3],[6.8,-21.3],[6.5,-21],[6.3,-12],[6.8,-6],[8,-3],[8.8,6.3],[9,6.5],[14,6.5],[15.5,7.5],[14,8.5],[12,8.5],[8.5,6.3],[4,3],[-6.5,1.5],[-20,1.5],[-21.5,0],[-20,-1.5],[-6.5,-1.5],[-5,-2],[-4.8,-2.3]],
+ bunk:[[0,-6],[-9,-2],[-12.5,-2],[-20,-2.5],[-21.5,-1],[-20,0.5],[-9,0],[-8.8,0.3],[-4.5,6.8],[-4.5,16],[-3.5,17.5],[-2.5,16],[-2.5,7],[-1,4.5],[2,1],[9.5,0],[12.5,0],[20,0.5],[21.5,-1],[20,-2.5],[13,-2.3],[9.8,-1],[-0.5,-1],[-1.5,-2],[-1.8,-2.3],[-5.8,-6.8],[-6,-7],[-6,-9],[-5.8,-9.5],[6,-11],[6,-17],[-7,-17],[-8.3,-9.5],[-8,-9],[-8,-7],[-8.3,-6.8]],
+ park:[[-2,-10],[-11,4.3],[-20,4.3],[-21.5,3],[-20,1.5],[-11,1.5],[2.3,8.8],[2.5,9],[2.5,23],[3.5,24.5],[4.5,23],[4.5,9],[6.8,4.8],[7,4.5],[9,1.5],[17.8,1.8],[19.5,3],[18,4.5],[9,4.5],[0.8,-5.3],[-6.3,-12.8],[-6.8,-12.8],[-7,-13],[-7,-15],[-6.8,-15.3],[-6,-16],[6,-18],[6,-23],[-14,-23],[-14,-17],[-8,-15.5],[-7,-13],[-6.8,-12.8]],
+ factory:[[2,-9],[-11,-4.3],[-21,-4.5],[-24.3,-7],[-24.3,-10],[-29,-11],[-30,-17],[-27,-18],[-26.3,-13.5],[-26,-13.3],[-23.5,-12],[-23.5,-7],[-23.3,-6.8],[-11,-6],[-9,-4],[-8.8,-3.8],[-6,-0.3],[-4.5,1],[-4.5,8],[-3.3,13],[-3.3,19.5],[-2.3,21],[-1.3,19.5],[-1.3,12],[-2.5,11.8],[-2.8,11.5],[-2.8,8.5],[-2.5,4],[2,-6],[5.5,-10.8],[6,-12],[5,-17],[6,-18.5],[6.8,-17.3],[5.5,-11],[5.3,-10.8]],
+ town:[[-4,-11],[-9,-7.5],[-20,-7.5],[-27,-8],[-28.5,-9.5],[-27,-11],[-25.3,-8.8],[-25,-8.5],[-23,-8.5],[-22.8,-8.8],[-20,-12.5],[-9,-12],[-3.8,-1.3],[-3.8,2.5],[-4.3,2.8],[2.3,2.8],[2.5,3],[2.5,26],[3.5,27.5],[4.5,26],[4.5,4],[6.8,-5.3],[7,-5.5],[12,-5.5],[13,-6.5],[12,-7.5],[7,-7.5],[4.5,-9],[-4.3,-12.8],[-4.5,-13],[-4.5,-17],[-5.5,-18.5],[-6.5,-17],[-6.5,-14]]
 }
-export const HILL_START={toybox:21,yard:14,bunk:26,park:10,factory:29,town:31}
+export const HILL_START={toybox:100,yard:56,bunk:26,park:0,factory:118,town:136}
+// The lowest floor at a point (a route under a deck stays on the ground).
+export const floorY=(level,x,z)=>Math.min(...level.areas.filter(a=>x>=a.x0&&x<=a.x1&&z>=a.z0&&z<=a.z1).map(a=>a.y))
 // Every point along a route stands on the same floor, clear of walls and props by `r`.
 export function routeClear(level,pts,r=.6){
- const P=path(pts),at={x:0,z:0},y=level.groundAt(pts[0][0],pts[0][1],50,.05)
+ const P=path(pts),at={x:0,z:0},y=floorY(level,pts[0][0],pts[0][1])
  for(let s=0;s<P.total;s+=.5){P.at(s,at);if(!clearDisc(level,at.x,y,at.z,r))return false}
  return true
 }
@@ -196,8 +204,8 @@ export function createMode(mode,level,{mapId=null}={}){
   }
  }else if(mode==='hill'){
   const pts=hillRoute(level,mapId),route=path(pts),at={x:0,z:0,yaw:0}
-  const y=level.groundAt(pts[0][0],pts[0][1],50,.05)
-  obj.route=pts
+  const y=floorY(level,pts[0][0],pts[0][1])
+  obj.route=pts;obj.march=MARCH
   obj.hill={x:pts[0][0],y,z:pts[0][1],yaw:0,r:HILL_R,s:0,owner:null,contested:false,count:[0,0]}
   const place=s=>{route.at(s,at);Object.assign(obj.hill,{x:at.x,z:at.z,yaw:at.yaw,s})}
   // The parade starts where both teams reach it together (HILL_START), else where both bases are equally far away.

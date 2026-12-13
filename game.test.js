@@ -397,13 +397,13 @@ test('fort flags: standing in a fort takes it, with a capture bar and an announc
  draw(0,.016);assert.ok(bad.length===0,bad.join())
 `))
 
-test('band hill: the band marches the hill loop, its drum major is the hill',()=>simulate(`
+test('band hill: the band marches the hill tour, its drum major is the hill',()=>simulate(`
  els.hill.onclick();start();${FREEZE}
  assert.ok(toys.bandAt)
  for(let i=0;i<60*3;i++){tick(DT);if(i%30===0)draw(i/60,.016)}
  draw(3,.016)
  assert.ok(Math.hypot(toys.bandAt.x-obj.hill.x,toys.bandAt.z-obj.hill.z)<1e-6,'drum major on the hill centre')
- assert.equal(level.areaAt(obj.hill.x,.5,obj.hill.z).tag,'mid')
+ assert.ok(level.areaAt(obj.hill.x,.5,obj.hill.z)&&obj.hill.y===0,'out on its tour, on the ground floor')
  els.map.value='random';start();assert.ok(toys?.bandAt,'a band on the random arena too');tick(DT);draw(0,.016)
  assert.ok(bad.length===0,bad.join())
 `))

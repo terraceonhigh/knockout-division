@@ -313,10 +313,18 @@ export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
     if(pl.gather==null&&now>pl.push)pl.gather=now
     if(pl.gather!=null&&(bots.filter(p=>d2(p,H)<20).length>=Math.min(3,bots.length)||now-pl.gather>7)){pl.gather=null;pl.push=now+8}
    }else pl.gather=null
+   pl.eta??=new Map()
    bots.forEach((p,i)=>{
-    const far=d2(p,H)
-    const lead=far>H.r?Math.min(12,far/7):1.2,off=((i%5)-2)*1.3
-    const goal=O.ahead(lead+off/.9)
+    const far=d2(p,H),off=((i%5)-2)*1.3
+    // Far off, aim where the band will be when we get there: run time by path (two passes at the intercept, redone
+    // once a second), since the band's tour can be a wall away but half the map round.
+    let lead=1.2
+    if(far>H.r){
+     let e=pl.eta.get(p.id)
+     if(!e||now-e.t>1){let k=level.pathLength(p,H)/WALK;for(let n=0;n<2&&Number.isFinite(k);n++)k=level.pathLength(p,O.ahead(Math.min(15,k)))/WALK;e={t:now,k:Number.isFinite(k)?Math.min(15,k):Math.min(12,far/7)};pl.eta.set(p.id,e)}
+     lead=Math.max(1.2,e.k-(now-e.t))
+    }
+    const goal=O.ahead(lead+off/O.march)
     let o=zoneOrder(p,goal,H,H.r,null,Infinity)
     if(pl.gather!=null&&!o.hold&&far>12){
      let s=pl.stage.get(p.id)

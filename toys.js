@@ -195,35 +195,41 @@ export const KINDS={
 }
 
 // Placements per map id: [kind, x, z, yaw, {y: height hint for groundAt, at: exact feet height, s: scale, ...}].
-// yaw follows the game: forward = (sin yaw, -cos yaw). Band routes are closed loops through non-site rooms; moving
-// toys carry their own path (`path`, closed) or wander zone (`zone:[x,z,r]`).
+// yaw follows the game: forward = (sin yaw, -cos yaw). Band routes are closed loops on the ground floor: a grand tour
+// out of the attackers' spawn room, down one side of the map, through mid and the other team's half and home up the
+// other side (on the Toy Box also up and down Marble Lane), crossing the bomb sites only at their edges and keeping
+// clear of walls, props, ramps, belts, the car lift and the other toys (toys.test.js); a lap at PARADE m/s takes 3 to
+// 4.75 minutes, longer when the band stops to watch a fight. Moving toys carry their own path (`path`, closed) or
+// wander zone (`zone:[x,z,r]`).
 const N=0,S=PI,E=PI/2,W=-PI/2
 const BAND=['major','fifer','fifer','fifer','snare','snare','bass']
+// The parade's marching speed (m/s).
+export const PARADE=1.1
 export const PLACES={
- toybox:{band:[[8,32],[8,38],[-8,38],[-8,34],[-23,34],[-23,32]],toys:[
+ toybox:{band:[[-6,33.5],[-30,33.5],[-30,-5.3],[-6.5,-5.3],[-5.6,-7.2],[2,-7.2],[5.5,-10],[5.5,-35.45],[14,-35.45],[17,-28],[23.5,-28],[25.5,-24],[27,-12],[30.5,-7],[30.5,33.5],[-1.4,33.5],[-1.4,1],[-3.6,1],[-3.6,31.5]],toys:[
   ['knight',-31.8,-25,S,{y:8}],['knight',-35.6,-25,S,{y:8}],['knight',-30.5,-8.9,S,{y:3.3}],
   ['carRed',24.3,-29.2,.4],['carBlue',31.8,-29.1,-.3],['carYellow',15,-37.2,E],
   ['top',34.2,20,0,{zone:[34.2,20,.7],s:1.8}],['top',34.4,4,0,{zone:[34.4,4,.5],s:1.3}]]},
- bunk:{band:[[7,32],[7,38],[-7,38],[-7,32]],toys:[
+ bunk:{band:[[-3.5,33],[-3.5,-1],[-32,-1],[-32,-12],[-23,-15.5],[-12,-16.5],[12,-16.5],[22.5,-15],[30.2,-13],[30.2,33]],toys:[
   ['teddy',-35.5,-16.6,S,{y:1,s:1.5}],['doll',-35.5,-12.9,N,{y:1,s:1.4}],['teddy',-34.4,-14.9,W,{y:1,tips:true,s:1.5}],['doll',-33.4,-27.6,W,{s:1.4}],
   ['astronaut',36.3,-13,W,{y:2,s:1.3}],['astronaut',17.4,-19.3,S,{y:1.2,s:1.3}],
-  ['dog',-7.5,6,E,{zone:[-7.5,6,1.6],s:1.5}]]},
- yard:{band:[[-41,-8],[-41,8],[-45,8],[-45,-8]],toys:[
+  ['dog',-19,33,E,{zone:[-19,33,1.6],s:1.5}]]},
+ yard:{band:[[-41,0],[-41,-23],[13,-23.5],[15,-24],[32.3,-24],[32.3,7.7],[5,7.7],[5,21.8],[-41,21.8]],toys:[
   ['bronto',32.5,-26.5,W,{s:1.5}],['trike',16.5,-28.5,E,{s:1.6}],['bronto',33.6,-34.6,W,{s:.9}],
   ['gnome',2.8,14,E,{s:1.3}],['gnome',7.2,16.8,W,{s:1.3}],['gnome',9.2,-9.2,-PI*.75,{s:1.3}],
-  ['racer',-30,21.2,E,{path:[[-30,21.2],[8,21.2],[10,23],[8,24.8],[-30,24.8],[-32,23]],speed:3,s:1.2}]]},
- park:{band:[[7,36],[7,42],[-7,42],[-7,36]],toys:[
+  ['racer',-30,23.4,E,{path:[[-30,23.4],[8,23.4],[8.75,24.15],[8,24.9],[-30,24.9],[-30.75,24.15]],speed:3,s:1.2}]]},
+ park:{band:[[3.5,37],[3.5,3],[-32,3],[-32,-13],[-26,-19],[-24,-23.5],[23,-23.5],[29,-17],[31,-11],[30,-8],[30,37]],toys:[
   ['pirate',36.2,-19.5,W,{at:1.5,s:1.4}],['pirate',37.6,-28.8,W,{at:1.5,s:1.4}],['lookout',36.55,-24,W,{at:5.85,s:1.4}],
   ['digger',-36.3,-26.6,N,{s:1.3}],['digger',-27.6,-29.6,N,{s:1.3}],['carrier',-13,-32.4,W,{path:[[-13,-32.4],[-21,-32],[-25.8,-30]],pingpong:true,speed:.8,s:1.3}],
   ['duck',25,-33.2,E,{zone:[25,-33.2,.5],s:1.8}],['duck',27.5,-32.5,W,{zone:[27.5,-32.5,.5],s:1.8}]]},
  // Off the conveyor line and the car lift.
- factory:{band:[[8,32],[8,36.5],[-8,36.5],[-8,32]],toys:[
-  ['carRed',-20,34.5,E],['carBlue',20,34.5,W],['top',-3,20,0,{zone:[-3,20,.5],s:1.5}],
-  ['astronaut',4.5,-30,N,{s:1.3}],['dog',16,-8,E,{zone:[16,-8,1.4],s:1.5}],['knight',-15,-9,S,{y:3.3}],['digger',-18,-4,N,{s:1.3}]]},
- town:{band:[[7,34],[7,39],[-7,39],[-7,34]],toys:[
-  ['carRed',-35.5,28,N],['carYellow',-32.5,16,S],['carBlue',34,30,S],
-  ['racer',-36,-4,N,{path:[[-36,-4],[-36,8],[-34,9.5],[-32,8],[-32,-4],[-34,-5.5]],speed:3,s:1.2}],
-  ['dog',4,18,E,{zone:[4,18,1.2],s:1.5}],['astronaut',14,-6,S,{s:1.3}],['knight',-6,-12,S,{y:3.3}]]}
+ factory:{band:[[-3.05,33],[-3.05,-4],[6,-8],[6,-36],[-9,-36],[-15,-33],[-21,-28],[-24,-28],[-24,-25],[-26.3,-23],[-26.3,-12],[-24,-9],[-24,-5],[-29.5,-5],[-29.5,33]],toys:[
+  ['carRed',-20,34.5,E],['carBlue',20,34.5,W],['top',20,33.2,0,{zone:[20,33.2,.5],s:1.5}],
+  ['astronaut',4.5,-30,N,{s:1.3}],['dog',16,-8,E,{zone:[16,-8,1.4],s:1.5}],['knight',-15,-9,S,{y:3.3}],['digger',-21,-2.7,N,{s:1.3}]]},
+ town:{band:[[0,35],[-31.4,35],[-31.4,-8],[-24,-8],[-9,-9.5],[3.5,-9.5],[6,-7.5],[15,-7.5],[23,-11.5],[26,-11.5],[31.8,-10],[31.8,35]],toys:[
+  ['carRed',-35.5,28,N],['carYellow',-35,16,S],['carBlue',34,30,S],
+  ['racer',-37,-4,N,{path:[[-37,-4],[-37,8],[-36.1,8.9],[-35.2,8],[-35.2,-4],[-36.1,-4.9]],speed:3,s:1.2}],
+  ['dog',-17,-33,E,{zone:[-17,-33,1.2],s:1.5}],['astronaut',20,-12.8,S,{s:1.3}],['knight',-6,-12,S,{y:3.3}]]}
 }
 
 // Closed (or ping-pong) polyline: length and point/heading at a distance along it.
@@ -465,7 +471,7 @@ export function createToys(T,level,mapId,{sound=()=>{},band:bandRoute=null,drive
   // The band marks time on the spot while any member watches or picks itself up.
   if(route){
    const stop=!drive&&band.some(t=>t.state!=='idle')
-   bandV=mixv(bandV,stop?0:.9,min(1,dt*2));bandS=drive?drive():bandS+bandV*dt
+   bandV=mixv(bandV,stop?0:PARADE,min(1,dt*2));bandS=drive?drive():bandS+bandV*dt
    band.forEach((t,i)=>{
     const row=i?Math.ceil(i/2):0,side=i?(i%2?.45:-.45):0
     route.at(bandS-row*1.3,at)

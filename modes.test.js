@@ -59,13 +59,26 @@ test('fort points: each held fort scores one point every 2 s; first to the goal 
  assert.equal(MODES.flags.goal,100)
 })
 
-test('band hill: the zone rides the drum major round its loop through mid; alone scores, contested freezes',()=>{
+// The band's tour: out of mid and back, again and again, into both teams' halves and the side lanes, on the ground
+// floor, clear of walls and props, and never so near an objective spawn point that a respawn lands in the ring.
+test('band hill: the zone rides the drum major on a tour of the map; alone scores, contested freezes',()=>{
  for(const m of maps){
-  const L=lvl(m.id),r=hillRoute(L,m.id)
-  assert.ok(routeClear(L,r),`${m.id} band route clear of walls and props`)
-  const P=path(r),at={}
-  for(let s=0;s<P.total;s+=1){P.at(s,at);const a=L.areaAt(at.x,.5,at.z);assert.equal(a?.tag,'mid',`${m.id} route stays in mid at ${at.x},${at.z}`)}
-  assert.ok(P.total>=30,`${m.id} loop ${P.total} m`)
+  const L=lvl(m.id),r=hillRoute(L,m.id),b=[0,1].map(t=>base(L,t)),spawns=[0,1].flatMap(t=>objSpawns(L,t,m.id,'hill'))
+  assert.ok(routeClear(L,r,.75),`${m.id} band route clear of walls and props`)
+  const P=path(r),at={},rooms=new Set(),near=[0,0],mid=L.areas.find(a=>a.tag==='mid')
+  let crossings=0,was=null
+  for(let s=0;s<P.total;s+=1){
+   P.at(s,at);const a=L.areaAt(at.x,.5,at.z),q={x:at.x,y:0,z:at.z}
+   assert.ok(a&&a.y===0&&!/spawn/.test(a.tag||''),`${m.id} band at ${at.x.toFixed(1)},${at.z.toFixed(1)}`)
+   rooms.add(a.id)
+   for(const p of spawns)assert.ok(Math.hypot(p.x-at.x,p.z-at.z)>HILL_R+2,`${m.id} band by a spawn point at ${at.x.toFixed(1)},${at.z.toFixed(1)}`)
+   const d0=L.pathLength(b[0],q),d1=L.pathLength(b[1],q);if(d0<d1-10)near[0]++;if(d1<d0-10)near[1]++
+   if(was!==null&&(a===mid)!==was&&a===mid)crossings++;was=a===mid
+  }
+  assert.ok(rooms.size>=5,`${m.id} band tours ${[...rooms]}`)
+  assert.ok(near[0]>=25&&near[1]>=25,`${m.id} band tours both halves (${near})`)
+  assert.ok(crossings>=3,`${m.id} band comes back through mid ${crossings} times`)
+  assert.ok(P.total/MARCH>120&&P.total/MARCH<240,`${m.id} lap ${(P.total/MARCH).toFixed(0)} s`)
  }
  const o=createMode('hill',lvl('park'),{mapId:'park'}),H=o.hill,sc=[0,0],P=path(o.route),at={}
  const s0=H.s
@@ -210,7 +223,7 @@ const lvlSwap=id=>{
  }
  return swapped.get(id)
 }
-const SECS={flags:100,hill:100,teddy:240},SEEDS={flags:[3,8,13],hill:[3,8,13],teddy:[3,8,13,18,23,28]}
+const SECS={flags:100,hill:480,teddy:240},SEEDS={flags:[3,8,13],hill:[3,8],teddy:[3,8,13,18,23,28]}
 for(const mode of ['flags','hill','teddy'])for(const map of MAPS){
  test(`${MODES[mode].short} ${map}: bots play the objective from both sides, both score, neither side runs away with it`,()=>{
   const runs=SEEDS[mode].flatMap(seed=>[false,true].map(swap=>{
@@ -234,10 +247,11 @@ for(const mode of ['flags','hill','teddy'])for(const map of MAPS){
    assert.ok(caps>=1.5*runs.length,`only ${caps} captures in ${runs.length} games: ${games}`)
   }
   // Pooled over both sides and seeds, side 0's share of the points. Single games snowball, so the bound is wide. On
-  // hold-out seeds 9-32 from both sides every map and mode sits between 43% and 57% except Band Hill on the Backyard,
-  // 38% for blue with any of the side-room pairs and start points tried. Before the spawn rooms, routes and teddy
-  // rules were evened out, Band Hill gave blue 30% (Toy Box) and 20% (Backyard) on seeds 9-16, and Steal the Teddy
-  // 17% (Toy Box) and 22% (Playground).
+  // hold-out seeds 9-32 from both sides every map and mode sits between 43% and 57%. Band Hill plays whole games (to
+  // 100 points, about 3.5 minutes, a lap of the band's tour or more): its first 100 seconds lean whichever way the
+  // tour's first legs go (37% to 61% for blue), the whole game evens out (44% Playground to 56% Toy Factory; on the
+  // Backyard 41% before the tour). Before the spawn rooms, routes and teddy rules were evened out, Band Hill gave blue
+  // 30% (Toy Box) and 20% (Backyard) on seeds 9-16, and Steal the Teddy 17% (Toy Box) and 22% (Playground).
   const s0=runs.reduce((a,r)=>a+r.side[0],0),s1=runs.reduce((a,r)=>a+r.side[1],0),share=s0/(s0+s1)
   assert.ok(share>.3&&share<.7,`side 0 took ${(100*share).toFixed(0)}% of the points: ${games}`)
  })
@@ -286,7 +300,7 @@ test('objective modes run on a seeded random arena',()=>{
 })
 
 // Mode props on every map stay a standoff clear of the level (zone rings over floor decals and train tracks), with the
-// band's ring checked at a few points round its loop.
+// band's ring checked at four points round its tour.
 test('objective props do not z-fight with any map',async()=>{
  const T=await import('./vendor/three.js'),{buildLevel,bakeTrace}=await import('./mesh.js')
  const {zfights,summarize,describe,groundOf}=await import('./tools/zfight.js'),{createObjectiveProps}=await import('./modeprops.js')
@@ -297,8 +311,8 @@ test('objective props do not z-fight with any map',async()=>{
    for(const mode of ['flags','hill','teddy']){
     const o=createMode(mode,L,{mapId:m.id}),P=createObjectiveProps(T,o,[0x2f7fe0,0xe8402f]),root=new T.Group()
     root.add(level,P.group)
-    for(let k=0;k<(mode==='hill'?2:1);k++){
-     if(k)o.tick(20,[],[0,0])
+    for(let k=0;k<(mode==='hill'?4:1);k++){
+     if(k)o.tick(43,[],[0,0])
      P.update(o,[],0)
      assert.deepEqual(summarize(zfights(T,root,{ground:groundOf(L)})).map(describe),[],`${m.id} ${mode}`)
     }

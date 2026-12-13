@@ -18,6 +18,11 @@ export const FORT_R=3.5,CAP=4,FORT_TICK=2
 export const HILL_R=5,MARCH=.9,HILL_TICK=1
 // Steal the Teddy: touch radius, home stand radius, seconds before a dropped teddy goes home on its own.
 export const TOUCH=1.3,HOME_R=1.8,RETURN=20
+// A teddy carrier runs at this share of the one run speed (there is no sprint to take away): slow enough to be chased
+// down, fast enough that a clean run still reaches home.
+export const CARRY=.85
+// Scales a carrier's wish direction (inputs are rebuilt every tick, so this never compounds).
+export const carrySlow=p=>{if(p.teddy!=null&&p.input?.move)p.input.move={x:p.input.move.x*CARRY,z:p.input.move.z*CARRY}}
 const DY=1.6
 const d2=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
 const inZone=(p,c,r)=>p.alive!==false&&d2(p,c)<r&&Math.abs(p.y-c.y)<DY

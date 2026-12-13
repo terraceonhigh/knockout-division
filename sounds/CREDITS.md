@@ -27,9 +27,7 @@ author asks for.
 | File | Source URL | Author | Licence | Changes |
 |------|------------|--------|---------|---------|
 | bell | [Dingdingding.wav](https://commons.wikimedia.org/wiki/File:Dingdingding.wav) | IOII-IOIO-IIOI | CC0 | trimmed, mono, normalized, MP3 |
-| punch-3 | [Cartoon Punch Slowed.ogg](https://commons.wikimedia.org/wiki/File:Cartoon_Punch_Slowed.ogg) | Unknown author | CC0 | trimmed, mono, normalized, MP3 |
-| punch-1 | [Hard Punch Flesh (Gravity Sound).mp3](https://commons.wikimedia.org/wiki/File:Hard_Punch_Flesh_%28Gravity_Sound%29.mp3) | Gravity Sound | CC BY 4.0 | trimmed, mono, normalized, MP3 |
-| punch-2 | [Punch Gut (Gravity Sound).mp3](https://commons.wikimedia.org/wiki/File:Punch_Gut_%28Gravity_Sound%29.mp3) | Gravity Sound | CC BY 4.0 | trimmed, mono, normalized, MP3 |
+| punch | [Punch Gut (Gravity Sound).mp3](https://commons.wikimedia.org/wiki/File:Punch_Gut_%28Gravity_Sound%29.mp3) | Gravity Sound | CC BY 4.0 | trimmed, mono, normalized, MP3 |
 | clang-1 | [Fake Metal Bat.wav](https://commons.wikimedia.org/wiki/File:Fake_Metal_Bat.wav) | Shawn Eary | CC0 | trimmed, mono, normalized, MP3 |
 | clang-2 | [Metal Hit (Gravity Sound).mp3](https://commons.wikimedia.org/wiki/File:Metal_Hit_%28Gravity_Sound%29.mp3) | Gravity Sound | CC BY 4.0 | trimmed, mono, normalized, MP3 |
 | boing | [Boing raw.ogg](https://commons.wikimedia.org/wiki/File:Boing_raw.ogg) | cfork | CC BY 4.0 | trimmed, mono, normalized, MP3 |

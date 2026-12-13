@@ -412,7 +412,7 @@ test('steal the teddy: grab, G drops it, K.O. drops it, score at your stand',()=
  Object.assign(me,{x:theirs.x,y:theirs.y,z:theirs.z});tick(DT)
  assert.equal(me.teddy,1);assert.equal(theirs.state,'carried');assert.equal(banner.text,'YOU HAVE THEIR TEDDY');assert.ok(heard.includes('bombPickup'))
  assert.equal(hudView(0).prompt,'BRING IT HOME · G TO DROP')
- keys.ShiftLeft=true;playerInput(DT);tick(DT);assert.equal(me.input.sprint,false,'carriers cannot sprint');keys.ShiftLeft=false
+ keys.KeyW=true;playerInput(DT);tick(DT);assert.ok(Math.abs(Math.hypot(me.input.move.x,me.input.move.z)-.85)<1e-6,'carriers run slower');keys.KeyW=false
  window.onkeydown({code:'KeyG'});assert.equal(me.teddy,null);assert.equal(theirs.state,'dropped')
  for(let i=0;i<60*1.3;i++)tick(DT)
  Object.assign(me,{x:theirs.x,y:theirs.y,z:theirs.z});tick(DT);assert.equal(me.teddy,1)
@@ -437,3 +437,11 @@ test('standalone build embeds three.js and every module loads',async()=>{
  assert.ok(!/location\.replace/.test(html),'standalone page does not redirect to itself')
  rmSync(dir,{recursive:true,force:true})
 })
+test('DM: the killstreak ladder loops after the top reward',()=>simulate(`
+ start();draw(0,.016)
+ const foe=players[1]
+ for(let i=0;i<14;i++){foe.shield=0;hurt(foe,999,me,'ratchet');spawn(foe,spawnPoint(foe));foe.shield=0}
+ assert.equal(me.streak,14)
+ assert.deepEqual(me.rewards,[3,5,7,3,5,7],'10, 12 and 14 earn the ladder again')
+ assert.equal(streakStep(8),1);assert.equal(streakStep(7),7);assert.equal(streakStep(0),0)
+`))

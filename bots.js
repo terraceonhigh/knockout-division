@@ -28,9 +28,9 @@ const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
 const d2=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z),d3=(a,b)=>Math.hypot(a.x-b.x,(a.y??0)-(b.y??0),a.z-b.z)
 const yawTo=(a,b)=>Math.atan2(b.x-a.x,a.z-b.z)
 const eyeY=p=>p.y+1.55-.5*(p.crouch||0)
-const IDEAL={glove:1,clapper:6,buzzer:12,popper:14,ratchet:24,longspring:32}
+const IDEAL={glove:1,clapper:8,buzzer:12,popper:14,ratchet:24,longspring:32}
 // Beyond this a bot reports the contact but doesn't stop to duel (no 60 m pistol trades down a corridor).
-const REACH={glove:25,clapper:22,buzzer:45,popper:45,ratchet:90,longspring:140}
+const REACH={glove:25,clapper:28,buzzer:45,popper:45,ratchet:90,longspring:140}
 
 export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
  mode=String(mode).toLowerCase()
@@ -746,7 +746,7 @@ export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
  function think(p,world,dt){
   const b=p.brain||=brain(),inp=p.input||={},now=world.now
   if(b.round!==world.round){Object.assign(b,brain(),{round:world.round});b.heardT=now}
-  Object.assign(inp,{fire:false,punch:false,jump:false,use:false,reload:false,throw:false,crouch:false,sprint:false,aim:false,move:{x:0,z:0}})
+  Object.assign(inp,{fire:false,punch:false,jump:false,use:false,reload:false,throw:false,crouch:false,aim:false,move:{x:0,z:0}})
   if(p.alive===false){b.dead=true;b.target=null;return}
   if(b.dead)Object.assign(b,brain(),{round:world.round,heardT:now})
   const sq=mode==='dm'?null:squads.get(p.team)
@@ -828,7 +828,11 @@ export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
   // counter-strafe make the shot? If not even that, close the distance instead of standing in the open.
   const body=.45+.9*(1-S.disc),tight=w.melee||w.pellets>1||spreadOf(p)*d<body
   const still=w.melee||w.pellets>1||(inp.aim?w.adsSpread:w.spread)*d<body
-  if(ok&&tight){
+  // Teammates block shots now, so hold fire while one stands in the line (within ~0.6 m of it, short of the target).
+  const ex=pt.x-p.x,ez=pt.z-p.z,el=Math.hypot(ex,ez)||1
+  const ally=world.players?.some(m=>m!==p&&m.team===p.team&&m.alive!==false&&(()=>{
+   const s=((m.x-p.x)*ex+(m.z-p.z)*ez)/el;return s>0&&s<el-.5&&Math.abs((m.x-p.x)*ez-(m.z-p.z)*ex)/el<.6})())
+  if(ok&&tight&&!ally){
    if(w.melee)inp.punch=d<2.1
    else if(!w.auto)inp.fire=!p.trig
    else if(d>14){b.burst-=dt;if(b.burst<-.25)b.burst=S.burst*(.7+.6*R());inp.fire=b.burst>0}
@@ -912,7 +916,6 @@ export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
   go(inp,w.x-p.x,w.z-p.z)
   const ahead=lookAt||{x:w.x,y:(w.y??p.y)+1.55,z:w.z}
   if(d2(p,ahead)>.3)face(p,inp,ahead,dt)
-  inp.sprint=(!!o?.hurry||!o)&&!close&&dd>3
   reloadIfLow(p,inp,b,now)
  }
  function reloadIfLow(p,inp,b,now){
@@ -923,7 +926,6 @@ export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
   const want=Math.hypot(inp.move.x,inp.move.z)>.3&&!inp.use
   if(b.unstick>0){
    b.unstick-=dt;move(inp,b.ux,b.uz);inp.jump=b.jump=!b.jump
-   inp.sprint=false
    return
   }
   if(!want||!b.anchor||d2(p,b.anchor)>.6){b.anchor={x:p.x,z:p.z};b.anchorT=now;return}
@@ -943,7 +945,7 @@ export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
   if(!p.weapons?.primary&&!eco){
    if(S.sniper&&p.id%5===2&&cash>=5400)list.push('longspring')
    else if(cash>=3350)list.push('ratchet')
-   else if(cash>=1900)list.push(att||R()<.5?'buzzer':'clapper')
+   else if(cash>=1900)list.push(R()<.5?'buzzer':'clapper')
   }
   // Flashcaps only for the players the plans have throwing them: two entry flashers, one retake flasher.
   const i=world.players.filter(q=>q.team===p.team).sort((a,b)=>a.id-b.id).indexOf(p),flash=i<(att?2:1)

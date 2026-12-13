@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {step,separate,WALK,SPRINT,JUMP,GRAVITY,stepLength} from './physics.js'
+import {step,separate,WALK,JUMP,GRAVITY,stepLength} from './physics.js'
 
 // Tiny stand-in for level.js over a few AABBs (same API: groundAt, move, ray, STEP).
 function stub(boxes){
@@ -40,14 +40,14 @@ function run(p,level,secs,dt,each){
 }
 const fwd={x:0,z:-1}
 
-test('walk and sprint speeds, snappy accel and stop', ()=>{
+test('one run speed (no sprint), snappy accel and stop', ()=>{
  const p=bot({input:{move:fwd}}),L=flat()
  run(p,L,.25,1/60)
  assert.ok(-p.vz>WALK*.9,'95% walk speed in a quarter second: '+p.vz)
  run(p,L,1,1/60)
  assert.ok(Math.abs(-p.vz-WALK)<.01)
  p.input.sprint=true;run(p,L,1,1/60)
- assert.ok(Math.abs(-p.vz-SPRINT)<.01)
+ assert.ok(Math.abs(-p.vz-WALK)<.01,'a sprint flag does nothing')
  p.input={move:{x:0,z:0}};run(p,L,.25,1/60)
  assert.ok(Math.abs(p.vz)<.2,'stops fast')
  const c=bot({input:{move:fwd,crouch:true}});run(c,L,1,1/60)
@@ -56,12 +56,12 @@ test('walk and sprint speeds, snappy accel and stop', ()=>{
  assert.ok(Math.abs(-a.vz-3)<.05)
 })
 
-test('frame-rate independent: 1/30 vs 1/144 sprint, jump and slide', ()=>{
+test('frame-rate independent: 1/30 vs 1/144 run, jump and crouch', ()=>{
  const go=dt=>{
-  const p=bot({input:{move:fwd,sprint:true}}),L=flat()
+  const p=bot({input:{move:fwd}}),L=flat()
   let apex=0
   run(p,L,2,dt,(q,t)=>{q.input.jump=t>=1&&t<1.05;apex=Math.max(apex,q.y)})
-  const s=bot({input:{move:fwd,sprint:true}})
+  const s=bot({input:{move:fwd}})
   run(s,L,1,dt);s.input.crouch=true;const z=s.z;run(s,L,1,dt)
   return {d:-p.z,apex,slide:z-s.z}
  }
@@ -69,7 +69,7 @@ test('frame-rate independent: 1/30 vs 1/144 sprint, jump and slide', ()=>{
  assert.ok(Math.abs(a.d-b.d)/b.d<.02,`distance ${a.d} vs ${b.d}`)
  assert.ok(Math.abs(a.apex-b.apex)<.03,`apex ${a.apex} vs ${b.apex}`)
  assert.ok(Math.abs(a.apex-JUMP*JUMP/2/GRAVITY)<.05)
- assert.ok(Math.abs(a.slide-b.slide)/b.slide<.03,`slide ${a.slide} vs ${b.slide}`)
+ assert.ok(Math.abs(a.slide-b.slide)/b.slide<.03,`crouch walk ${a.slide} vs ${b.slide}`)
 })
 
 test('coyote time lets you jump just after walking off a ledge', ()=>{
@@ -115,19 +115,13 @@ test('holding jump does not auto-hop; ceiling bonks the head', ()=>{
  assert.ok(q.onGround&&q.y===0)
 })
 
-test('crouch-slide bursts past sprint and decays in about 0.8 s', ()=>{
- const p=bot({input:{move:fwd,sprint:true}}),L=flat()
+test('crouch never slides: Shift/C just crouches, even at full speed', ()=>{
+ const p=bot({input:{move:fwd}}),L=flat()
  run(p,L,1,1/120)
  p.input.crouch=true
- const ev=step(p,1/120,L)
- assert.ok(ev.some(e=>e.type==='slide'))
- assert.ok(-p.vz>SPRINT+1,'burst '+p.vz)
- run(p,L,.4,1/120)
- assert.ok(p.sliding>0&&-p.vz>4)
- run(p,L,.6,1/120)
- assert.equal(p.sliding,0)
- assert.ok(Math.abs(-p.vz-2.6)<.3,'settles to crouch walk '+p.vz)
- assert.ok(p.height<1.3)
+ const ev=run(p,L,.5,1/120)
+ assert.ok(!ev.some(e=>e.type==='slide'))
+ assert.ok(-p.vz<2.7,'down to crouch speed '+p.vz)
 })
 
 test('crouch height is smooth and cannot stand up under a low roof', ()=>{
@@ -154,7 +148,7 @@ test('step-up onto low props, blocked by tall ones, kick eases back', ()=>{
 
 test('falls off an upper floor onto the stacked floor below with a hard landing', ()=>{
  const L=stub([floor(-30,-30,30,30),floor(-3,-3,3,3,3.2)])
- const p=bot({y:3.2,input:{move:fwd,sprint:true}})
+ const p=bot({y:3.2,input:{move:fwd}})
  const ev=run(p,L,1.5,1/60)
  const land=ev.find(e=>e.type==='land')
  assert.ok(land&&!land.hard&&land.y===0,'3.2 m drop is a land')
@@ -166,16 +160,14 @@ test('falls off an upper floor onto the stacked floor below with a hard landing'
  assert.ok(kick>.08&&kick<.4,'landing kick '+kick)
 })
 
-test('footstep cadence comes from distance, sprint steps are longer and hard', ()=>{
+test('footstep cadence comes from distance; crouch steps are soft', ()=>{
  const L=flat(),steps=(input,secs)=>{
   const p=bot({input});const ev=run(p,L,secs,1/60).filter(e=>e.type==='step')
   return {n:ev.length,d:-p.z,ev}
  }
- const w=steps({move:fwd},3),s=steps({move:fwd,sprint:true},3),c=steps({move:fwd,crouch:true},3)
+ const w=steps({move:fwd},3),c=steps({move:fwd,crouch:true},3)
  assert.ok(Math.abs(w.n-w.d/stepLength(WALK))<=1.5)
- assert.ok(s.n>w.n,'more steps per second sprinting')
- assert.ok(s.d/s.n>w.d/w.n,'longer strides sprinting')
- assert.ok(s.ev.every(e=>e.hard)&&!w.ev.some(e=>e.hard))
+ assert.ok(c.n<w.n,'fewer steps crouching')
  assert.ok(c.ev.every(e=>e.soft))
  const idle=steps({move:{x:0,z:0}},2);assert.equal(idle.n,0)
 })
@@ -184,6 +176,6 @@ test('separate pushes overlapping robots apart on the same floor only', ()=>{
  const L=stub([floor(-20,-20,20,20),floor(-20,-20,20,20,3)])
  const a=bot({x:0,height:1.8}),b=bot({x:.2,height:1.8}),c=bot({x:.1,y:3,height:1.8})
  separate([a,b,c],L)
- assert.ok(b.x-a.x>=.69,'pushed apart '+(b.x-a.x))
+ assert.ok(b.x-a.x>=.89,'pushed apart to body width '+(b.x-a.x))
  assert.equal(c.x,.1)
 })

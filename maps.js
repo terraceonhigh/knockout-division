@@ -53,22 +53,23 @@ const toybox={name:'Toy Box',theme:'toybox',wall:3.6,
  ],
  props:[
   P('crayon',-6,.5,.9,.9,4.5,{color:0xf23222}),P('crayon',6,-1,.9,.9,4.5,{color:0x2fb84c}),P('crayon',-4,-5,.9,.9,4.5,{color:0xffc61a}),
-  P('track',15,-10,14,1.2,.06),
+  P('washlane',15,-9.075,13.3,2.4,.04),
   P('book',-32.5,14,2,1.6,1.1),P('book',-32.6,14,1.8,1.4,.5,{y:1.1}),
-  P('cup',33.5,10,1.6,1.6,1.3),P('book',-17,-2.7,1.6,1.2,1),P('domino',-12,-2.65,2,.6,3.6),
+  P('cup',33.5,10,1.6,1.6,1.3),P('book',-17,-2.92,1.6,1.2,1),P('domino',-12,-3.2,.55,1.7,3.3),
   // A: Block Castle. The keep stands along the courtyard's back (-z, compass north) wall, a tower in the +z west corner;
   // the gatehouse has its own tower and a raised portcullis over the courtyard door; battlements on the rampart.
   P('keep',-33.6,-27,8.2,5.6,8,{color:0xd8321f}),P('tower',-36.6,-15,2,2,4.5),
   P('block',-35,-20,1.4,1.4,1.4,{label:'A'}),P('block',-24.5,-15,1.4,1.4,1.4,{label:'B'}),P('block',-24.5,-15,1.4,1.4,1.4,{y:1.4,label:'C'}),
-  P('portcullis',-22,-28,.3,3.4,1.2,{y:2.4,ghost:true}),P('tower',-21,-31.4,2,2,4.5),P('pennant',-9.2,-27.2,.2,.2,4,{color:0xd8321f}),
-  P('battlement',-32.75,-8.5,2.4,.5,1.1,{y:UP}),P('battlement',-21,-11.6,3,.5,1.1,{y:UP}),
+  P('portcullis',-22,-28,.3,3.4,1.2,{y:2.4,ghost:true}),P('tower',-21,-31.4,2,2,4.5),
+  P('portcullis',-8,-36,.3,3.4,1.2,{y:2.4,ghost:true}),P('pennant',-9,-34,.2,.2,4,{color:0xd8321f,flip:true}),P('pennant',-9,-37.6,.2,.2,4,{color:0xd8321f,flip:true}),
+  P('battlement',-32.75,-8.5,2.4,.5,1.1,{y:UP}),P('battlement',-21,-11.6,3,.5,1.1,{y:UP}),P('battlement',-31.9,-11.6,2.2,.5,1.1,{y:UP}),
   // B: Toy Garage. The car park tower fills the east half; cars and cones for cover. Car Wash: a car between
   // brushes either side of the lane. Spray Booth: paint cans in the corners.
-  P('carpark',35.8,-19.9,4.4,19.8,7),P('car',23.2,-17.5,1.3,2.4,1,{color:0x1f8be0}),P('car',29.5,-27.3,2.4,1.3,1,{color:0xffc61a}),
-  P('cone',23,-7,.6,.6,.9),P('cone',26.5,-29.3,.6,.6,.9),
-  P('car',15,-7.1,2.4,1.3,1,{color:0xf23222}),P('brush',11,-7.1,1.4,1.4,3),P('brush',19,-7.1,1.4,1.4,3),
-  P('brush',13,-11.25,1.4,1.4,3),P('brush',17,-11.25,1.4,1.4,3),
-  P('paintcan',20.6,-37,1.2,1.2,1.2,{color:0xff6fae}),P('paintcan',9.4,-30.6,1.2,1.2,1.2,{color:0x62dbff}),P('paintcan',9.4,-37.2,1.2,1.2,1.2,{color:0xffc61a}),
+  P('carpark',35.625,-19.825,4.05,19.65,7),P('car',23.2,-17.5,1.3,2.4,1,{color:0x1f8be0}),P('car',29.5,-27.3,2.4,1.3,1,{color:0xffc61a}),
+  P('cone',33.1,-10.6,.6,.6,.9),P('cone',33.1,-14.6,.6,.6,.9),P('cone',27.6,-27.3,.6,.6,.9),P('cone',23.2,-15.6,.6,.6,.9),
+  P('car',15,-7.05,2.4,1.3,1,{color:0xf23222}),P('brush',13,-7.05,1.4,1.4,3),P('brush',17,-7.05,1.4,1.4,3),
+  P('brush',13,-11.025,1.4,1.25,3),P('brush',17,-11.025,1.4,1.25,3),
+  P('paintcan',20.6,-37,1.2,1.2,1.2,{color:0xff6fae}),P('paintcan',18.6,-37,1.2,1.2,1.2,{color:0x62dbff}),P('paintcan',9.4,-37.05,1.2,1.2,1.2,{color:0xffc61a}),P('car',20.2,-34.9,1.3,2.4,1,{color:0xff6fae}),
  ]}
 
 // A backyard. A: Dino Dig (a T-rex skeleton lying in the sandbox, the fossil tent leading in). B: Pedal-Car Garage
@@ -80,7 +81,7 @@ const yard={name:'Backyard',theme:'yard',wall:3.6,
   A('gateN','North Gate',-44,-26,-38,-10,{tdm:0}),
   A('gateS','South Gate',-44,10,-38,26,{tdm:0}),
   A('hose','Garden Hose Lane',-38,-26,14,-20),
-  A('fence','Race Lane',-38,20,14,26,{deco:{floor:0xe4e8ee}}),
+  A('fence','Race Lane',-38,20,14,26,{deco:{floor:0x9ba5b1}}),
   A('steps','Patio Steps',-38,-1,-26,4),
   A('stairs','Treehouse Stairs',-38,-4,-26,-1),
   A('patio','Patio',-26,-4,-6,4),
@@ -90,9 +91,9 @@ const yard={name:'Backyard',theme:'yard',wall:3.6,
   A('bird','Birdbath Path',2,10,8,20),
   A('cloth','Clothesline',10,5,30,10),
   A('porch','Back Porch',30,-10,40,10,{tag:'spawn1'}),
-  A('gutter','Fossil Tent',30,-22,36,-10,{tdm:1,roof:5.5,deco:{floor:0xe6d3b0,roof:'canvas',paint:{color:0xc9a46a,frac:1,from:0,to:1}}}),
-  A('compost','Petrol Pump',30,10,36,22,{tdm:1,deco:{floor:0xd4dbe4,paint:{color:0xf23222,frac:.4,from:0,to:1}}}),
-  A('sand','Dino Dig',14,-38,34,-22,{tag:'siteA',deco:{floor:0xf1d08a}}),
+  A('gutter','Fossil Tent',30,-22,36,-10,{tdm:1,roof:5.5,deco:{floor:0xe6d3b0,roof:'canvas',wall:'canvas'}}),
+  A('compost','Petrol Pump',30,10,36,22,{tdm:1,deco:{floor:0xb9c3cf,paint:{color:0xf23222,frac:.4,from:0,to:1}}}),
+  A('sand','Dino Dig',14,-38,34,-22,{tag:'siteA',deco:{floor:0xf1d08a,paint:{color:0xa0683c,frac:.5,from:0,to:1}}}),
   A('shed','Garage',14,22,34,38,{tag:'siteB',deco:{floor:0xb9c3cf,accent:0x8d96a0,paint:{color:0x8d96a0,frac:.35,from:.5,to:1},stripes:0xffd23f}}),
  ],
  links:[
@@ -122,16 +123,21 @@ const yard={name:'Backyard',theme:'yard',wall:3.6,
  props:[
   ...[[-25.6,-3.7],[-25.6,3.7],[-10.4,-3.7],[-10.4,3.7],[-18,-3.7],[-18,3.7]].map(([x,z])=>P('post',x,z,.4,.4,UP-.35)),
   P('table',-3,6.5,3.2,1.8,.8),P('bench',-3,8.6,3.2,.5,.45),
-  // A: Dino Dig. The T-rex lies along the sandbox's back half: skull at the west end, rib pairs either side of the
-  // plant spot (curving in over it), the backbone high overhead (ghost), eggs at the tail. Fossils in the tent.
-  P('sandbox',24,-30,7,6,.3),P('trex-skull',16,-34.6,3,2,2.2),P('trex-spine',24,-34.6,14,1,.8,{y:4.4,ghost:true}),
-  ...[18.5,20.5,27.5,29.5].flatMap(x=>[P('trex-rib',x,-32.4,.5,.5,5),P('trex-rib',x,-36.9,.5,.5,5)]),
-  P('egg',32.4,-36.4,1,1,1.2),P('egg',31.1,-37,.9,.9,1),
-  P('fossil',35.1,-11.4,1.1,2,1),P('fossil',35.1,-21,1.1,2,.8),
+  // A: Dino Dig. The T-rex lies along the sandbox's back half: skull at the east end (seen from both doors), its neck
+  // rising to the backbone high overhead (ghost), ribs arching in over the back half, eggs and a spade at the tail.
+  // The Fossil Tent: finds on show along its striped canvas walls, the middle kept clear for spawns.
+  P('sandbox',24,-30,7,6,.3),P('trex-skull',32.05,-34.6,3.1,2.2,2.6),P('trex-spine',23.3,-34.6,14.6,1.4,1.2,{y:4.2,ghost:true}),
+  ...[18.5,20.5,27.5,29.5].map(x=>P('trex-rib',x,-32.4,.7,.7,5)),...[18.5,20.5,22.5,25,27.5,29.5].map(x=>P('trex-rib',x,-36.9,.7,.7,5)),
+  P('egg',15.3,-36.6,1,1,1.2),P('egg',16.5,-37.2,.9,.9,1),
+  P('spade',16.6,-35,.6,.4,1.6),
+  P('fossil',35.3,-12.2,.9,2,.9,{variant:'slab'}),P('fossil',35.3,-20.6,.9,1.6,.8,{variant:'bones'}),
+  P('fossil',30.55,-20.2,.9,1.8,.9,{variant:'slab'}),P('egg',30.6,-12,1,1,1.2),
   // B: Pedal-Car Garage in the shed yard's south-east corner, pedal car out front; pumps on the compost path.
-  P('garage',30.75,32.75,6.5,10.5,5),P('pedalcar',24,35.6,2.6,1.6,1.1),P('pot',16,36.8,.9,.9,1),P('pot',15.2,33,.9,.9,1),
-  P('chalk',-12,21.6,48,.3,.02),P('chalk',-12,24.4,48,.3,.02),P('chalk',8,23,.3,5.2,.02,{color:0xffc61a}),
-  P('pump',35.1,11.6,1,1.4,2),P('pump',35.1,21,1,1.4,2,{color:0x1f8be0}),
+  P('garage',30.525,32.525,6.05,10.05,5),P('pedalcar',24.9,34.5,2.6,1.6,1.1,{flip:true}),
+  P('cone',15.4,27.5,.6,.6,.9),P('cone',15.4,33,.6,.6,.9),P('cone',16.2,36.8,.6,.6,.9),
+  P('chalk',-12,21.6,48,.3,.02),P('chalk',-12,24.4,48,.3,.02),P('chalk',8,23,.6,2.5,.02,{variant:'finish'}),P('chalk',-34,23,.6,2.5,.02,{variant:'finish',color:0xffc61a}),
+  P('cone',-34,20.6,.6,.6,.9),P('cone',-34,25.4,.6,.6,.9),
+  P('pump',35.1,11.6,1,1.4,2),P('pump',35.1,21,1,1.4,2,{color:0x1f8be0,flip:true}),
   P('hose',-12,-24.5,40,.3,.08),P('pot',-20,-25.4,.9,.9,1),P('pot',8,-25.4,.9,.9,1),
   P('plank',-14,25.6,3,.5,1.2),P('plank',-28,20.4,3,.5,1.2),
   P('basket',20,5.6,1,.8,.7),P('pot',38.6,-8.5,.9,.9,1),P('pot',38.6,8.5,.9,.9,1),
@@ -194,12 +200,18 @@ const bunk={name:'Bunk Room',theme:'toybox',wall:3.6,
  props:[
   P('block',6,5.4,1.4,1.4,1.4,{label:'Z'}),P('book',0,-3.5,1.6,1.2,1),
   P('crayon',-32,14,.9,.9,4.5,{color:0x2fb84c}),P('cup',32,14,1.6,1.6,1.3),
-  // A: the parlour of the dollhouse. Teapot in the back corner, tea table and cups along the west wall; a stove in the kitchen.
-  P('teapot',-36,-27,3,3,5,{color:0xff9ec8}),P('teatable',-35.5,-17,3,5,1),P('cup',-35.5,-16,.8,.8,.7,{y:1,color:0xa7e0ff}),
-  P('cup',-36.4,-12,1.2,1.2,1,{color:0xc8b6ff}),P('ball',-26.5,-29,1.6,1.6,1.6),P('stove',-15,-37.3,2,1.2,1.4),
-  // B: Space Camp. The rocket stands on the pad's east side with a moon behind; consoles line Mission Control.
-  P('rocket',35.8,-21,4,4,9),P('planet',36.3,-13,2,2,2,{color:0x8a5cf6}),P('block',34.5,-25.5,1.4,1.4,1.4,{label:'R'}),
-  P('console',15.5,-8.75,4,1.2,1.2),P('console',16,-19.25,4,1.2,1.2),
+  // A: the dollhouse. Parlour: a squat giant teapot on the west wall pours toward a teacup of its set, the dolls' tea
+  // table beyond, a plate dresser by the hall door, a cup carried in from the kitchen. Hall and kitchen: dressers, cups,
+  // and a stove with the kettle on.
+  P('teapot',-36,-25,3.3,5.6,3.3,{color:0xff9ec8}),P('teacup',-35.9,-20,1.4,1.4,1,{color:0xff9ec8}),
+  P('teatable',-35.5,-15,3,5,1),P('dresser',-25.5,-10.77,3,.9,2.6,{flip:true}),P('teacup',-26.5,-28.95,1.4,1.4,1,{color:0xff9ec8}),
+  P('dresser',-17,-8.77,3,.9,2.6,{flip:true}),P('teacup',-16.5,-18.95,2.8,1.4,1,{color:0xff9ec8}),
+  P('stove',-15,-37.08,2,1.2,1.6),P('dresser',-21.23,-35.5,.9,3,2.6,{flip:true}),
+  // B: Space Camp. The rocket stands on the pad's east side with a moon behind and a launch desk facing it; consoles
+  // face into Mission Control with a globe in its corner; one desk on the Launch Gantry.
+  P('rocket',35.6,-21,4,4,9),P('planet',36.3,-13,2,2,2,{color:0x8a5cf6}),P('console',34.6,-25.9,2.6,1,1.2,{flip:true}),
+  P('console',15.5,-8.95,4,1.2,1.2,{flip:true}),P('console',16,-19.05,4,1.2,1.2),P('planet',20.6,-9.2,1.6,1.6,1.8,{color:0x2f7fe0}),
+  P('console',-4.75,-13.1,2.6,1,1.1,{y:UP}),
  ]}
 
 // A playground. A: Sandcastle (towers and walls in the sandpit, the moat behind). B: Pirate Cove (a ship in the
@@ -261,15 +273,22 @@ const park={name:'Playground',theme:'yard',wall:3.6,
   P('post',-2,-6,.3,.3,2.6),P('post',2,-6,.3,.3,2.6),
   // A: Sandcastle. The big tower in the south-west corner, a smaller one by the hedge door, a wall between them along
   // the west side and another along the south; a third tower guards the south-east. Moat, buckets, spade behind.
-  P('sandbox',-31,-23,7,6,.3),P('castletower',-37,-30.5,5,5,6),P('castletower',-37.8,-15.5,3,3,5),
-  P('castlewall',-39,-22.5,1.4,11,2),P('castlewall',-31.5,-33,6,1.4,2),P('castletower',-27,-32,2.6,2.6,4),
-  P('spade',-26,-13.5,.6,.4,1.6),
-  P('moat',-15,-31.2,9,1.4,.05),P('bucket',-20.8,-40.9,.8,.8,.9),P('bucket',-9.3,-31,.8,.8,.9),P('spade',-20.9,-36.5,.6,.4,1.6),
-  // B: Pirate Cove. The ship lies along the pool's east side, mast amidships, gangplank toward the frame drop;
-  // barrels and a treasure chest in the cave.
-  P('ship',37.15,-23.5,5.1,17,1.8),P('mast',37.2,-24,.8,.8,7),P('gangplank',31.6,-17,6,1,.15),
-  P('barrel',38.6,-13.4,1.2,1.2,1.4),P('barrel',25.5,-33,1.2,1.2,1.4),
-  P('chest',19.5,-40.9,2.4,1.6,1.2),P('barrel',9.5,-31.2,1.2,1.2,1.4),P('barrel',20.8,-35.5,1.2,1.2,1.4),
+  P('sandbox',-31,-23,7,6,.3),P('castletower',-37,-30.5,5,5,6),P('castletower',-38.2,-15.5,3,3,5,{door:'x+'}),
+  P('castlewall',-38.9,-23,1.6,15,2),P('castlewall',-32,-32.6,10,1.6,2),P('castletower',-27,-32.4,2.6,2.6,4),
+  P('moat',-37.2,-22.5,1.6,10.6,.05),P('moat',-31.35,-30.9,5.9,1.6,.05),P('spade',-35.9,-17.5,.6,.4,1.6),P('bucket',-35.9,-14.1,.8,.8,.9,{color:0x2f7fe0}),
+  // The moat flows from the south-east tower out through the door into the Moat room, ending at a half-built tower.
+  P('moat',-18.55,-31.9,13.9,2,.05),P('castletower',-10.6,-32.2,1.8,1.8,2.4,{door:'x-'}),
+  P('bucket',-8.9,-33.6,.8,.8,.9,{color:0xe8402f}),P('bucket',-11.4,-34.4,.8,.8,.9,{color:0x2f7fe0}),P('spade',-10,-34.6,.4,.6,1.6),
+  P('bucket',-21.1,-35.3,.8,.8,.9,{color:0xf2b51c}),P('bucket',-19.9,-35.8,.8,.8,.9,{color:0xe8402f}),P('spade',-21.2,-36.7,.4,.6,1.6),
+  // B: Pirate Cove. The ship lies along the pool's east side: hull with its bow in the far corner, a raised stern
+  // castle (its own taller piece, part:'stern') by the Stepping Stones door, main mast and foremast, a gangplank off
+  // the waist (clear of the B plant disc) with cargo barrels by the hull; a trail of barrels leads to the treasure
+  // cave, where the chest sits against the back wall with a stack of barrels beside it.
+  P('ship',37.15,-25.75,5.1,12.5,1.8),P('ship',37.15,-17.25,5.1,4.5,2.9,{part:'stern'}),
+  P('mast',37.2,-23.5,.8,.8,7),P('mast',37.2,-28.6,.7,.7,5.6),P('gangplank',31.6,-26.7,6,1,.15),
+  P('barrel',38.6,-13.4,1.2,1.2,1.4),P('barrel',33.7,-18.8,1.2,1.2,1.4),P('barrel',33.8,-28.5,1.2,1.2,1.4),P('barrel',25.5,-33,1.2,1.2,1.4),
+  P('chest',19.1,-40.75,2.4,1.6,1.2),P('barrel',20.95,-40.95,1.2,1.2,1.4),P('barrel',20.95,-40.95,1.2,1.2,1.4,{y:1.4}),P('barrel',20.95,-39.3,1.2,1.2,1.4),
+  P('barrel',9.5,-31.2,1.2,1.2,1.4),P('barrel',20.8,-35.5,1.2,1.2,1.4),
   P('pot',-31.5,20,.9,.9,1),P('pot',31.5,20,.9,.9,1),P('plank',-18,5.6,3,.5,1.2),P('plank',18,.4,3,.5,1.2),
  ]}
 

@@ -232,16 +232,18 @@ export function buildLevel(T,level,theme='toybox'){
  }
  // Book Bridge: two staggered layers of books with ragged overhangs, alternating spines, titled undersides and a few
  // thin cross books below. The top layer stays exactly at b.y1 (decals and rails sit on it).
- function bridge(b,i){
+ // An area with deco.floor tints its books with that colour and a darker shade (castle rampart, space gantry).
+ function bridge(b,i,floor){
+  const books=floor==null?S.books:[floor,((floor>>16&255)*.82<<16)|((floor>>8&255)*.82<<8)|(floor&255)*.82]
   const X=along(b),o=X?b.x0:b.z0,len=X?b.x1-b.x0:b.z1-b.z0,n=Math.max(1,Math.round(len/2.4)),s=len/n,lo=b.y0+(b.y1-b.y0)*.45
   const span=(a,c)=>X?{x0:a,x1:c}:{z0:a,z1:c},side=(e0,e1)=>X?{z0:b.z0-e0,z1:b.z1+e1}:{x0:b.x0-e0,x1:b.x1+e1}
   for(const [y0,y1,k] of [[lo,b.y1,0],[b.y0-.05,lo,1]])for(let j=-k;j<n;j++){
    const a=Math.max(o,o+j*s+k*s/2)+.03,c=Math.min(o+len,o+(j+1)*s+k*s/2)-.03,e=m=>hash(b.x0,b.z0,j,k,m)*.16
-   if(c-a>.3)book({...b,...span(a,c),...side(e(1),e(2)),y0,y1},pick(S.books,b.x0,b.z0,j,k+i),j,(j+k)%2,k,X)
+   if(c-a>.3)book({...b,...span(a,c),...side(e(1),e(2)),y0,y1},pick(books,b.x0,b.z0,j,k+i),j,(j+k)%2,k,X)
   }
   for(const t of len>7?[.15,.5,.85]:[.2,.8]){
    const m=o+len*t
-   book({...b,...span(m-.45,m+.45),...side(.06,.06),y0:b.y0-.21,y1:b.y0-.05},pick(S.books,m,i),t*9,t>.5,true)
+   book({...b,...span(m-.45,m+.45),...side(.06,.06),y0:b.y0-.21,y1:b.y0-.05},pick(books,m,i),t*9,t>.5,true)
   }
  }
  function post(x,z,top,i){
@@ -335,6 +337,27 @@ export function buildLevel(T,level,theme='toybox'){
   },
   // pickets with pointed tops: thin per-board lines (overlapping fat hulls broke into spikes), one bold run silhouette.
   // A painted run dips the lower part of each picket (ragged top) instead of laying a slab over the gaps.
+  // Striped tent canvas (green/cream like the canvas roof): a dark hem, a row of pennant flaps along the top, flat
+  // wooden poles at the ends and every ~3 m running up to the roof, and a striped valance under the roof edge.
+  canvas(b,area,deco){
+   const len=Math.max(b.x1-b.x0,b.z1-b.z0),t=thin(b),X=along(b),G=0x4f9a5a,C=deco.accent??0xf2ead2,POLE=0x7a4a2e
+   const n=Math.max(1,Math.round(len/.9)),top=Math.max(b.y1,area?.roof??b.y1),mx=(b.x0+b.x1)/2,mz=(b.z0+b.z1)/2
+   slices(b,n,(c,j)=>box(j%2?C:G,c,{line:.012}))
+   if(top>b.y1+.6)slices({...b,y0:top-.45,y1:top},n,(c,j)=>box(j%2?G:C,c,{line:.015}))
+   for(const s of sides(b,area)){
+    const F=v=>s*(t/2+v)
+    onRun(b,0x2f6b3a,len/2,b.y0+.16,F(.02),len,.32,.04,'box',{line:.015})
+    for(let j=0;j<n;j++){
+     const u=(j+.5)*len/n,f=F(.03)
+     B.add(j%2?G:C,X?b.x0+u:mx+f,b.y1-.28,X?mz+f:b.z0+u,X?len/n*.8:.03,.42,X?.03:len/n*.8,'cone8',[Math.PI,0,0],{line:.012})
+    }
+    const np=Math.max(1,Math.round(len/3))
+    for(let k=0;k<=np;k++){
+     const u=Math.min(len-.1,Math.max(.1,k*len/np))
+     onRun(b,POLE,u,(b.y0+top)/2,F(.05),.16,top-b.y0,.1,'box',{line:.02})
+    }
+   }
+  },
   fence(b,area,deco){
    const len=Math.max(b.x1-b.x0,b.z1-b.z0),P=deco.paint,X0=along(b)?b.x0:b.z0
    slices(b,Math.max(1,Math.round(len/.34)),(s,j,X)=>{
@@ -439,7 +462,7 @@ export function buildLevel(T,level,theme='toybox'){
   const area=ref(b.area,level.areas),i=area?areaIndex(area):Math.floor(hash(b.x0,b.z0)*4)
   if(b.kind==='floor'){
    const up=b.y1>.6
-   if(!yard&&up)bridge(b,i)
+   if(!yard&&up)bridge(b,i,area?.deco?.floor)
    else if(yard&&up){
     slices(b,Math.max(1,Math.round((along(b)?b.x1-b.x0:b.z1-b.z0)/.32)),(s,j)=>box(j%2?0xc88b4f:0xd69a5c,s,{line:.01}),.025)
     box(0,b,{fill:false})
@@ -471,9 +494,9 @@ export function buildLevel(T,level,theme='toybox'){
    if(area?.deco?.roof==='gable'||area?.deco?.roof==='canvas')roof(b,area.deco)
    else if(yard)slices(b,Math.max(1,Math.round(Math.max(b.x1-b.x0,b.z1-b.z0)/.4)),(s,j)=>box(j%2?0xd2463a:0xbd3b30,s,{line:.02}))
    else book(b,S.books[(i+2)%S.books.length],i)
-  }else if(b.kind==='prop')prop(b,ref(b.prop,level.props)?.kind||b.kind)
+  }else if(b.kind==='prop'){const pr=ref(b.prop,level.props);prop(b,pr?.kind||b.kind,pr)}
  }
- function prop(b,kind){
+ function prop(b,kind,pr){
   const w=b.x1-b.x0,h=b.y1-b.y0,d=b.z1-b.z0,cx=(b.x0+b.x1)/2,cz=(b.z0+b.z1)/2,cy=(b.y0+b.y1)/2,X=w>=d
   const c=pick(ABC,cx,cz,h),r=Math.min(w,d)
   if(kind==='block')letterBlock(b,7)
@@ -489,7 +512,7 @@ export function buildLevel(T,level,theme='toybox'){
    const n=Math.max(1,Math.round(h/.3)),s=h/n
    for(let j=0;j<n;j++)book({...b,y0:b.y0+j*s,y1:b.y0+(j+1)*s},pick(S.books.concat(ABC),cx,cz,j),j)
   }else if(kind==='cup'||kind==='bucket'||kind==='pot'){
-   const col=kind==='pot'?0xd9703f:kind==='bucket'?pick([0x2f7fe0,0xf2b51c,0xe8402f],cx,cz):c
+   const col=pr?.color??(kind==='pot'?0xd9703f:kind==='bucket'?pick([0x2f7fe0,0xf2b51c,0xe8402f],cx,cz):c)
    B.add(col,cx,cy,cz,w,h,d,'taper')
    B.add(col,cx,b.y1-.05,cz,w*1.06,.1,d*1.06,'tube')
    if(kind!=='cup')B.add(kind==='pot'?0x5b3a22:0xf1d08a,cx,b.y1-.03,cz,w*.9,.04,d*.9,'tube',null,{line:0})

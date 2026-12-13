@@ -21,99 +21,191 @@ function glove(B,c,x,y,z,s=1,mirror=1){
  B.add(c,x-.24*s*mirror,y-.01*s,z+.17*s,.32*s,.39*s,.33*s,'ball',[0,0,.5*mirror])
 }
 // Toy blasters in view space: grip at the origin, barrel toward -z. Returns moving parts separately.
-// Every gun is team-tinted plastic (c) with a darker grip, cream/candy trim and an orange safety tip.
-const ORANGE=0xff8a1f,YELLOW=0xffcf3c,PURPLE=0x9a52d0,PINK=0xff8fa8,RED=0xe8402f,BLUE=0x2f7fe0
+// Every gun is team-tinted plastic (c) with a darker grip, cream trim, one accent colour of its own and an orange safety tip.
+// Accents are spread over the hues the body tints (red, blue) and the tips (orange) leave free, and stepped in lightness
+// so they still differ on a greyscale or tiny screen: sunflower 85, lime 72, aqua 66, fuchsia 54, forest 45 (CIE L*).
+export const ACCENTS={popper:0x7cc42a,buzzer:0x17b3b8,ratchet:0xffcd1f,clapper:0xe6339c,longspring:0x1a7a45}
+const ORANGE=0xff8a1f,PI=Math.PI
 const mix=(a,b,k)=>[16,8,0].reduce((s,sh)=>s|Math.round(((a>>sh)&255)*(1-k)+((b>>sh)&255)*k)<<sh,0)
 const grip=c=>mix(c,NAVY,.45)
+// Rounded polygon: pts are [z,y,radius?] corners of a side profile (barrel toward -z).
+function trace(p,pts,r){
+ const n=pts.length,P=i=>pts[(i+n)%n]
+ for(let i=0;i<n;i++){
+  const [x,y,k=r]=P(i),[ax,ay]=P(i-1),[bx,by]=P(i+1),la=Math.hypot(ax-x,ay-y),lb=Math.hypot(bx-x,by-y),q=Math.min(k,la/2,lb/2)
+  const x0=x+(ax-x)/la*q,y0=y+(ay-y)/la*q
+  i?p.lineTo(x0,y0):p.moveTo(x0,y0)
+  if(q>0)p.quadraticCurveTo(x,y,x+(bx-x)/lb*q,y+(by-y)/lb*q)
+ }
+ p.closePath()
+}
+// Side-profile plate `d` wide (x), centred on x: a bevelled extrusion, and an ink hull grown by `line` all round
+// (scaling a concave outline about its centre would give an uneven outline, and none inside the holes).
+function slab(T,B,color,pts,d,{x=0,r=.025,holes=[],bevel=.01,line=.012,seg=2}={}){
+ const s=new T.Shape();trace(s,pts,r)
+ for(const h of holes){const p=new T.Path();trace(p,h,r*.6);s.holes.push(p)}
+ const D=Math.max(.002,d-2*bevel)
+ const ex=(b,n)=>new T.ExtrudeGeometry(s,{depth:D,bevelEnabled:true,bevelThickness:b,bevelSize:b,bevelSegments:n,curveSegments:seg}).rotateY(-PI/2).translate(x+D/2,0,0)
+ B.raw(color,ex(bevel,2),line>0?ex(bevel+line,1):null)
+}
+// Turned shell along -z: outer and inner are [radius,z] lists from the back to the lip. The hull is the outer wall, fatter.
+function lathe(T,B,color,outer,inner,{y=0,seg=16,line=.01}={}){
+ const g=(pts,k)=>new T.LatheGeometry(pts.map(([r,z])=>new T.Vector2(r+k,-z)),seg).rotateX(-PI/2).translate(0,y,0)
+ B.raw(color,g([...outer,...inner.slice().reverse()],0),line>0?g(outer,line):null)
+}
+// Coil spring around the -z axis from z0 to z1.
+function coil(T,B,color,{y=0,z0,z1,R,r,turns,line=.006}){
+ const c=new T.Curve()
+ c.getPoint=(t,o=new T.Vector3())=>o.set(Math.cos(t*turns*2*PI)*R,y+Math.sin(t*turns*2*PI)*R,z0+(z1-z0)*t)
+ const n=Math.round(turns*8)
+ B.raw(color,new T.TubeGeometry(c,n,r,4),line>0?new T.TubeGeometry(c,n,r+line,4):null)
+}
+const along=[PI/2,0,0]// a 'tube' lying along z
 const builders={
- popper(B,c,sub){
-  B.add(grip(c),0,-.1,.02,.1,.22,.11,'box',[.25,0,0])
-  B.add(c,0,0,-.08,.15,.15,.26)
-  B.add(CREAM,0,.01,.05,.16,.06,.03)
-  B.add(CREAM,0,0,-.27,.09,.18,.09,'tube',[Math.PI/2,0,0])
-  B.add(ORANGE,0,0,-.38,.075,.07,.075,'taper',[-Math.PI/2,0,0])
-  // Wind-up key on the back: stub and two lobes, low so it stays under the sight line.
-  B.add(GOLD,0,0,.1,.03,.08,.03,'tube',[Math.PI/2,0,0],{line:.006})
-  for(const k of [-1,1])B.add(GOLD,k*.045,0,.14,.07,.06,.025,'ball8',null,{line:.006})
-  // Round sticker on the left side (the side the view model shows).
-  B.add(YELLOW,-.077,0,-.09,.08,.012,.08,'cyl8',[0,0,Math.PI/2],{line:.005})
-  B.add(RED,-.084,0,-.09,.035,.006,.035,'cyl8',[0,0,Math.PI/2],{line:0})
-  return {muzzle:-.42,ads:-.1}
+ // Wind-up foam-dart pistol: a chunky cap-gun slide, raked grip, trigger guard, and the robots' own wind-up key for a hammer.
+ popper(B,c,sub,T){
+  const L=ACCENTS.popper
+  slab(T,B,c,[[.085,-.01],[.085,.07,.035],[.06,.092,.02],[-.29,.092,.03],[-.3,-.01,.02]],.12)
+  slab(T,B,L,[[.07,.004,0],[-.24,.004,0],[-.245,-.045,.02],[-.15,-.05,.012],[-.135,-.125,.045],[-.03,-.13,.035],[0,-.05,.01],[.07,-.05,0]],.095,
+   {holes:[[[-.122,-.062],[-.112,-.108],[-.045,-.112],[-.022,-.062]]]})
+  slab(T,B,grip(c),[[-.008,-.02,.01],[.09,-.02,.02],[.135,-.215,.04],[.035,-.228,.035]],.1)
+  for(const k of [-1,1]){
+   B.add(L,k*.053,-.125,.07,.055,.01,.055,'cyl8',[0,0,PI/2+k*.2],{line:.005})
+   for(let j=0;j<3;j++)B.add(NAVY,k*.062,.045,.03+j*.017,.004,.05,.007,'box',null,{line:0})
+  }
+  B.add(CREAM,0,-.078,-.075,.022,.05,.018,'box',[.35,0,0],{line:.005})
+  // Barrel stub, safety tip, sights: the rear notch is the highest point (ads).
+  B.add(L,0,.042,-.33,.08,.08,.08,'tube',along)
+  B.add(CREAM,0,.042,-.365,.068,.02,.068,'tube',along,{line:.005})
+  B.add(ORANGE,0,.042,-.395,.085,.05,.085,'taper',[-PI/2,0,0])
+  for(const k of [-1,1])B.add(CREAM,k*.022,.104,.065,.02,.028,.022,'box',null,{line:.005})
+  B.add(CREAM,0,.104,-.275,.018,.028,.022,'box',null,{line:.005})
+  // Wind-up key out the back, bow facing the player.
+  B.add(L,0,.035,.11,.028,.06,.028,'tube',along,{line:.006})
+  for(const k of [-1,1])B.add(L,k*.034,.035,.145,.06,.05,.024,'ball8',null,{line:.006})
+  return {muzzle:-.42,ads:-.09}
  },
- buzzer(B,c,sub){
-  B.add(grip(c),0,-.11,.04,.1,.22,.11,'box',[.2,0,0])
-  B.add(c,0,0,-.1,.16,.17,.4)
-  // Bubble-mix bottle for a magazine.
-  B.add(0x9fdcff,0,-.17,-.18,.08,.22,.08,'tube',[-.15,0,0])
-  B.add(PURPLE,0,0,-.36,.12,.12,.14,'tube',[Math.PI/2,0,0])
-  B.add(ORANGE,0,0,-.45,.04,.06,.04,'tube',[Math.PI/2,0,0],{line:.006})
-  B.add(ORANGE,0,0,-.49,.13,.13,.1,'ring',null,{hull:'ringInk',line:.004})
-  B.add(PURPLE,0,.02,.18,.04,.04,.2)
-  // Clear-ish dome on top with bubbles bobbing inside (opaque bake: the bubbles poke through the glass).
-  // Kept under the sight line (ads): its top sits about where the old rail did.
-  B.add(0xcdeeff,0,.075,-.12,.1,.06,.2,'ball',null,{line:.006})
-  for(const [x,y,z,s] of [[.022,.089,-.06,.03],[-.024,.093,-.13,.026],[.008,.095,-.18,.022],[-.012,.085,-.04,.02]])
-   B.add(0xffffff,x,y,z,s,s,s,'ball8',null,{line:.004})
-  const F=sub('fan',-.095,0,-.08)
-  F.add(GOLD,0,0,0,.16,.025,.16,'tube',[0,0,Math.PI/2])
-  for(let i=0;i<3;i++)F.add(RED,-.01,0,0,.02,.15,.04,'box',[i*Math.PI/3,0,0],{line:.01})
-  return {muzzle:-.52,ads:-.115}
+ // Bubble SMG: stubby receiver, wire stock, a bubble-mix bottle for a magazine, a fan in a side porthole and a bubble wand muzzle.
+ buzzer(B,c,sub,T){
+  const A=ACCENTS.buzzer
+  slab(T,B,c,[[.11,-.03],[.11,.07,.03],[.08,.09,.015],[-.25,.09,.02],[-.3,.06,.03],[-.3,-.03,.02]],.13)
+  slab(T,B,grip(c),[[.04,-.025,0],[-.13,-.025,0],[-.125,-.06,.01],[-.085,-.125,.035],[-.02,-.13,.03],[-.005,-.06,.01],[-.012,-.03,0],
+   [.0,-.03,0],[.03,-.21,.03],[.115,-.205,.03],[.09,-.03,.01]],.105,{holes:[[[-.11,-.06],[-.08,-.105],[-.03,-.108],[-.022,-.055]]]})
+  B.add(CREAM,0,-.075,-.06,.02,.05,.018,'box',[.35,0,0],{line:.005})
+  // Bubble bottle, raked forward like a curved SMG magazine, with bubbles inside.
+  B.add(A,0,-.13,-.2,.085,.2,.085,'tube',[.28,0,0])
+  B.add(CREAM,0,-.235,-.23,.095,.04,.095,'tube',[.28,0,0],{line:.006})
+  for(const [x,y,z,s] of [[-.03,-.12,-.215,.03],[-.034,-.17,-.225,.024],[-.028,-.09,-.19,.022]])B.add(0xffffff,x,y,z,s,s,s,'ball8',null,{line:.004})
+  // Wire stock folded out behind.
+  for(const y of [.05,-.01])B.add(A,0,y,.17,.022,.14,.022,'tube',along,{line:.006})
+  slab(T,B,A,[[.23,.065],[.26,.065],[.26,-.1],[.23,-.1]],.05,{holes:[[[.237,.045],[.253,.045],[.253,-.08],[.237,-.08]]],r:.012,bevel:.006,line:.008})
+  // Sights: rear aperture ring and front post.
+  for(const k of [-1,1])B.add(CREAM,k*.016,.105,.07,.012,.03,.02,'box',null,{line:.005})
+  B.add(CREAM,0,.105,-.27,.02,.03,.02,'box',null,{line:.005})
+  // Bubble wand: aqua collar, orange safety rim, cream disc with holes.
+  B.add(A,0,.03,-.33,.1,.06,.1,'tube',along)
+  B.add(CREAM,0,.03,-.375,.19,.03,.19,'cyl8',along,{line:.006})
+  B.add(ORANGE,0,.03,-.39,.2,.2,.08,'ring',null,{hull:'ringInk',line:.004})
+  for(let i=0;i<5;i++){const a=i*2*PI/5+.3;B.add(NAVY,Math.cos(a)*.045,.03+Math.sin(a)*.045,-.392,.03,.005,.03,'cyl8',along,{line:0})}
+  B.add(NAVY,0,.03,-.392,.03,.005,.03,'cyl8',along,{line:0})
+  // Fan porthole on each side; the left (player's) one spins.
+  for(const k of [-1,1])B.add(A,k*.066,.03,-.09,.11,.012,.11,'cyl8',[0,0,PI/2],{line:.005})
+  for(const k of [-1,1])B.add(NAVY,k*.072,.03,-.09,.08,.004,.08,'cyl8',[0,0,PI/2],{line:0})
+  const F=sub('fan',-.07,.03,-.09)
+  F.add(CREAM,0,0,0,.012,.03,.03,'cyl8',[0,0,PI/2],{line:.004})
+  for(let i=0;i<3;i++)F.add(CREAM,0,0,0,.012,.085,.026,'box',[i*PI/3,0,0],{line:.005})
+  return {muzzle:-.41,ads:-.11}
  },
- ratchet(B,c,sub){
-  B.add(grip(c),0,-.1,0,.105,.24,.12)
-  B.add(c,0,0,-.09,.17,.18,.46)
-  B.add(CREAM,0,.01,.055,.18,.065,.032)
-  B.add(grip(c),0,.093,-.06,.115,.034,.26)
-  B.add(GOLD,0,.127,-.18,.025,.047,.025)
-  B.add(c,0,0,-.34,.11,.52,.11,'tube',[Math.PI/2,0,0])
-  B.add(ORANGE,0,0,-.57,.13,.09,.13,'tube',[Math.PI/2,0,0])
-  B.add(ORANGE,0,0,-.63,.15,.05,.15,'taper',[Math.PI/2,0,0])
-  B.add(YELLOW,0,-.03,.24,.12,.16,.32)
-  B.add(grip(c),0,-.17,-.2,.09,.2,.1,'box',[-.3,0,0])
-  B.add(grip(c),-.092,0,-.1,.015,.14,.32)
-  B.add(GOLD,.11,.0,-.02,.04,.12,.04,'tube',[0,0,Math.PI/2]);B.add(RED,.17,.04,-.02,.05,.05,.05,'ball')
-  // Gearbox window on the crank side: cream disc, two coloured gear rings.
-  B.add(CREAM,.088,0,-.2,.13,.012,.13,'tube',[0,0,Math.PI/2],{line:.006})
-  B.add(RED,.096,.02,-.225,.065,.065,.05,'ring',[0,Math.PI/2,0],{hull:'ringInk',line:.003})
-  B.add(BLUE,.096,-.025,-.17,.05,.05,.05,'ring',[0,Math.PI/2,0],{hull:'ringInk',line:.003})
+ // Crank-gear suction-dart rifle: an assault-rifle outline (carry handle, banana magazine, vented handguard, A-frame
+ // front sight, skeleton stock) with a music-box crank on the right and a rack bolt on the left.
+ ratchet(B,c,sub,T){
+  const Y=ACCENTS.ratchet
+  slab(T,B,c,[[.1,-.035],[.1,.075,.02],[-.23,.075,.015],[-.23,-.035,0],[-.15,-.035,0],[-.1,-.035,0],
+   [-.095,-.11,.04],[-.005,-.115,.03],[.01,-.035,.01]],.14,{holes:[[[-.08,-.045],[-.07,-.098],[-.02,-.1],[-.012,-.045]]]})
+  slab(T,B,c,[[-.22,-.025],[-.22,.06],[-.47,.055,.025],[-.48,-.02,.025]],.12)
+  for(const k of [-1,1])for(let j=0;j<3;j++)B.add(NAVY,k*.061,.018,-.28-j*.065,.03,.006,.05,'cyl8',[0,0,PI/2],{line:0})
+  B.add(CREAM,0,.018,-.43,.055,.4,.055,'tube',along)
+  slab(T,B,grip(c),[[-.002,-.03,.01],[.075,-.03,.015],[.11,-.215,.035],[.025,-.225,.03]],.1)
+  B.add(CREAM,0,-.07,-.055,.02,.045,.018,'box',[.35,0,0],{line:.005})
+  // Banana magazine and carry handle (the rear sight).
+  slab(T,B,Y,[[-.115,-.03,0],[-.215,-.03,0],[-.235,-.13,.03],[-.265,-.22,.03],[-.18,-.245,.03],[-.15,-.14,.03]],.085)
+  slab(T,B,Y,[[.075,.07,0],[.06,.14,.02],[-.15,.14,.02],[-.165,.07,0]],.05,{holes:[[[.04,.075],[.03,.115],[-.12,.115],[-.135,.075]]],r:.015})
+  slab(T,B,Y,[[-.425,.055,0],[-.44,.13,.01],[-.46,.13,.01],[-.475,.055,0]],.035,{line:.01})
+  // Skeleton stock, its comb kept below the bore so aiming stays clear.
+  slab(T,B,Y,[[.095,.05,0],[.33,.02,.02],[.345,-.14,.02],[.29,-.155,.02],[.095,-.035,0]],.085,
+   {holes:[[[.15,.018],[.29,.0],[.29,-.11],[.15,-.035]]]})
+  B.add(grip(c),0,-.067,.35,.035,.19,.085,'box',null,{line:.008})
+  // Suction-cup tip.
+  B.add(ORANGE,0,.018,-.645,.05,.05,.05,'tube',along)
+  B.add(ORANGE,0,.018,-.685,.12,.045,.12,'taper',[-PI/2,0,0])
+  // Crank side: gear window, two gears, crank arm and knob.
+  B.add(CREAM,.072,.018,-.06,.12,.008,.12,'cyl8',[0,0,PI/2],{line:.006})
+  for(const [y,z,r,col] of [[.035,-.085,.032,Y],[-.004,-.035,.024,NAVY]]){
+   B.add(col,.078,y,z,r*2,.01,r*2,'cyl8',[0,0,PI/2],{line:.004})
+   for(let i=0;i<8;i++){const a=i*PI/4;B.add(col,.078,y+Math.sin(a)*r,z+Math.cos(a)*r,.01,.014,.014,'box',[a,0,0],{line:0})}
+  }
+  B.add(Y,.088,.012,-.015,.014,.1,.022,'box',[-1.1,0,0],{line:.006})
+  B.add(CREAM,.1,.033,.03,.03,.04,.03,'tube',[0,0,PI/2],{line:.005})
+  // Rack bolt on the left: pulled back by each cycle (slider z).
   const S=sub('slider')
-  for(let j=0;j<4;j++)S.add(GOLD,-.105,0,-.06*j,.024,.12,.025,'box',null,{line:.008})
-  S.add(CREAM,-.126,.058,-.08,.08,.036,.18,'box',null,{line:.008})
-  return {muzzle:-.66,ads:-.127}
+  S.add(CREAM,-.075,.04,-.1,.012,.03,.18,'box',null,{line:.006})
+  for(let j=0;j<5;j++)S.add(NAVY,-.083,.04,-.17+j*.035,.006,.03,.012,'box',null,{line:0})
+  S.add(Y,-.09,.04,-.005,.035,.03,.03,'box',null,{line:.006})
+  return {muzzle:-.71,ads:-.13}
  },
- clapper(B,c,sub){
-  B.add(grip(c),0,-.1,.02,.105,.24,.12)
-  B.add(c,0,0,-.04,.2,.18,.36)
-  B.add(PINK,0,-.04,.26,.14,.17,.34)
-  // One party horn: pink neck flaring to an orange rim, dark mouth inside.
-  B.add(PINK,0,.02,-.34,.11,.34,.11,'tube',[Math.PI/2,0,0])
-  B.add(PINK,0,.02,-.6,.26,.24,.26,'cone',[Math.PI/2,0,0])
-  B.add(ORANGE,0,.02,-.725,.27,.27,.12,'ring',null,{hull:'ringInk',line:.005})
-  B.add(NAVY,0,.02,-.715,.2,.01,.2,'cyl8',[Math.PI/2,0,0],{line:0})
-  B.add(GOLD,0,.1,-.3,.03,.04,.03)
-  // Bellows under the neck: zigzag slices from the front plate back; update() squashes it along z.
-  const P=sub('pump',0,-.07,-.36)
-  for(let j=0;j<6;j++)P.add(j%2?ORANGE:YELLOW,0,0,-.075+j*.03,j%2?.11:.155,j%2?.07:.1,.032,'box',null,{line:j%2?0:.006})
-  P.add(CREAM,0,0,.1,.16,.11,.02,'box',null,{line:.006})
-  return {muzzle:-.78,ads:-.12}
+ // Party blunderbuss: a pump shotgun whose barrel flares into a trumpet bell full of confetti, trumpet valves for sights.
+ clapper(B,c,sub,T){
+  const P=ACCENTS.clapper
+  slab(T,B,c,[[.09,-.045],[.09,.065,.02],[-.2,.065,.02],[-.2,-.045,0],[-.1,-.045,0],
+   [-.095,-.115,.04],[-.005,-.12,.03],[.01,-.045,.01]],.15,{holes:[[[-.08,-.055],[-.07,-.1],[-.02,-.103],[-.012,-.055]]]})
+  slab(T,B,grip(c),[[-.002,-.04,.01],[.075,-.04,.015],[.11,-.22,.035],[.025,-.23,.03]],.105)
+  B.add(CREAM,0,-.075,-.055,.02,.045,.018,'box',[.35,0,0],{line:.005})
+  slab(T,B,P,[[.09,.045,0],[.34,-.02,.02],[.355,-.165,.02],[.3,-.18,.03],[.09,-.045,0]],.1)
+  B.add(grip(c),0,-.095,.36,.04,.19,.095,'box',[.1,0,0],{line:.008})
+  B.add(c,0,.012,-.36,.075,.34,.075,'tube',along)
+  B.add(CREAM,0,-.06,-.32,.05,.26,.05,'tube',along)
+  // Trumpet valves: three cream pistons, the rear sight. The bell's rim is the front sight, just under the ADS line.
+  for(let j=0;j<3;j++){B.add(c,0,.07,-.06-j*.05,.035,.05,.035,'tube');B.add(CREAM,0,.1,-.06-j*.05,.04,.018,.04,'tube',null,{line:.005})}
+  // Brass-bell flare in fuchsia, orange rim, confetti inside.
+  lathe(T,B,P,[[.036,-.5],[.042,-.56],[.057,-.62],[.088,-.68],[.15,-.74],[.162,-.752]],[[.026,-.5],[.031,-.56],[.045,-.62],[.075,-.68],[.137,-.74],[.148,-.75]],{y:.012})
+  B.add(ORANGE,0,.012,-.75,.33,.33,.1,'ring',null,{hull:'ringInk',line:.004})
+  for(const [x,y,col] of [[.04,.05,0xffffff],[-.05,-.02,CREAM],[.01,-.06,0xffffff],[-.02,.06,CREAM]])B.add(col,x,.012+y,-.69,.03,.03,.008,'box',[0,0,x*20],{line:0})
+  // Pump fore-end around the magazine tube: slides back on each shot.
+  const S=sub('pump',0,-.06,-.32)
+  S.add(P,0,0,0,.1,.17,.1,'tube',along)
+  for(let j=0;j<4;j++)S.add(P,0,0,-.066+j*.044,.118,.018,.118,'tube',along,{line:.006})
+  return {muzzle:-.77,ads:-.155}
  },
- longspring(B,c,sub){
-  B.add(grip(c),0,-.1,0,.1,.24,.12,'box',[.15,0,0])
-  B.add(c,0,0,-.12,.16,.17,.52)
-  B.add(PURPLE,0,-.03,.28,.13,.18,.4)
-  B.add(c,0,0,-.62,.06,.78,.06,'tube',[Math.PI/2,0,0])
-  // Rainbow slinky coil.
-  const rainbow=[RED,ORANGE,YELLOW,0x2fa860,BLUE,0x5b4bd6,PURPLE]
-  for(let j=0;j<7;j++)B.add(rainbow[j],0,0,-.42-j*.065,.12,.12,.06,'ring',[0,0,0],{hull:'ringInk',line:.004})
-  B.add(ORANGE,0,0,-1.02,.09,.06,.09,'tube',[Math.PI/2,0,0])
-  B.add(ORANGE,0,0,-1.05,.11,.03,.11,'taper',[Math.PI/2,0,0])
-  // Toy telescope: two yellow draw tubes, blue lenses.
-  B.add(YELLOW,0,.15,-.2,.1,.22,.1,'tube',[Math.PI/2,0,0])
-  B.add(YELLOW,0,.15,.0,.08,.2,.08,'tube',[Math.PI/2,0,0])
-  B.add(BLUE,0,.15,-.31,.085,.02,.085,'tube',[Math.PI/2,0,0],{line:.004})
-  B.add(BLUE,0,.15,.1,.06,.02,.06,'tube',[Math.PI/2,0,0],{line:.004})
-  B.add(grip(c),0,.1,-.12,.04,.06,.04)
-  return {muzzle:-1.06,ads:-.15,scope:true}
+ // Slinky sniper: a bolt-action outline with a thumbhole stock, a brass-style draw-tube telescope, a slinky coiled
+ // along the barrel and one big suction dart in the muzzle.
+ longspring(B,c,sub,T){
+  const G=ACCENTS.longspring
+  slab(T,B,c,[[.08,-.035],[.08,.06,.02],[-.3,.06,.02],[-.32,-.035,.02],[-.1,-.035,0],
+   [-.095,-.11,.04],[-.005,-.115,.03],[.01,-.035,.01]],.13,{holes:[[[-.08,-.045],[-.07,-.098],[-.02,-.1],[-.012,-.045]]]})
+  slab(T,B,grip(c),[[-.002,-.03,.01],[.075,-.03,.015],[.11,-.21,.035],[.025,-.22,.03]],.1)
+  B.add(CREAM,0,-.07,-.055,.02,.045,.018,'box',[.35,0,0],{line:.005})
+  slab(T,B,G,[[.08,.05,0],[.2,.05,.02],[.25,.07,.02],[.42,.06,.02],[.43,-.15,.02],[.36,-.17,.03],[.08,-.035,0]],.1,
+   {holes:[[[.13,.01],[.22,.015],[.2,-.08,.03],[.125,-.03]]]})
+  B.add(grip(c),0,-.055,.43,.04,.21,.1,'box',null,{line:.008})
+  slab(T,B,G,[[-.13,-.03,0],[-.21,-.03,0],[-.21,-.1,.015],[-.13,-.1,.015]],.08)
+  B.add(c,0,.015,-.64,.06,.7,.06,'tube',along)
+  coil(T,B,G,{y:.015,z0:-.34,z1:-.9,R:.055,r:.013,turns:9})
+  // Big suction dart sitting in the muzzle: cream shaft, orange cup.
+  B.add(c,0,.015,-.96,.08,.08,.08,'tube',along)
+  B.add(CREAM,0,.015,-1.0,.05,.06,.05,'tube',along,{line:.006})
+  B.add(ORANGE,0,.015,-1.045,.15,.04,.15,'taper',[-PI/2,0,0])
+  // Bolt handle on the right.
+  B.add(CREAM,.085,.03,.03,.07,.015,.015,'box',[0,0,-.4],{line:.005})
+  B.add(CREAM,.125,.012,.03,.035,.035,.035,'ball8',null,{line:.006})
+  // Toy telescope: forest draw tubes on two dark mounts, navy lenses.
+  for(const z of [-.03,-.2])B.add(grip(c),0,.09,z,.04,.07,.04,'box',null,{line:.006})
+  B.add(G,0,.14,-.12,.1,.3,.1,'tube',along)
+  B.add(G,0,.14,.07,.075,.12,.075,'tube',along)
+  B.add(G,0,.14,-.3,.125,.08,.125,'taper',[-PI/2,0,0])
+  B.add(CREAM,0,.14,-.03,.105,.02,.105,'tube',along,{line:.004})
+  B.add(NAVY,0,.14,-.342,.1,.004,.1,'cyl8',along,{line:0})
+  B.add(NAVY,0,.14,.132,.055,.004,.055,'cyl8',along,{line:0})
+  return {muzzle:-1.07,ads:-.085,scope:true}
  },
  firecracker(B,c){
   for(const [x,z] of [[-.04,0],[.04,0],[0,-.06]])B.add(0xe8402f,x,.05,z,.075,.24,.075,'tube')
@@ -144,7 +236,7 @@ export function makeGun(T,id,color){
  if(!cache.has(key)){
   const build=builders[id]||builders.popper,B=baker(T,{line:.012}),subs={}
   const sub=(name,x=0,y=0,z=0)=>(subs[name]={B:baker(T,{line:.012}),x,y,z}).B
-  const info=build(B,color,sub),g=B.mesh()
+  const info=build(B,color,sub,T),g=B.mesh()
   const parts={}
   for(const [n,s] of Object.entries(subs)){const p=group(g,s.x,s.y,s.z);p.add(s.B.mesh());parts[n]=p}
   cache.set(key,{group:g,parts,...info})
@@ -229,7 +321,7 @@ function setGun(m,id){
  m.gun.rotation.y=Math.PI;m.gun.scale.setScalar(NADES.includes(id)?1.6:1.45)
  m.hold.add(m.gun)
 }
-// p: entity (x,y,z,yaw,pitch,vx,vz,crouch,sliding,onGround,alive,dead,kick,slot,weapons). Sets position and facing too.
+// p: entity (x,y,z,yaw,pitch,vx,vz,crouch,onGround,alive,dead,kick,slot,weapons). Sets position and facing too.
 export function animateRobot(m,p,t,dt=0){
  m.g.position.set(p.x,p.y,p.z);m.g.rotation.y=Math.PI-(p.yaw||0)
  // main.js sets visibility first; a hidden corpse skips the KO pose and catches up when shown
@@ -241,7 +333,6 @@ export function animateRobot(m,p,t,dt=0){
  m.legs.forEach((l,i)=>l.rotation.x=ground?Math.sin(m.phase+i*Math.PI)*a:-.5+i*.6)
  m.rig.position.y=Math.abs(Math.sin(m.phase))*.06*a
  m.rig.scale.set(1+.08*c,1-.3*c,1+.08*c)
- m.rig.rotation.x=p.sliding>0?-.35:0
  m.upper.rotation.x=-(p.pitch||0)*.3+c*.15
  m.head.rotation.x=-(p.pitch||0)*.4
  m.key.rotation.z+=dt*5
@@ -350,7 +441,8 @@ export function makeViewModel(T,color){
    parts.slider.position.z=.093*clamp(Math.min(el/OPEN,(CYCLE-el)/.19))
   }
   if(parts.fan)parts.fan.rotation.x+=dt*(shot>0||p.input?.fire?40:1.5)
-  if(parts.pump)parts.pump.scale.z=1-.45*Math.sin(clamp((1-shot)*1.4-.2)*Math.PI)*(shot>0?1:0)
+  // pump-action: the fore-end racks back toward the grip after each shot, then returns
+  if(parts.pump)parts.pump.position.z=(parts.pump.userData.z??=parts.pump.position.z)+.08*Math.sin(clamp((1-shot)*1.4-.2)*Math.PI)*(shot>0?1:0)
   if(!info.nade&&shot>.55){
    muzzle.visible=true
    muzzle.position.set(gun.position.x,gun.position.y,gun.position.z+info.muzzle-.06)

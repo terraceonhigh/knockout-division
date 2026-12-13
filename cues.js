@@ -170,17 +170,14 @@ const toyMelody=[[0,72],[2,76],[4,79],[6,76],[8,74],[10,77],[12,81],[13,79],[14,
  [48,72],[50,79],[52,76],[54,74],[56,72]]
 const beat=.2 // sixteenths: 64 of them (4 bars at 75 bpm) make one 12.8 s loop
 export const loops={
+ // No noise beds: the user found the constant hiss distracting (2026-12). Ambience is melody, ticks and birds.
  toybox:{len:12.8,fade:1.5,layers:[
-  ['noise',110,110,0,.045,0,{bed:true,q:1.2,vib:[.08,.25]}],
-  ['noise',2400,2400,0,.012,0,{bed:true,q:1.2,trem:[.21,.5]}],
   ...toyMelody.map(([t,n])=>tine(n,t*beat)).flat(),
   ...[0,16,32,48].map((t,i)=>tine([48,53,45,43][i],t*beat,.025)).flat(),
   // A wind-up clock ticks somewhere in the box.
   ...Array.from({length:32},(_,i)=>['noise',i%2?2600:2200,1800,.02,.012,i*.4,{q:.15,decay:6}])
  ]},
  yard:{len:16,fade:2,layers:[
-  ['noise',480,480,0,.08,0,{bed:true,q:1.1,vib:[.11,.35],trem:[.17,.6]}],
-  ['noise',1700,1700,0,.025,0,{bed:true,q:1,vib:[.07,.3],trem:[.23,.7]}],
   ...chirp(1.2,2900,3),...chirp(1.75,3300,2,.025,1.3),
   ...chirp(4.4,2500,4,.022),
   ...chirp(7.3,3600,3,.02,.7),...chirp(7.8,3100,2,.025),

@@ -14,7 +14,7 @@ Wind-up robot boxers shoot it out in comic-book toy scenes. Open **Knockout.html
 
 - **Fort Flags (DOM)**: 5 v 5 over three pillow forts, A on your half, B in mid and C on theirs. Stand inside a fort's ring to take it: four seconds alone, faster with teammates (up to twice as fast with three). An enemy fort has to be neutralised first, so it takes twice as long. While both teams stand in the ring, it stays frozen. Each fort you hold scores a point every 2 seconds. The first team to 100 wins, or the leader after eight minutes. The flag rises in the holder's colour, and the ring on the floor blinks in the colour of whoever is taking it.
 - **Band Hill (KOTH)**: the hill is the toy soldiers' marching band. For this mode the band leaves its parade room and marches a loop through mid. The ring around the drum major (5 m) is the hill, so it keeps moving. Stand in it with no enemy inside and your team scores a point a second; if both teams are inside, nobody scores. The band can't be hurt or blocked, and it keeps playing its tunes. The ring on the floor takes the holder's colour and flashes yellow while contested. The first team to 100 wins, or the leader after eight minutes.
-- **Steal the Teddy (CTF)**: each team's teddy bear sits on its stand in the middle of its spawn room. Touch theirs to grab it, carry it home, and touch your own stand while your teddy is there to score. A carrier can't sprint. Press G to drop it. Knock out the carrier and the teddy falls where they fell; touch your own dropped teddy to send it home, or it goes home on its own after 20 seconds. First to 3 captures wins, or the leader after ten minutes.
+- **Steal the Teddy (CTF)**: each team's teddy bear sits on its stand in the middle of its spawn room. Touch theirs to grab it, carry it home, and touch your own stand while your teddy is there to score. A carrier runs at 85% speed. Press G to drop it. Knock out the carrier and the teddy falls where they fell; touch your own dropped teddy to send it home, or it goes home on its own after 20 seconds. First to 3 captures wins, or the leader after ten minutes.
 
 The objective modes use the TDM spawns, respawns and scoreboard. Kills don't score in them, but killstreaks still work. Markers on screen point to each fort, the band or the teddies, with their distance, and the minimap shows them too. The bots play the objective: they split between guarding and taking forts, gather before pushing into a band the other team holds, and raid for the teddy together while one or two guard the stand. Escorts follow the carrier, and hunters chase whoever has your teddy.
 
@@ -37,8 +37,8 @@ While you are knocked out in any mode but DE, press 1–4 to pick your next prim
 
 | Action | Keys |
 |---|---|
-| Move, sprint, jump | WASD, Shift, Space |
-| Crouch, or slide while sprinting | C |
+| Move, jump | WASD, Space |
+| Crouch | Shift (or C) |
 | Fire, aim down sights | Left click, right click |
 | Reload | R |
 | Primary, pistol, nade, last weapon | 1, 2, 3, Q, or the mouse wheel |
@@ -48,7 +48,7 @@ While you are knocked out in any mode but DE, press 1–4 to pick your next prim
 | Buy menu (DE buy phase) | B to toggle, then 1–9 |
 | Scores, sound, pause | Tab, M, Esc |
 
-Ctrl is deliberately unbound, so Ctrl+W can't close the tab mid-slide. The arrow keys also turn the camera. If the browser denies mouse capture, drag to look and press F to fire. When you are knocked out in DE, click to cycle through living teammates.
+Ctrl is deliberately unbound, so Ctrl+W can't close the tab mid-match. The arrow keys also turn the camera. If the browser denies mouse capture, drag to look and press F to fire. When you are knocked out in DE, click to cycle through living teammates.
 
 ## Weapons
 

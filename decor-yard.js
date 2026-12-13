@@ -1,6 +1,6 @@
 // Backyard landmark prop builders (docs/RENO.md). Each entry: (ctx,b,prop) draws prop kind into its collision box b.
 // Below b.y0+2.6 every part stays inside the box; only decoration above that (sails, flags, eaves, rib tips) overhangs.
-const BONE=0xf3e6c4,BONE2=0xdcc89c,SOCKET=0x3b2a1e,SAND=0xf1d08a,SAND2=0xdcb26a,WOOD=0xc98b52,WOOD2=0xa86d3d,
+const IVORY=0xfff8e8,IVORY2=0xeadbb4,BONE=0xf3e6c4,BONE2=0xdcc89c,SOCKET=0x3b2a1e,SAND=0xf1d08a,SAND2=0xdcb26a,WOOD=0xc98b52,WOOD2=0xa86d3d,
  RED=0xe8402f,GOLD=0xffc23a,STEEL=0x9aa9ba,WHITE=0xfffaf0,DARK=0x1d2130
 const PI=Math.PI,{abs,sign,min,max,sin,cos,atan2,sqrt,round}=Math
 // Nearest prop of a kind in the compiled level, to orient a piece toward its partner (rib -> spine, sail -> ship).
@@ -46,68 +46,87 @@ function frame(ctx,b,dir){
 const spots=(F,col,cx,cy,r,n,seed,ctx)=>{
  for(let i=0;i<n;i++){
   const a=ctx.hash(seed,i)*PI*2,e=(ctx.hash(seed,i,3)-.5)*1.6,s=.12+ctx.hash(seed,i,7)*.06
-  F.put(col,cx+cos(a)*cos(e)*r[0]*.86,cy+sin(e)*r[1]*.86,sin(a)*cos(e)*r[2]*.86,r[0]*s*2,r[1]*s*2,r[2]*s*2,'ball',null,{line:0})
+  F.put(col,cx+cos(a)*cos(e)*r[0]*.93,cy+sin(e)*r[1]*.93,sin(a)*cos(e)*r[2]*.93,r[0]*s*2,r[1]*s*2,r[2]*s*2,'ball',null,{line:0})
  }
 }
 
 export const decor={
- // One side of a rib: a bone rising straight to above head height, then curving in toward the spine.
+ // One side of a rib: a fat bone with a knuckle at the foot, rising past head height, then arching in toward the
+ // spine (the arch is above 2.6 m and may overhang the box up to 1.5 m, reaching about to the spine's edge).
  'trex-rib'(ctx,b,prop){
   const cx=(b.x0+b.x1)/2,cz=(b.z0+b.z1)/2,sp=near(ctx,b,'trex-spine')
-  let dir=null
-  if(sp){const X=(sp.w||0)>=(sp.d||0),t=X?sp.z-cz:sp.x-cx;if(abs(t)>.01)dir=X?[0,sign(t)]:[sign(t),0]}
+  let dir=null,gap=1.3
+  if(sp){const X=(sp.w||0)>=(sp.d||0),t=X?sp.z-cz:sp.x-cx;if(abs(t)>.01)dir=X?[0,sign(t)]:[sign(t),0];gap=abs(t)-(X?sp.d:sp.w)*.3}
   if(prop.lean)dir=prop.lean==='x-'?[-1,0]:prop.lean==='z+'?[0,1]:prop.lean==='z-'?[0,-1]:[1,0]
-  const F=frame(ctx,b,dir||[1,0]),{L,W,H}=F,c=prop.color??BONE,m=min(L,W)
-  const r=min(.3,m*.4),hb=min(.3,H*.08),curve=H>=2.6+r+1.1,hs=curve?2.6+r+.06:H-m*.3
-  F.put(SAND2,0,hb/2,0,L,hb,W,'tube',null,{line:.02})
-  F.put(c,0,(hb+hs)/2,0,L*.7,hs-hb,W*.7,'tube')
-  F.put(BONE2,0,hs*.45,0,L*.84,min(.2,H*.05),W*.84,'tube',null,{line:.02})
-  F.put(BONE2,0,hs,0,L*.9,min(2*r*1.1,m*.6),W*.9,'ball')
+  const F=frame(ctx,b,dir||[1,0]),{L,W,H}=F,c=prop.color??IVORY,m=min(L,W),th=min(.5,m*.7)
+  // a little dug-out mound of darker sand round the foot, then the knuckle
+  F.put(SAND2,0,.06,0,L,.12,W,'tube',null,{line:.02})
+  F.put(c,0,.12+th*.45,0,m*.95,th*.9,m*.95,'ball',null,{line:.035})
+  const reach=min(1.6,max(.4,gap-m/2)),A=1.25,R=reach/(1-cos(A)),rise=R*sin(A),curve=H-rise-th*.3>=2.6
+  const hs=curve?H-rise-th*.3:H-th*.4
+  F.put(c,0,(.12+th*.5+hs)/2,0,th*.82,hs-.12-th*.5,th*.82,'taper',null,{line:.035})
+  F.put(c,0,hs,0,th*.86,th*.86,th*.86,'ball',null,{line:0})
   if(!curve)return
-  const A=[.22,.45,.7,.95],Hc=H-hs-r*.5,s=min(Hc/A.reduce((a,t)=>a+cos(t),0),1.3/A.reduce((a,t)=>a+sin(t),0))
-  let u=0,y=hs
-  A.forEach((t,k)=>{
-   const rk=r*(1-.13*k),du=s*sin(t),dy=s*cos(t)
-   F.put(c,u+du/2,y+dy/2,0,rk*1.8,s+rk*.2,rk*1.8,'tube',[0,0,-t])
-   u+=du;y+=dy
-   if(k<A.length-1)F.put(k%2?c:BONE2,u,y,0,rk*1.9,rk*1.9,rk*1.9,'ball',null,{line:0})
-  })
-  F.put(c,u+r*.35*sin(1.1),y+r*.35*cos(1.1),0,r*1.2,r*1.2,r*1.2,'cone',[0,0,-1.1])
- },
- // Backbone: a rod with chunky vertebrae and fin-like spines, shrinking toward the tail (away from the skull).
- 'trex-spine'(ctx,b,prop){
-  const X=longX(b),F=frame(ctx,b,axisDir(b,X,near(ctx,b,'trex-skull',30))),{L,W,H}=F,c=prop.color??BONE
-  F.rodU(BONE2,0,H*.42,0,L,H*.4,W*.36)
-  const n=max(2,round(L/1.1)),s=L/n
-  for(let i=0;i<n;i++){
-   const u=-L/2+s*(i+.5),k=.5+.5*i/(n-1)
-   F.rodU(c,u,H*.42,0,s*.55,H*.6*k,W*.55*k)
-   F.put(BONE2,u,H*.45,0,s*.2,H*.12,W*k,'box',null,{line:.02})
-   const top=H*.55+H*.45*k
-   F.put(c,u,(H*.5+top)/2,0,s*.3,top-H*.5,W*.22*k,'taper',[0,0,PI])
+  const n=6;let pu=0,py=hs
+  for(let k=1;k<=n;k++){
+   const a=A*k/n,u=R*(1-cos(a)),y=hs+R*sin(a),w=th*(.84-.38*k/n),du=u-pu,dy=y-py
+   F.put(c,(u+pu)/2,(y+py)/2,0,w,Math.hypot(du,dy)+w*.3,w,'tube',[0,0,-atan2(du,dy)],{line:.035})
+   if(k<n)F.put(c,u,y,0,w,w,w,'ball',null,{line:0})
+   else F.put(c,u,y,0,w*1.1,w*1.1,w*1.1,'ball',null,{line:.03})
+   pu=u;py=y
   }
  },
- // Skull with its jaw dropped open: cranium, snout, eye sockets, holes, teeth. Snout points away from the spine.
+ // Backbone: a chunky column of vertebrae, each with a tall spine on top and stubby side processes out to the box
+ // edges, shrinking toward the tail (away from the skull), which ends in a point.
+ 'trex-spine'(ctx,b,prop){
+  const X=longX(b),F=frame(ctx,b,axisDir(b,X,near(ctx,b,'trex-skull',30))),{L,W,H}=F,c=prop.color??IVORY
+  const n=max(3,round(L/1.15)),s=L/n,yc=H*.34
+  F.rodU(IVORY2,-s*.3,yc,0,L-s*.6,H*.3,W*.26)
+  F.put(c,-L/2+s*.3,yc,0,H*.26,s*.6,W*.22,'cone',[0,0,PI/2],{line:.03})
+  for(let i=0;i<n;i++){
+   const u=-L/2+s*(i+.5),k=.45+.55*i/(n-1)
+   F.rodU(c,u,yc,0,s*.62,H*.5*k+H*.12,W*.4*k+W*.1,{line:.035})
+   F.put(c,u,yc,0,s*.2,H*.1,W*(.5+.5*k),'box',null,{line:.03})
+   F.put(c,u,yc+H*.66*k/2+H*.1,0,s*.36*k+.06,H*.66*k,W*.16,'cone',null,{line:.03})
+  }
+ },
+ // T-rex skull in side profile: domed cranium with a big eye socket, a long tapering snout with a window hole and a
+ // nostril, a row of big teeth on the upper jaw, and the lower jaw dropped a little open. A sand mound under it.
+ // Snout points away from the spine; with a spine nearby, a short neck of vertebrae rises from the back of the
+ // cranium (above 2.6 m) to meet the spine's end.
  'trex-skull'(ctx,b,prop){
-  const X=longX(b),sp=near(ctx,b,'trex-spine',30),F=frame(ctx,b,axisDir(b,X,sp,sp?true:prop.flip)),{L,W,H}=F,c=prop.color??BONE
-  F.put(c,-.27*L,H*.55,0,.46*L,H*.8,W*.95)
-  F.put(c,-.28*L,H*.8,0,.42*L,H*.3,W*.92,'ball')
-  F.put(BONE2,-.19*L,H*.89,0,.24*L,H*.12,W,'box',null,{line:.03})
-  F.put(c,.21*L,H*.6,0,.54*L,H*.32,W*.68)
-  F.put(c,.4*L,H*.6,0,.2*L,H*.3,W*.62,'ball')
-  F.put(BONE2,.18*L,H*.79,0,.46*L,H*.08,W*.3,'box',null,{line:.02})
-  F.put(BONE2,.02*L,H*.09,0,.92*L,H*.18,W*.74)
-  F.put(BONE2,-.36*L,H*.12,0,.28*L,H*.24,W*.9)
+  const X=longX(b),sp=near(ctx,b,'trex-spine',30),F=frame(ctx,b,axisDir(b,X,sp,sp?true:prop.flip)),{L,W,H}=F,c=prop.color??IVORY
+  const o={line:.04},t=min(L*.07,H*.13,W*.16)
+  F.put(SAND2,0,H*.04,0,L,H*.08,W,'tube',null,{line:.02})
+  // lower jaw, hinged at the back, front dropped a little: the mouth hangs open
+  F.put(c,.0*L,H*.14,0,.88*L,H*.14,W*.64,'box',[0,0,-.05],o)
+  F.put(IVORY2,-.33*L,H*.22,0,.26*L,H*.34,W*.8,'tube',null,o)
+  // upper jaw slab, the long sloping top (tall at the back), cheeks, domed back of the head, rounded snout tip
+  F.put(c,.03*L,H*.46,0,.86*L,H*.24,W*.7,'box',null,o)
+  F.put(c,.1*L,H*.57,0,W*.7,H*.41,.76*L,'wedge',[0,-PI/2,0],o)
+  F.put(c,-.27*L,H*.56,0,.4*L,H*.52,W*.96,'tube',null,o)
+  F.put(c,-.3*L,H*.78,0,.36*L,H*.4,W*.94,'ball',null,o)
+  F.put(c,.44*L,H*.47,0,.12*L,H*.26,W*.66,'ball',null,{line:.03})
   for(const sd of [-1,1]){
-   F.put(SOCKET,-.2*L,H*.66,sd*.38*W,.22*L,H*.24,W*.24,'ball',null,{line:.02})
-   F.put(0xffd23c,-.17*L,H*.68,sd*.43*W,.06*L,H*.06,W*.06,'ball',null,{line:0})
-   F.put(SOCKET,.12*L,H*.6,sd*.3*W,.18*L,H*.14,W*.1,'ball',null,{line:.015})
-   F.put(SOCKET,.44*L,H*.73,sd*.12*W,.06*L,H*.05,W*.08,'ball',null,{line:0})
-   for(let i=0;i<5;i++){
-    const u=-.02*L+i*.1*L,big=i===4?1.35:1
-    F.put(WHITE,u,H*.38,sd*.27*W,.08*L*big,H*.12*big,.08*L*big,'cone',[PI,0,0],{line:.015})
-    F.put(WHITE,u+.05*L,H*.24,sd*.29*W,.07*L,H*.11,.07*L,'cone',null,{line:.015})
+   F.put(SOCKET,-.24*L,H*.64,sd*.44*W,.17*L,H*.26,W*.08,'ball',null,{line:.025})
+   F.put(GOLD,-.22*L,H*.66,sd*.47*W,.05*L,H*.08,W*.04,'ball',null,{line:0})
+   F.put(IVORY2,-.18*L,H*.86,sd*.28*W,.12*L,H*.12,W*.18,'ball',null,{line:.025})
+   F.put(SOCKET,.08*L,H*.5,sd*.33*W,.22*L,H*.13,W*.08,'ball',null,{line:.02})
+   F.put(SOCKET,.4*L,H*.55,sd*.3*W,.06*L,H*.06,W*.06,'ball',null,{line:0})
+   for(let i=0;i<6;i++){
+    const u=-.08*L+i*.1*L,big=i===1||i===2?1.3:1
+    F.put(WHITE,u,H*.34-t*big*.8,sd*(.3-.02*i)*W,t*big,t*1.6*big,t*big,'cone',[PI,0,0],{line:.02})
+    if(i<5)F.put(WHITE,u+.05*L,H*.2+t*.6-i*.005*H,sd*(.27-.02*i)*W,t*.8,t*1.2,t*.8,'cone',null,{line:.02})
    }
+  }
+  if(!sp)return
+  const spU=X?sp.x:sp.z,me=X?(b.x0+b.x1)/2:(b.z0+b.z1)/2,half=(X?sp.w:sp.d)/2,end=abs(spU-me)-half
+  const top=(sp.y??0)-b.y0+(sp.h||.8)*.35
+  if(top<H+.6||end>L/2+1.2)return
+  const u0=-.34*L,u1=-max(end+.4,.2*L),k=4
+  for(let i=0;i<=k;i++){
+   const f=i/k,u=u0+(u1-u0)*f*f,y=H*.92+(top-H*.92)*f,s=min(.75,W*.36)*(1-.25*f)
+   F.put(i%2?c:IVORY2,u,y,0,s,s*.8,s,'ball',null,{line:.035})
   }
  },
  // Fossil slab with a raised skeleton imprint and an ammonite, or (variant 'bones' / by hash) a pile of big bones.
@@ -160,7 +179,7 @@ export const decor={
    const n=f.P-f.s*(inset+depth/2)
    if(f.a==='x')B.add(c,n,y0+y,t,depth,h,tw,'box',null,o);else B.add(c,t,y0+y,n,tw,h,depth,'box',null,o)
   }
-  const dw0=f=>min((f.t1-f.t0)*.55,5.2),dh=min(wallH*.82,3)
+  const dw0=f=>min((f.t1-f.t0)*.55,5.2),dh=min(wallH*.82,2.2)
   for(const f of faces){
    const len=f.t1-f.t0,isDoor=f.id===door,dw=isDoor?dw0(f):0,mid=(f.t0+f.t1)/2
    // vertical boards (every other one proud of the wall), skipping the door opening
@@ -175,7 +194,7 @@ export const decor={
     // hazard kerb under the door
     for(let i=0;i<8;i++)fb(f,i%2?DARK:0xffd23c,mid-dw/2+(i+.5)*dw/8,.06,dw/8,.12,ins+.04,0,{line:0})
     // sign above the door: letter tiles facing out, readable from outside
-    const room=wallH-dh-.3,st=min(room*.7,.8,dw/7)
+    const room=wallH-.24-(dh+.24),st=min(room*.7,.8,dw/7) // gap between door header and top trim band
     if(st>=.2){
      const word=[6,0,17,0,6,4],right=f.id==='z+'||f.id==='x-'?1:-1,yc=dh+.24+room/2
      fb(f,RED,mid,yc,st*word.length+st*.6,st*1.3,.14,.05)
@@ -252,18 +271,28 @@ export const decor={
   F.put(0x22252e,L*.42,H*.18,0,W*.4,H*.2,L*.3,'ring',[0,PI/2,0],{line:.012})
   F.put(0xffd23c,L*.4,H*.58,0,L*.08,H*.06,W*.22,'box',null,{line:.012})
  },
- // Flat chalk race lane: dashes, a coloured one now and then, chequered ends. Walkable.
+ // Flat chalk race lane: dashes, a coloured one now and then, chequered ends; variant:'finish' = a chequer band. Walkable.
  chalk(ctx,b,prop){
   const F=frame(ctx,b),{L,W,H}=F,c=prop.color??0xf6f4ee,cols=[0xff9ac8,0xfff07a,0x9ad8ff]
   const ends=min(.8,L*.1),n=max(1,round((L-2*ends)/1.6)),s=(L-2*ends)/n
-  for(let i=0;i<n;i++)F.put(i%3===1?cols[i%cols.length]:c,-L/2+ends+(i+.5)*s,H/2,0,s*.62,H,W*.8,'box',null,{line:.012})
+  // variant 'finish': a chalk chequer band across the lane (every other square drawn, the floor shows between).
+  if(prop.variant==='finish'){
+   const rows=max(2,round(W/.3)),q=W/rows,m=max(1,round(L/q)),qu=L/m
+   for(let i=0;i<m;i++)for(let j=0;j<rows;j++)if((i+j)%2===0)
+    F.put(c,-L/2+(i+.5)*qu,H/2,-W/2+(j+.5)*q,qu,H,q,'box',null,{line:.008})
+   return
+  }
+  for(let i=0;i<n;i++)F.put(i%3===1?cols[(i/3|0)%cols.length]:c,-L/2+ends+(i+.5)*s,H/2,0,s*.62,H,W*.8,'box',null,{line:.012})
+  // end caps: a small chequer on a wide line; a thin line just gets a solid stop bar (tiny squares read as specks)
   const q=W/2
-  for(const a of [-1,1])for(let k=0;k<2;k++)for(let j=0;j<2;j++)if((j+k)%2===0)
+  if(W<.5)for(const a of [-1,1])F.put(c,a*(L/2-ends/2),H/2,0,ends,H,W,'box',null,{line:.012})
+  else for(const a of [-1,1])for(let k=0;k<2;k++)for(let j=0;j<2;j++)if((j+k)%2===0)
    F.put(c,a*(L/2-ends/2)+(k-.5)*min(q,ends/2),H/2,(j-.5)*q,min(q,ends/2),H,q,'box',null,{line:.01})
  },
  // Bucket-moulded sandcastle tower: two ridged inverted-bucket tiers, crenels, windows, door, shells and a flag.
+ // The door faces prop.door ('x+','x-','z+','z-'), else +z.
  castletower(ctx,b,prop){
-  const F=frame(ctx,b),{L,W,H}=F,c=prop.color??SAND
+  const F=frame(ctx,b,{'x+':[0,-1],'x-':[0,1],'z+':[1,0],'z-':[-1,0]}[prop.door]),{L,W,H}=F,c=prop.color??SAND
   const tier=(y0,h,k,rings)=>{
    F.put(c,0,y0+h/2,0,L*k,h,W*k,'taper',[PI,0,0])
    for(let i=1;i<=rings;i++){const t=i/(rings+1),r=min(1,(1-.24*t)*k+.02)
@@ -292,11 +321,16 @@ export const decor={
   F.put(c,0,H*.38,0,L,H*.58,W*.86)
   for(const y of [.26,.48])F.put(SAND2,0,H*y,0,L*.995,H*.04,W*.92,'box',null,{line:.015})
   F.put(SAND2,0,H*.69,0,L,H*.06,W)
-  const n=max(2,round(L/.9)),s=L/n
+  const n=max(2,round(L/.9)),s=L/n,gw=L>=3?min(1.1,L*.14):0
   for(let i=0;i<n;i++){
    const u=-L/2+(i+.5)*s
    F.put(c,u,H*.86,0,s*.55,H*.28,W*.86)
-   if(i%2)for(const sd of [-1,1])F.put(SOCKET,u,H*.42,sd*W*.42,s*.12,H*.22,W*.06,'box',null,{line:.012})
+   if(i%2&&abs(u)>gw/2+s*.2)for(const sd of [-1,1])F.put(SOCKET,u,H*.42,sd*W*.42,s*.12,H*.22,W*.06,'box',null,{line:.012})
+  }
+  // Arched gate in the middle of a long wall, on both faces.
+  if(gw)for(const sd of [-1,1]){
+   F.put(SOCKET,0,H*.24,sd*W*.43,gw,H*.36,W*.06,'box',null,{line:.02})
+   F.put(SOCKET,0,H*.42,sd*W*.43,gw,W*.06,gw*.6,'tube',[PI/2,0,0],{line:0})
   }
   for(let i=0;i<2;i++){const u=(ctx.hash(b.x0,b.z0,i)-.5)*L*.7,sd=i?1:-1
    F.put(i?0xff9ac8:WHITE,u,H*.16,sd*W*.46,min(.25,L*.05),H*.1,W*.06,'star',null,{line:.01})}
@@ -304,10 +338,14 @@ export const decor={
  // Flat moat strip: water with sandy banks and ripple marks. Walkable.
  moat(ctx,b,prop){
   const F=frame(ctx,b),{L,W,H}=F,c=prop.color??0x3f9ae0
-  F.put(c,0,H/2,0,L,H,W*.8,'box',null,{line:.015})
-  for(const sd of [-1,1])F.put(SAND2,0,H/2,sd*W*.45,L,H,W*.1,'box',null,{line:.015})
-  const n=max(2,round(L/1.3))
-  for(let i=0;i<n;i++)F.put(0x9fdcff,-L/2+(i+.5)*L/n,H*.75,(ctx.hash(b.x0,b.z0,i)-.5)*W*.45,min(.7,L/n*.6),H*.52,min(.12,W*.06),'box',null,{line:0})
+  F.put(c,0,H*.3,0,L,H*.6,W*.84,'box',null,{line:.015})
+  for(const sd of [-1,1])F.put(SAND2,0,H/2,sd*W*.44,L,H,W*.12,'box',null,{line:.015})
+  // Ripples: staggered pairs of flat ellipses (a light one and a small foam one), off-centre on alternate sides and
+  // lifted clear of the water top, so the strip reads as water rather than a road.
+  const n=max(2,round(L/1.1)),t=min(.14,W*.07)
+  for(let i=0;i<n;i++){const h=ctx.hash(b.x0,b.z0,i),u=-L/2+(i+.3+.4*h)*L/n,v=(i%2?1:-1)*W*(.1+.1*h),len=min(.8,L/n*.7)
+   F.put(0x9fdcff,u,H*.7,v,len,H*.2,t,'tube',null,{line:0})
+   F.put(WHITE,u+len*.4,H*.7,v+(i%2?-t:t)*1.2,len*.45,H*.2,t*.8,'tube',null,{line:0})}
  },
  // Toy spade stuck in a little sand mound.
  spade(ctx,b,prop){
@@ -319,68 +357,128 @@ export const decor={
   F.rodU(c,0,H*.92,0,L*.55,H*.12,W*.3)
  },
  // Pirate ship hull: stacked plank layers that narrow toward the keel and come to a point at the bow, a gold wale,
- // a dark top strake, deck, gunwale rail, portholes and a skull on the transom. Bow at +long (prop.flip reverses).
+ // a dark top strake with portholes, a planked deck with a hatch, cannons and a rope coil, a gunwale rail and a skull
+ // on the transom. Bow at +long (prop.flip reverses). part:'stern' is the raised stern castle, a separate taller
+ // piece that butts onto the hull's stern: the same hull section up to 1.8 m, then a cabin with lit transom windows,
+ // a door toward the deck, a railed poop deck and a lantern. Each piece finds the other, so the hull's bow points
+ // away from its castle and the castle's transom faces away from its hull.
  ship(ctx,b,prop){
-  const X=longX(b),F=frame(ctx,b,axisDir(b,X,null,prop.flip)),{L,W,H}=F,c=prop.color??0x6b4226
-  const top=H*.8,R=Math.SQRT2,cols=[c,0x7a4b2b,c,0x7a4b2b,GOLD,0x2b2f3a],wt=[1,1,1,1,.7,1.9],n=wt.length
+  const cx=(b.x0+b.x1)/2,cz=(b.z0+b.z1)/2,X=longX(b),stern=prop.part==='stern',d2=p=>(p.x-cx)**2+(p.z-cz)**2
+  const mates=(ctx.level?.props||[]).filter(p=>p?.kind==='ship'&&p!==prop&&Number.isFinite(p.x)&&Number.isFinite(p.z)&&d2(p)>.01&&d2(p)<200)
+  const by=f=>mates.filter(f).sort((p,q)=>d2(p)-d2(q))[0]
+  const castle=stern?null:by(p=>p.part==='stern'),hull=stern?by(p=>p.part!=='stern'):null
+  let dir
+  if(hull){const dx=hull.x-cx,dz=hull.z-cz;dir=abs(dx)>abs(dz)?[sign(dx),0]:[0,sign(dz)]}
+  else dir=castle?axisDir(b,X,castle,true):axisDir(b,X,null,prop.flip)
+  const F=frame(ctx,b,dir),{L,W,H}=F,c=prop.color??0x6b4226,c2=0x7a4b2b,DECK=0xd69a5c,TAR=0x2b2f3a,IRON=0x30343e
+  const hh=stern?min(H,1.8):H,top=hh*.8,R=Math.SQRT2,cols=[c,c2,c,c2,GOLD,TAR],wt=[1,1,1,1,.7,1.9],n=wt.length
   const tw=wt.reduce((a,v)=>a+v,0),ys=wt.map((_,i)=>top*wt.slice(0,i).reduce((a,v)=>a+v,0)/tw)
-  const lay=i=>{const f=min(1,i/(n-2));return {hw:W/2*(.62+.38*sqrt(f)),tip:L/2-(1-f)*min(.9,L*.08),st:-L/2+(1-f)*min(.5,L*.04)}}
+  // aft: this piece ends in a transom (the hull's stern is straight where the castle joins on); bow: it has a bow
+  const aft=castle?0:1,bow=stern?0:1,inset=.08
+  const lay=i=>{const f=min(1,i/(n-2));return {hw:W/2*(.62+.38*sqrt(f)),tip:L/2-bow*(1-f)*min(.9,L*.08),st:-L/2+aft*(1-f)*min(.5,L*.1)}}
   for(let i=0;i<n;i++){
-   const {hw,tip,st}=lay(i),cB=tip-hw,lh=top*wt[i]/tw,y=ys[i]+lh/2
+   let {hw,tip,st}=lay(i);const lh=top*wt[i]/tw,y=ys[i]+lh/2
+   // the dark top strake sits back a little so the portholes and the transom skull stand proud of it
+   if(i===n-1){hw-=inset;if(aft)st+=inset}
+   const cB=tip-hw*bow
    if(cB>st)F.put(cols[i],(st+cB)/2,y,0,cB-st,lh,hw*2)
-   F.put(cols[i],cB,y,0,hw*R,lh,hw*R,'box',[0,PI/4,0])
+   if(bow)F.put(cols[i],cB,y,0,hw*R,lh,hw*R,'box',[0,PI/4,0])
   }
-  const {hw,tip,st}=lay(n-1),cB=tip-hw,rt=min(.22,W*.06)
-  F.put(0xd69a5c,(st+cB)/2,top+.03,0,cB-st-.1,.06,hw*2-.2,'box',null,{line:.015})
-  F.put(0xd69a5c,cB,top+.03,0,(hw-.1)*R,.06,(hw-.1)*R,'box',[0,PI/4,0],{line:.015})
-  for(const sd of [-1,1]){
-   F.put(WOOD,(st+cB)/2,(top+H)/2,sd*(hw-rt/2),cB-st,H-top,rt)
-   const ln=hw*R,m=hw/2-rt*.4
-   F.put(WOOD,cB+m,(top+H)/2,sd*m,ln-rt*.6,H-top,rt,'box',[0,sd*PI/4,0])
-  }
-  F.put(WOOD,st+rt/2,(top+H)/2,0,rt,H-top,hw*2)
-  // portholes along the dark top strake, both sides
-  const sh=top*wt[n-1]/tw,py=ys[n-1]+sh/2,ps=min(sh*.8,.55)
+  const {hw,tip,st}=lay(n-1),cB=tip-hw*bow,rt=min(.22,W*.06)
+  const sh=top*wt[n-1]/tw,py=ys[n-1]+sh/2,ps=min(sh*.8,.55),pv=hw-inset+.02
   for(let u=st+1.2;u<cB-.3;u+=1.8)for(const sd of [-1,1]){
-   F.put(GOLD,u,py,sd*(hw-ps*.1),ps,ps,ps,'ring',null,{line:.012})
-   F.put(0x1c3550,u,py,sd*(hw-ps*.1),ps*.7,ps*.1,ps*.7,'hex',[PI/2,0,0],{line:0})
+   F.put(GOLD,u,py,sd*pv,ps,ps,ps,'ring',null,{line:.012})
+   F.put(0x1c3550,u,py,sd*(pv-.01),ps*.7,ps*.1,ps*.7,'hex',[PI/2,0,0],{line:0})
   }
-  // skull and crossbones on the stern transom
-  const ss=min(sh*.9,W*.18)
-  F.put(WHITE,-L/2+.04,py+ss*.12,0,.06,ss*.7,ss*.65,'ball',null,{line:.012})
-  for(const a of [-.7,.7])F.put(WHITE,-L/2+.03,py-ss*.2,0,.05,ss*.16,ss*1.2,'box',[a,0,0],{line:.012})
+  if(aft){
+   const ss=min(sh*.9,W*.18),su=-L/2+inset-.03
+   F.put(WHITE,su,py+ss*.12,0,.06,ss*.7,ss*.65,'ball',null,{line:.012})
+   for(const a of [-.7,.7])F.put(WHITE,su+.01,py-ss*.2,0,.05,ss*.16,ss*1.2,'box',[a,0,0],{line:.012})
+  }
+  if(!stern){
+   const mid=(st+cB)/2,len=cB-st
+   F.put(DECK,mid,top+.03,0,len-.1,.06,hw*2-.2,'box',null,{line:.015})
+   if(bow)F.put(DECK,cB,top+.025,0,(hw-.1)*R,.05,(hw-.1)*R,'box',[0,PI/4,0],{line:.015})
+   for(let v=-hw+.6;v<hw-.4;v+=.55)F.put(0xb97f48,mid,top+.065,v,len-.4,.012,.05,'box',null,{line:0})
+   for(const sd of [-1,1]){
+    F.put(WOOD,mid,(top+H)/2,sd*(hw-rt/2),len,H-top,rt)
+    if(bow){const ln=hw*R,m=hw/2-rt*.4;F.put(WOOD,cB+m,(top+H)/2,sd*m,ln-rt*.6,H-top,rt,'box',[0,sd*PI/4,0])}
+   }
+   if(aft)F.put(WOOD,st+rt/2,(top+H)/2,0,rt,H-top,hw*2)
+   // a cargo hatch with a grating, a cannon on its carriage at each gunport, a coil of rope in the bow
+   const hu=mid+len*.08,hs=min(1.4,W*.3)
+   F.put(0x5b3a22,hu,top+.1,0,hs,.1,hs,'box',null,{line:.015})
+   for(const t of [-.3,0,.3])F.put(0x3a2616,hu+t*hs,top+.155,0,.06,.012,hs*.85,'box',null,{line:0})
+   for(const t of [.3,.68])for(const sd of [-1,1]){
+    const u=st+len*t,v=sd*(hw-rt-.45)
+    F.put(0x8a5a33,u,top+.14,v,.5,.16,.55,'box',null,{line:.015})
+    F.put(IRON,u,top+.26,v+sd*.05,.2,.7,.2,'tube',[PI/2,0,0],{line:.015})
+   }
+   if(bow)F.put(0xe8d3a0,cB-.15,top+.09,0,.8,.8,.8,'ring',[PI/2,0,0],{line:.012})
+   return
+  }
+  // stern castle: a cabin from the deck line up to the poop deck, a gold trim, then a railed deck on top
+  const ci=.06,Hd=max(top+.6,H-.42),cu=0,cL=L-ci*2,cw=W-ci*2,ch=Hd-top
+  F.put(c2,cu,(top+Hd)/2,0,cL,ch,cw)
+  F.put(GOLD,cu,Hd-.07,0,cL+.08,.1,cw+.08,'box',null,{line:.015})
+  F.put(DECK,cu,Hd+.03,0,cL-.06,.06,cw-.06,'box',null,{line:.015})
+  const wh=min(.6,ch*.5),wy=top+ch*.48
+  for(const j of [-1,0,1])F.put(0xffe08a,-cL/2-.02,wy,j*cw*.3,.06,wh,cw*.18,'box',null,{line:.03})
+  for(const u of [-.22,.22])for(const sd of [-1,1])F.put(0xffe08a,u*L,wy,sd*(cw/2+.02),.5,wh*.8,.06,'box',null,{line:.03})
+  F.put(0x5b3a22,cL/2+.02,top+min(.9,ch*.82)/2,0,.06,min(.9,ch*.82),.7,'box',null,{line:.025})
+  F.put(GOLD,cL/2+.05,top+min(.9,ch*.82)*.5,.2,.05,.1,.1,'ball',null,{line:.01})
+  // poop deck rail: top bars round the edge on little balusters
+  const ry=Hd+.06,rh=H-ry
+  for(const sd of [-1,1]){
+   F.put(WOOD,cu,H-.05,sd*(cw/2-.05),cL,.1,.1,'box',null,{line:.015})
+   F.put(WOOD,sd*(cL/2-.05),H-.05,0,.1,.1,cw,'box',null,{line:.015})
+  }
+  for(let u=-cL/2+.05;u<=cL/2;u+=.5)for(const sd of [-1,1])F.put(WOOD,u,ry+rh/2,sd*(cw/2-.05),.08,rh,.08,'box',null,{line:.01})
+  for(let v=-cw/2+.55;v<cw/2-.3;v+=.5)F.put(WOOD,-cL/2+.05,ry+rh/2,v,.08,rh,.08,'box',null,{line:.01})
+  // stern lantern on a post over the transom (above head height)
+  const lu=-cL/2+.25
+  F.put(0x5b3a22,lu,H+.25,0,.1,.7,.1,'tube',null,{line:.012})
+  F.put(0xffe08a,lu,H+.75,0,.34,.42,.34,'hex',null,{line:.02})
+  F.put(TAR,lu,H+1.03,0,.42,.16,.42,'cone',null,{line:.015})
  },
  // Mast with yards, a striped sail with a skull badge, crow's nest, rigging and a skull flag. Everything wide sits
- // above 2.6 m; the sail spans across the nearest ship.
+ // above 2.6 m. The yards are braced round 40 degrees from square across the nearest hull, so the sail reads from the
+ // broadside as well as from the bow and stern; braced, it can be wider and still overhang the box by under 1.5 m.
  mast(ctx,b,prop){
-  const sh=near(ctx,b,'ship',20),dir=sh?((sh.w||0)>=(sh.d||0)?[1,0]:[0,1]):null
-  const F=frame(ctx,b,dir||[1,0]),{L,W,H}=F,c=prop.color??WOOD2
-  F.put(0x5b3a22,0,min(.3,H*.06),0,L,min(.6,H*.12),W,'tube')
+  const cx=(b.x0+b.x1)/2,cz=(b.z0+b.z1)/2
+  let sh=null,bd=400
+  for(const p of ctx.level?.props||[])if(p?.kind==='ship'&&p.part!=='stern'&&Number.isFinite(p.x)){const d=(p.x-cx)**2+(p.z-cz)**2;if(d<bd)bd=d,sh=p}
+  const dir=sh?((sh.w||0)>=(sh.d||0)?[1,0]:[0,1]):null
+  const F=frame(ctx,b,dir||[1,0]),{L,W,H}=F,c=prop.color??WOOD2,ROPE=0x5b3a22
+  F.put(ROPE,0,min(.3,H*.06),0,L,min(.6,H*.12),W,'tube')
   F.put(c,0,H*.48,0,L*.62,H*.96,W*.62,'tube')
-  for(const y of [.25,.5])F.put(0x5b3a22,0,H*y,0,L*.7,.12,W*.7,'tube',null,{line:.015})
+  for(const y of [.25,.5])F.put(ROPE,0,H*y,0,L*.7,.12,W*.7,'tube',null,{line:.015})
   const full=H>=4.6
   if(!full){F.put(DARK,0,H*.88,W*.25,L*.1,H*.18,W*.45,'box',null,{line:.015});return}
-  const sw=W+2.6,y0s=max(2.8,H*.4),y1s=H*.72,sail=prop.sail??0xf6ecd2
-  for(const y of [y0s,y1s])F.rodV(c,0,y,0,sw,.16,.16)
-  F.put(sail,L*.12,(y0s+y1s)/2,0,.12,y1s-y0s-.12,sw-.3)
-  for(const t of [.3,.7])F.put(RED,L*.12,y0s+(y1s-y0s)*t,0,.14,(y1s-y0s)*.12,sw-.3,'box',null,{line:0})
-  const sy=(y0s+y1s)/2,sz=min(1.1,(y1s-y0s)*.55)
+  // sail frame: du across the sail's face, dv along the yard; at() maps it to the mast frame
+  const a=40*PI/180,ca=cos(a),sa=sin(a),at=(du,dv)=>[du*ca+dv*sa,-du*sa+dv*ca]
+  const put=(col,du,y,dv,sx,sy,sz,shape='box',rx=0,o)=>{const [u,v]=at(du,dv);F.put(col,u,y,v,sx,sy,sz,shape,[rx,a,0],o)}
+  const line=(col,p,q,t)=>{const d=[q[0]-p[0],q[1]-p[1],q[2]-p[2]],len=sqrt(d[0]**2+d[1]**2+d[2]**2)
+   F.put(col,(p[0]+q[0])/2,(p[1]+q[1])/2,(p[2]+q[2])/2,t,len,t,'tube',[Math.acos(d[1]/len),atan2(d[0],d[2]),0],{line:.008})}
+  const hs=(W/2+1.4)/ca-.05,sw=hs*2,y0s=max(2.8,H*.38),y1s=H*.76,sail=prop.sail??0xf6ecd2,sH=y1s-y0s
+  for(const y of [y0s,y1s])put(c,0,y,0,.16,sw,.16,'tube',PI/2)
+  put(sail,.12,(y0s+y1s)/2,0,.12,sH-.12,sw-.3)
+  for(const t of [.28,.72])put(RED,.12,y0s+sH*t,0,.14,sH*.12,sw-.3,'box',0,{line:0})
+  const sy=(y0s+y1s)/2,sz=min(1.1,sH*.45)
   for(const sd of [-1,1]){
-   const u=L*.12+sd*.09
-   F.put(DARK,u,sy,0,.04,sz*1.2,sz*1.2,'ball',null,{line:0})
-   F.put(WHITE,u+sd*.02,sy+sz*.1,0,.04,sz*.55,sz*.5,'ball',null,{line:0})
-   F.put(WHITE,u+sd*.02,sy-sz*.25,0,.04,sz*.15,sz*.3,'box',null,{line:0})
+   const du=.12+sd*.09
+   put(DARK,du,sy,0,.04,sz*1.2,sz*1.2,'ball',0,{line:0})
+   put(WHITE,du+sd*.02,sy+sz*.1,0,.04,sz*.55,sz*.5,'ball',0,{line:0})
+   put(WHITE,du+sd*.02,sy-sz*.25,0,.04,sz*.15,sz*.3,'box',0,{line:0})
   }
-  const ny=H*.84,nd=min(W+1.6,2.2)
+  const ny=H*.86,nd=min(W+.9,1.7)
   F.put(WOOD,0,ny,0,nd,.45,nd,'tube')
-  F.put(0x5b3a22,0,ny+.24,0,nd*1.04,.08,nd*1.04,'tube',null,{line:.015})
-  for(const sd of [-1,1]){
-   const dv=sw/2-.1,dy=ny-.2-y1s,len=sqrt(dv*dv+dy*dy)
-   F.put(0x5b3a22,0,(y1s+ny-.2)/2,sd*dv/2,.04,len,.04,'tube',[-sd*atan2(dv,dy),0,0],{line:.008})
-  }
+  F.put(ROPE,0,ny+.24,0,nd*1.04,.08,nd*1.04,'tube',null,{line:.015})
+  // lifts from the nest down to the yard arms
+  for(const sd of [-1,1]){const [u,v]=at(0,sd*(hs-.1));line(ROPE,[0,ny-.2,0],[u,y1s,v],.04)}
   F.put(DARK,0,H-.4,min(.55,W/2+.5),.04,.6,1.1,'box',null,{line:.015})
   F.put(WHITE,.03,H-.36,min(.55,W/2+.5),.03,.22,.2,'ball',null,{line:0})
-  for(const a of [-.7,.7])F.put(WHITE,.03,H-.52,min(.55,W/2+.5),.03,.05,.36,'box',[a,0,0],{line:0})
+  for(const r of [-.7,.7])F.put(WHITE,.03,H-.52,min(.55,W/2+.5),.03,.05,.36,'box',[r,0,0],{line:0})
  },
  gangplank(ctx,b,prop){
   const F=frame(ctx,b),{L,W,H}=F,c=prop.color??WOOD,n=max(1,round(L/.45)),s=L/n
@@ -400,11 +498,18 @@ export const decor={
   const lv=max(bv-bd/2+hl/2*sin(a),-W/2+ext+.01)
   F.put(c,0,bh+hl/2*cos(a),lv,L*.86,hl,lt,'box',[a,0,0])
   F.put(iron,0,bh+hl/2*cos(a),lv,L*.06,hl*1.01,lt*1.05,'box',[a,0,0],{line:.012})
-  F.put(GOLD,0,bh,bv,L*.8,H*.42,bd*.9,'ball')
-  F.put(GOLD,0,H*.16,W*.3,L*.7,H*.32,W*.38,'ball')
-  for(let i=0;i<6;i++){const u=(ctx.hash(b.x0,b.z0,i)-.5)*L*.8,v=W*(.2+ctx.hash(b.z0,b.x0,i)*.25)
-   F.put(0xffd23c,u,H*.03,v,min(.22,L*.08),H*.04,min(.22,L*.08),'tube',null,{line:.01})}
-  for(let i=0;i<3;i++)F.put([RED,0x2f7fe0,0x2fa860][i],(i-1)*L*.18,bh+H*.16,bv+W*.05*(i-1),H*.12,H*.12,H*.12,'star',null,{line:.012})
+  // a lumpy heap of gold heaped over the rim, then a cascade of smaller lumps pouring over the front lip to the floor
+  const COIN=0xffd23c
+  for(const [u,s] of [[-.3,.3],[-.1,.38],[.12,.36],[.31,.28]])F.put(GOLD,u*L,bh+H*.02,bv+bd*.05*(u>0?1:-1),L*s,H*.5*s/.38,bd*.78,'ball',null,{line:.02})
+  const lip=bv+bd/2
+  for(const [u,v,y,s] of [[.05,.08,.62,.3],[-.08,.3,.34,.26],[.1,.48,.14,.24],[-.25,.5,.1,.2]]){
+   const sz=min(L,W)*s,vv=min(lip+v*W,W/2-sz*.55)
+   F.put(GOLD,u*L,max(bh*y,sz*.4),vv,sz*1.3,sz*.8,sz,'ball',null,{line:.02})}
+  for(let i=0;i<9;i++){const u=(ctx.hash(b.x0,b.z0,i)-.5)*L*.8,v=min(W/2-.13,lip+W*(.08+ctx.hash(b.z0,b.x0,i)*.4)),r=min(.24,L*.09)
+   F.put(COIN,u,H*.02,v,r,H*.03,r,'tube',null,{line:.01})}
+  for(let i=0;i<5;i++){const u=(i/4-.5)*L*.6,t=ctx.hash(b.x0,i,9)-.5
+   F.put(COIN,u,bh+H*.2+t*H*.05,bv+t*bd*.3,min(.24,L*.09),.04,min(.24,L*.09),'tube',[.5+t,t*2,0],{line:.01})}
+  for(let i=0;i<3;i++)F.put([RED,0x2f7fe0,0x2fa860][i],(i-1)*L*.2,bh+H*(i===1?.27:.24),bv+W*.05*(i-1),H*.14,H*.14,H*.14,'star',null,{line:.012})
   F.put(0xffd23c,L*.15,H*.82,bv,H*.16,H*.08,H*.16,'tube',null,{line:.012})
   for(let i=0;i<4;i++){const t=i*PI/2;F.put(0xffd23c,L*.15+cos(t)*H*.06,H*.9,bv+sin(t)*H*.06,H*.04,H*.08,H*.04,'cone',null,{line:.008})}
  },

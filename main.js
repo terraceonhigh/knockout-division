@@ -4,7 +4,7 @@ import {maps} from './maps.js'
 import {step,separate,eyeHeight} from './physics.js'
 import {WEAPONS,weaponId,spreadOf,tickWeapon,fire,punch,absorb,throwNade,stepNade,blastDamage,flashAmount} from './weapons.js'
 import {createAI} from './bots.js'
-import {buildLevel,setupScene,toon,geo,TEAM_COLORS} from './mesh.js'
+import {buildLevel,setupScene,toon,geo,baker,TEAM_COLORS} from './mesh.js'
 import {makeRobot,animateRobot,makeViewModel,makeGun,koPop} from './robots.js'
 import {createFx} from './fx.js'
 import {drawHud,relAngle} from './hud.js'
@@ -12,7 +12,7 @@ import {createSound} from './audio.js'
 import {spatial} from './spatial.js'
 import {createToys} from './toys.js'
 import {createBand} from './band.js'
-import {createMode,MODES,isObjective} from './modes.js'
+import {createMode,MODES,isObjective,carrySlow} from './modes.js'
 import {createObjectiveProps,makePlane,planePose} from './modeprops.js'
 // Integrator: menu, match state machine (DM/TDM/DE and the objective modes in modes.js: Fort Flags, Band Hill,
 // Steal the Teddy), bomb, economy, killstreaks, input, camera, audio and HUD wiring.
@@ -34,6 +34,8 @@ const GEAR={armor:{name:'Armor',price:650},kit:{name:'Defuse Kit',price:400}}
 const KIND={buzzer:'smg',ratchet:'rifle',clapper:'shotgun',longspring:'sniper',firecracker:'nade',talc:'nade',flashcap:'nade',armor:'gear',kit:'gear'}
 const LOADOUTS=['buzzer','ratchet','clapper','longspring']
 const STREAKS=[{at:3,name:'PAPER PLANE',key:'Z'},{at:5,name:'JACK TRAP',key:'X'},{at:7,name:'MEGA GLOVE',key:'V'}]
+// Streaks loop once you top out: K.O. 8 counts as 1 again, so 10 earns the first reward again, 12 the second, 14 the third.
+const streakStep=n=>n>0?(n-1)%STREAKS.at(-1).at+1:0
 const EXTRA={jack:'Jack Trap',mega:'Mega Glove',bomb:'Bomb'}
 const SLOTS=['primary','pistol','nade']
 const clamp=(x,l,h)=>Math.max(l,Math.min(h,x)),dist3=(a,b)=>Math.hypot(a.x-b.x,(a.y??0)-(b.y??0),a.z-b.z)
@@ -67,7 +69,7 @@ const say=(text,sub='',color,dur=1.8)=>banner={text,sub,color,age:0,dur}
 function robot(id){
  const team=mode==='dm'?100+id:id<5?0:1
  return {id,name:NAMES[id],team,bot:id>0,color:mode==='dm'?DM_COLORS[id]:TEAM_COLORS[team],x:0,y:0,z:0,vx:0,vy:0,vz:0,yaw:0,pitch:0,
-  onGround:true,crouch:0,sliding:0,height:1.8,hp:100,armor:0,alive:false,dead:0,kills:0,deaths:0,streak:0,best:0,cash:800,kit:false,
+  onGround:true,crouch:0,height:1.8,hp:100,armor:0,alive:false,dead:0,kills:0,deaths:0,streak:0,best:0,cash:800,kit:false,
   slot:'pistol',weapons:{pistol:'popper',primary:null,nades:[]},ammo:{popper:{mag:12,reserve:36}},cd:0,reload:0,cycle:0,
   recoil:{pitch:0,yaw:0},kick:0,firedT:9,hurtT:9,lastHurtBy:null,hasBomb:false,progress:0,blind:0,shield:0,rewards:[],
   loadout:'ratchet',lastSlot:'pistol',input:{move:{x:0,z:0}}}
@@ -79,7 +81,7 @@ function arm(p){
  strip(p);give(p,p.bot?LOADOUTS[Math.floor(rng()*3)]:p.loadout);p.weapons.nades=['firecracker']
 }
 function spawn(p,pt){
- Object.assign(p,{x:pt.x,y:pt.y,z:pt.z,vx:0,vy:0,vz:0,hp:100,alive:true,dead:0,onGround:true,crouch:0,height:1.8,sliding:0,
+ Object.assign(p,{x:pt.x,y:pt.y,z:pt.z,vx:0,vy:0,vz:0,hp:100,alive:true,dead:0,onGround:true,crouch:0,height:1.8,
   cd:0,reload:0,cycle:0,kick:0,punchT:0,punchCd:0,progress:0,blind:0,hurtT:9,landKick:0,shield:mode==='de'?0:2,recoil:{pitch:0,yaw:0},prev:null})
  // DE clusters come with a yaw along their axis (teammates stand behind index 0): keep it within 45 degrees.
  p.yaw=mode==='de'&&pt.yaw!=null?facing(p,pt.yaw,2):facing(p);p.pitch=0
@@ -171,7 +173,8 @@ function start(){
  const b=level.bounds,top=Math.max(level.wall||3.6,...level.boxes.map(o=>o.y1))
  planeAt={x:(b.x0+b.x1)/2,z:(b.z0+b.z1)/2,y:top+5,r:Math.max(8,Math.min(18,Math.min(b.x1-b.x0,b.z1-b.z0)*.25)),a0:0}
  sweep(old)
- if(!bombMesh)bombMesh=toy([[0xf23222,'box',0,.22,0,.55,.42,.4],[0xffb923,'tube',0,.5,0,.12,.18,.12],[0x162037,'ring',0,.66,0,.35,.35,.35]])
+ if(!bombMesh)bombMesh=toy([[0xf23222,'box',0,.22,0,.55,.42,.4],[0xffedbe,'tube',0,.24,.2,.3,.03,.3,[Math.PI/2,0,0]],[0x162037,'box',0,.28,.217,.022,.09,.01,null,{line:0}],[0x162037,'box',.03,.24,.217,.07,.022,.01,null,{line:0}],
+  [0xffb923,'tube',0,.5,0,.12,.18,.12],[0x162037,'ring',0,.66,0,.35,.35,.35]])
  bombMesh.visible=false
  ai=createAI({level,mode,skill,rng})
  bomb={carrier:null,x:0,y:0,z:0,dropped:false,planted:false,site:null,fuse:0,defuser:null,state:'carried',beep:0,lock:null,planter:null}
@@ -190,10 +193,11 @@ function start(){
  Promise.resolve(playSound?.ready).then(()=>{if(state!=='menu'&&!ambience&&playSound?.loop){ambience=playSound.loop(level.theme,muted?0:AMB);ambGain=muted?0:AMB}})
  lock()
 }
+// Small one-off models (bomb, jack trap, mega glove), baked like the level props: toon fill plus ink outline.
 function toy(parts){
- const g=new T.Group()
- for(const [c,shape,x,y,z,sx,sy,sz] of parts){const m=new T.Mesh(geo(T,shape),toon(T,c));m.position.set(x,y,z);m.scale.set(sx,sy,sz);g.add(m)}
- scene.add(g);return g
+ const B=baker(T,{line:.03})
+ for(const [c,shape,x,y,z,sx,sy,sz,r,o] of parts)B.add(c,x,y,z,sx,sy,sz,shape,r,o)
+ const g=B.mesh();scene.add(g);return g
 }
 
 // ---------- DE rounds ----------
@@ -376,7 +380,7 @@ function kill(q,by,wid,head){
   if(mode==='de')by.cash=Math.min(CASH.cap,by.cash+reward)
   else{
    if(mode==='tdm')scores[by.team]++
-   const s=STREAKS.find(s=>s.at===by.streak)
+   const s=STREAKS.find(s=>s.at===streakStep(by.streak))
    if(s){by.rewards.push(s.at);if(by===me)sound('radar')}
   }
  }
@@ -386,7 +390,7 @@ function kill(q,by,wid,head){
  fx.ko({x:q.x,y:q.y+2,z:q.z},q.color);toys?.event('ko',q);sound('ko',q,{range:28});sound('boing',q,{range:20,gain:.7})
  if(by===me&&q!==me){
   hitMark={age:0,kind:'kill'};sound('killConfirm')
-  const s=STREAKS.find(s=>s.at===me.streak&&mode!=='de')
+  const s=STREAKS.find(s=>s.at===streakStep(me.streak)&&mode!=='de')
   say(head?'HEADSHOT!':wid==='glove'?'UPPERCUT!':'K.O.!',s?s.name+' READY · PRESS '+s.key:mode==='de'?'+$'+reward:me.streak>1?me.streak+' IN A ROW':'',head?0xffb000:null,1.4)
  }
  if(q===me){mouse.fire=mouse.punch=false;aimT=0}
@@ -503,7 +507,7 @@ function playerInput(dt){
  const f=(+!!keys.KeyW)-(+!!keys.KeyS),r=(+!!keys.KeyD)-(+!!keys.KeyA),s=Math.sin(me.yaw),c=Math.cos(me.yaw)
  let x=f*s+r*c,z=r*s-f*c;const l=Math.hypot(x,z);if(l>1){x/=l;z/=l}
  const live=me.alive&&!(mode==='de'&&phase==='buy')
- Object.assign(me.input,{move:{x,z},sprint:!!(keys.ShiftLeft||keys.ShiftRight),crouch:!!keys.KeyC,jump:!!keys.Space,
+ Object.assign(me.input,{move:{x,z},crouch:!!(keys.ShiftLeft||keys.ShiftRight||keys.KeyC),jump:!!keys.Space,
   fire:live&&(mouse.fire||!!keys.KeyF),punch:live&&(mouse.punch||!!keys.KeyT),aim:live&&mouse.aim,use:!!keys.KeyE,reload:!!keys.KeyR,yaw:me.yaw,pitch:me.pitch,throw:false})
  aimT+=((me.input.aim&&!me.reload&&!(me.punchT>0)&&me.slot!=='nade'?1:0)-aimT)*Math.min(1,dt*14)
  me.aimT=aimT
@@ -534,7 +538,7 @@ function tick(dt){
  for(const p of players){
   if(!p.alive)continue
   if(p.bot&&p.input.slot&&p.input.slot!==p.slot)equip(p,p.input.slot)
-  if(p.teddy!=null)p.input.sprint=false // a teddy carrier can't sprint
+  carrySlow(p) // a teddy carrier runs a little slower
   p.blind=Math.max(0,p.blind-dt);p.shield=Math.max(0,p.shield-dt);p.hurtT+=dt
   if(mode!=='de'&&p.hurtT>4)p.hp=Math.min(100,p.hp+dt*20)
   for(const e of step(p,dt,level)){
@@ -674,7 +678,7 @@ function hudView(t){
   bomb:mode==='de'?{state:B.state,carrier:carrier?.name,where:level.callout(B.x,B.y,B.z),site:B.site,fuse:B.fuse,fuseMax:FUSE,x:B.x,y:B.y,z:B.z,
    attack,action:actor.progress>0?(actor.team===attack?'plant':'defuse'):null,progress:clamp(actor.progress/need,0,1),kit:actor.kit}:null,
   callout:level.callout(watch.x,watch.y,watch.z),
-  streak:mode==='de'?null:{count:me.streak,rewards:STREAKS.map(s=>({at:s.at,name:s.name,key:s.key,ready:me.rewards.includes(s.at),active:s.at===3&&radar>0}))},
+  streak:mode==='de'?null:{count:streakStep(me.streak),rewards:STREAKS.map(s=>({at:s.at,name:s.name,key:s.key,ready:me.rewards.includes(s.at),active:s.at===3&&radar>0}))},
   map:level,dots,mapRange:24,
   scoreboard:keys.Tab?{title:(level.name+' · '+(obj?obj.short:mode)).toUpperCase(),rows:players.map(p=>({name:p.name,team:p.team,color:p.color,kills:p.kills,deaths:p.deaths,
    ...(mode==='de'&&{cash:p.cash}),alive:p.alive,me:p===me,bomb:p.hasBomb&&me.team===attack,kit:p.kit}))}:null,
@@ -707,10 +711,10 @@ function camera(t,dt){
  }else{
   const amp=(p.bobAmp||0)*(1-aimT*.85),b=p.bob||0,side=Math.cos(b*.5)*.02*amp
   cam.position.set(p.x+Math.cos(p.yaw)*side,p.y+eyeHeight(p)-(p.landKick||0)-Math.abs(Math.sin(b))*.03*amp,p.z+Math.sin(p.yaw)*side)
-  cam.rotation.set((p.pitch||0)+(p.recoil?.pitch||0),-(p.yaw+(p.recoil?.yaw||0)),-(p.sway?.x||0)*.012+(p.sliding>0?.06:0),'YXZ')
+  cam.rotation.set((p.pitch||0)+(p.recoil?.pitch||0),-(p.yaw+(p.recoil?.yaw||0)),-(p.sway?.x||0)*.012,'YXZ')
  }
- const w=WEAPONS[weaponId(p)],sprint=p.input?.sprint&&Math.hypot(p.vx,p.vz)>6?5:0
- const fov=(BASE_FOV+sprint)/(1+((w?.zoom||1)-1)*(p===me?aimT:0))
+ const w=WEAPONS[weaponId(p)]
+ const fov=BASE_FOV/(1+((w?.zoom||1)-1)*(p===me?aimT:0))
  cam.fov+=(fov-cam.fov)*Math.min(1,dt*16+(p===me&&aimT>.9?1:0))
  fx.applyShake(cam)
  cam.updateProjectionMatrix()
@@ -796,7 +800,7 @@ function pause(){
  state='pause';document.exitPointerLock?.();audio?.suspend?.()
  keys={};mouse.fire=mouse.aim=mouse.punch=false
  $('pause').hidden=false;$('headline').textContent='PAUSED';$('resume').textContent='Resume'
- $('stats').textContent='WASD Move  ·  Shift Sprint  ·  Space Jump  ·  C Crouch / slide\nLeft Fire  ·  Right Aim  ·  Middle / T Punch  ·  R Reload  ·  1 Primary  2 Pistol  3 Nade  Q Last\nTab Scores  ·  M Sound  ·  Esc Pause\n'+
+ $('stats').textContent='WASD Move  ·  Shift / C Crouch  ·  Space Jump\nLeft Fire  ·  Right Aim  ·  Middle / T Punch  ·  R Reload  ·  1 Primary  2 Pistol  3 Nade  Q Last\nTab Scores  ·  M Sound  ·  Esc Pause\n'+
   (mode==='de'?'E Plant / defuse  ·  G Drop bomb  ·  B Buy menu (1–9)':'Z Paper plane  ·  X Jack trap  ·  V Mega glove  ·  1–4 while K.O. pick loadout')+
   ({flags:'\nStand in a pillow fort to take it  ·  each fort held scores',hill:'\nStand in the ring around the marching band  ·  alone, you score',
    teddy:'\nTouch their teddy to grab it  ·  bring it to your stand while yours is home  ·  G Drop teddy'}[mode]||'')

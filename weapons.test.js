@@ -61,13 +61,18 @@ test('walls block shots and leave an impact', ()=>{
  assert.ok(r.tracers[0].b.z>-7.01)
 })
 
-test('crouching shrinks the hitbox; teammates and the dead are skipped', ()=>{
+test('crouching shrinks the hitbox; teammates take no damage and the dead are skipped', ()=>{
  const L=open(),q=dummy(-12),p=shooter();aimAt(p,q,1.6)
  assert.equal(fire(p,L,[q],zero).hits.length,1)
  const c=dummy(-12,{crouch:1,height:1.25}),s=shooter();aimAt(s,c,1.6)
  assert.equal(fire(s,L,[c],zero).hits.length,0,'over the crouched head')
  const t=shooter();aimAt(t,q,1)
  assert.equal(fire(t,L,[dummy(-12,{team:0}),dummy(-12,{alive:false})],zero).hits.length,0)
+ // A teammate in the line soaks the shot (an impact on them, no damage) and the foe behind is safe.
+ const u=shooter();aimAt(u,q,1.2)
+ const r=fire(u,L,[dummy(-6,{team:0}),dummy(-12)],zero)
+ assert.equal(r.hits.length,0,'foe behind the ally is not hit')
+ assert.equal(r.impacts.length,1);assert.equal(r.impacts[0].friendly.team,0);assert.ok(Math.abs(r.impacts[0].point.z)<6.5)
 })
 
 test('rifle and SMG time-to-kill sit in the arcade window at mid range', ()=>{
@@ -201,4 +206,30 @@ test('nades bounce off walls, roll to rest and detonate after the fuse', ()=>{
  const f={type:'flash',x:0,y:1.5,z:-3,radius:18},me=dummy(0,{yaw:0,pitch:0}),away=dummy(0,{yaw:Math.PI,pitch:0})
  assert.ok(flashAmount(f,me,L)>flashAmount(f,away,L))
  assert.equal(flashAmount({...f,z:-8},me,L),0)
+})
+test('boxing gloves are part of the hitbox and turn with the robot',async()=>{
+ const {hitboxes}=await import('./weapons.js')
+ for(const yaw of [0,Math.PI/2,2]){
+  const q={x:3,y:0,z:-2,yaw},g=hitboxes(q).filter(b=>b.glove),fx=Math.sin(yaw),fz=-Math.cos(yaw)
+  assert.equal(g.length,2)
+  for(const b of g){
+   const cx=(b.x0+b.x1)/2-q.x,cz=(b.z0+b.z1)/2-q.z
+   assert.ok(Math.abs(cx*fx+cz*fz-.62)<1e-9,'gloves sit in front of the chest')
+   assert.ok(Math.abs(Math.abs(cx*-fz+cz*fx)-.65)<1e-9,'one glove each side')
+   assert.ok(!b.head&&b.y0>1&&b.y1<1.5)
+  }
+ }
+})
+
+test('Clapper loads its tube one shell at a time, and a trigger pull cuts the reload short', ()=>{
+ const p={x:0,y:0,z:0,slot:'primary',weapons:{primary:'clapper'},ammo:{clapper:{mag:2,reserve:3}},input:{reload:true}}
+ const ev=[];let t=0
+ for(;t<.5;t+=1/60){ev.push(...tickWeapon(p,1/60));p.input.reload=false}
+ assert.deepEqual(p.ammo.clapper,{mag:3,reserve:2},'one shell after one shell-time')
+ assert.ok(p.reload>0,'still loading')
+ p.input.fire=true;tickWeapon(p,1/60)
+ assert.equal(p.reload,0,'trigger pull stops the reload with 3 in the tube')
+ p.input={reload:true};for(t=0;t<3;t+=1/60){ev.push(...tickWeapon(p,1/60));p.input.reload=false}
+ assert.deepEqual(p.ammo.clapper,{mag:5,reserve:0},'loads until the reserve runs out')
+ assert.equal(ev.filter(e=>e.type==='reloaded').length,1)
 })

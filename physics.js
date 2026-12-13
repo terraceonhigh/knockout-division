@@ -5,16 +5,19 @@
 // p.yaw/p.pitch are copied from input.yaw/input.pitch when those are numbers.
 // Jump is edge-triggered: holding Space does not auto-hop.
 import {WEAPONS,weaponId} from './weapons.js'
-export const WALK=5.2,SPRINT=7.6,CROUCH=2.6,ADS=3.0,JUMP=6.2,GRAVITY=19,COYOTE=.1,BUFFER=.12
+// No sprint (user, 2026-12): one run speed, 6.5 m/s (a little over the 6 m/s map timing bands, so routes without sprint still feel brisk). Shift crouches.
+export const WALK=6.5,CROUCH=2.6,ADS=3.0,JUMP=6.2,GRAVITY=19,COYOTE=.1,BUFFER=.12
 export const STAND=1.8,CROUCHED=1.25,RADIUS=.35
-const SUB=1/120,ACCEL=13,FRICTION=15,AIR=2.4,SLIDE=.8,SLIDE_BOOST=10.2,SLIDE_COOL=.55,TERMINAL=30
+// Robots push each other apart at their body width; RADIUS stays the narrower wall-collision radius.
+export const BODY=.45
+const SUB=1/120,ACCEL=13,FRICTION=15,AIR=2.4,TERMINAL=30
 const STEP_DOWN=.5,clamp=(x,l,h)=>Math.max(l,Math.min(h,x))
 export const eyeHeight=p=>1.55-.5*(p.crouch||0)
 export const stepLength=speed=>.7+speed*.13
 
 function init(p){
- p.vx??=0;p.vy??=0;p.vz??=0;p.crouch??=0;p.sliding??=0;p.height??=STAND
- p.coyote??=0;p.jumpBuf??=0;p.jumpHeld??=false;p.crouchHeld??=false;p.slideCd??=0;p.stride??=0
+ p.vx??=0;p.vy??=0;p.vz??=0;p.crouch??=0;p.height??=STAND
+ p.coyote??=0;p.jumpBuf??=0;p.jumpHeld??=false;p.stride??=0
  p.bob??=0;p.bobAmp??=0;p.landKick??=0;p.landVel??=0;p.sway??={x:0,y:0}
  p.onGround??=true;p.airT??=0;p.fallV??=0
 }
@@ -28,47 +31,28 @@ export function step(p,dt,level){
  // Edge-detect jump and crouch once per frame so short taps are never lost between substeps.
  if(inp.jump&&!p.jumpHeld)p.jumpBuf=BUFFER
  p.jumpHeld=!!inp.jump
- const crouchPress=inp.crouch&&!p.crouchHeld
- p.crouchHeld=!!inp.crouch
  const n=Math.max(1,Math.ceil(dt/SUB-1e-9)),h=dt/n
- for(let i=0;i<n;i++)sub(p,h,level,inp,ev,crouchPress&&i===0)
+ for(let i=0;i<n;i++)sub(p,h,level,inp,ev)
  // View sway lags yaw/pitch turns and strafing; camera/viewmodel reads it.
  const dy=Math.atan2(Math.sin((p.yaw||0)-yaw0),Math.cos((p.yaw||0)-yaw0))
- const rs=(p.vx*Math.cos(p.yaw||0)+p.vz*Math.sin(p.yaw||0))/SPRINT,k=1-Math.exp(-12*dt)
+ const rs=(p.vx*Math.cos(p.yaw||0)+p.vz*Math.sin(p.yaw||0))/WALK,k=1-Math.exp(-12*dt)
  p.sway.x+=(clamp(-dy/Math.max(dt,1e-3)*.08-rs*.4,-1,1)-p.sway.x)*k
  p.sway.y+=(clamp(((p.pitch||0)-pitch0)/Math.max(dt,1e-3)*.08+p.vy*.03,-1,1)-p.sway.y)*k
  return ev
 }
 
-function sub(p,dt,level,inp,ev,crouchPress){
+function sub(p,dt,level,inp,ev){
  const w=WEAPONS[weaponId(p)]
  let mx=inp.move?.x||0,mz=inp.move?.z||0
  const ml=Math.hypot(mx,mz);if(ml>1){mx/=ml;mz/=ml}
- const fwd=mx*Math.sin(p.yaw||0)-mz*Math.cos(p.yaw||0),hs=Math.hypot(p.vx,p.vz)
- const sprinting=inp.sprint&&ml>.1&&fwd>.3*Math.min(1,ml)&&!inp.aim&&p.crouch<.5&&!p.sliding
- // Crouch-slide: tap crouch while sprinting on the ground.
- if(crouchPress&&p.onGround&&p.slideCd<=0&&hs>SPRINT*.85&&!p.sliding){
-  const s=Math.max(hs,SLIDE_BOOST)/hs;p.vx*=s;p.vz*=s;p.sliding=SLIDE;p.slideCd=SLIDE+SLIDE_COOL
-  ev.push({type:'slide',x:p.x,y:p.y,z:p.z,hard:false})
- }
- p.slideCd=Math.max(0,p.slideCd-dt)
+ const hs=Math.hypot(p.vx,p.vz)
  // Crouch height: fast but smooth; stand up only with headroom.
- const want=inp.crouch||p.sliding>0?1:blockedAbove(p,level,STAND+.02)?1:0
+ const want=inp.crouch?1:blockedAbove(p,level,STAND+.02)?1:0
  p.crouch+=clamp(want-p.crouch,-dt/.14,dt/.1);p.height=STAND-(STAND-CROUCHED)*p.crouch
- let top=(sprinting?SPRINT:inp.aim?ADS:WALK)*(w?.speed||1)
+ let top=(inp.aim?ADS:WALK)*(w?.speed||1)
  top+=(CROUCH-top)*p.crouch
  const wx=mx*top,wz=mz*top
- if(p.sliding>0){
-  // Glide on momentum, decaying to crouch speed over ~0.8 s, with a little steering.
-  p.sliding=Math.max(0,p.sliding-dt)
-  if(p.onGround){
-   const sp=Math.hypot(p.vx,p.vz)*Math.exp(-1.6*dt)
-   let ang=Math.atan2(p.vz,p.vx)
-   if(ml>.1)ang+=clamp(Math.atan2(Math.sin(Math.atan2(mz,mx)-ang),Math.cos(Math.atan2(mz,mx)-ang)),-1,1)*1.4*dt
-   p.vx=Math.cos(ang)*sp;p.vz=Math.sin(ang)*sp
-   if(sp<CROUCH)p.sliding=0
-  }
- }else if(p.onGround){
+ if(p.onGround){
   const k=Math.exp(-(ml>.05?ACCEL:FRICTION)*dt)
   p.vx=wx+(p.vx-wx)*k;p.vz=wz+(p.vz-wz)*k
  }else if(ml>.05){
@@ -79,7 +63,7 @@ function sub(p,dt,level,inp,ev,crouchPress){
  // Jump: buffered presses fire on landing; coyote time after walking off a ledge.
  p.jumpBuf=Math.max(0,p.jumpBuf-dt)
  if(p.jumpBuf>0&&(p.onGround||p.coyote>0)&&!blockedAbove(p,level,p.height+.15)){
-  p.vy=JUMP;p.onGround=false;p.coyote=0;p.jumpBuf=0;p.sliding=0
+  p.vy=JUMP;p.onGround=false;p.coyote=0;p.jumpBuf=0
   ev.push({type:'jump',x:p.x,y:p.y,z:p.z,hard:false})
  }
  // Horizontal move through the level (handles walls, step-up and void).
@@ -110,14 +94,14 @@ function sub(p,dt,level,inp,ev,crouchPress){
  }
  // Footsteps from distance travelled on the ground; crouched/ADS shuffles are soft.
  const sp=Math.hypot(p.vx,p.vz)
- if(p.onGround&&!p.sliding&&sp>.6){
+ if(p.onGround&&sp>.6){
   p.stride+=moved;p.bob+=moved*Math.PI/stepLength(sp)
   if(p.stride>=stepLength(sp)){
    p.stride-=stepLength(sp)
    ev.push({type:'step',x:p.x,y:p.y,z:p.z,hard:sp>WALK*1.1,soft:sp<ADS+.25,speed:sp})
   }
  }
- p.bobAmp+=((p.onGround&&!p.sliding?clamp(sp/SPRINT,0,1):0)-p.bobAmp)*(1-Math.exp(-10*dt))
+ p.bobAmp+=((p.onGround?clamp(sp/WALK,0,1):0)-p.bobAmp)*(1-Math.exp(-10*dt))
  // landKick spring (critically damped-ish): positive pushes the eye down.
  p.landVel+=(-140*p.landKick-19*p.landVel)*dt;p.landKick+=p.landVel*dt
  if(Math.abs(p.landKick)<1e-4&&Math.abs(p.landVel)<1e-3)p.landKick=p.landVel=0
@@ -131,7 +115,7 @@ export function separate(players,level){
   const a=live[i],b=live[j],ha=a.height||STAND,hb=b.height||STAND
   if(a.y+ha<=b.y||b.y+hb<=a.y)continue
   let dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz)
-  const min=RADIUS*2
+  const min=BODY*2
   if(d>=min)continue
   if(d<1e-4){dx=1;dz=0;d=1e-4}else{dx/=d;dz/=d}
   const push=(min-d)/2

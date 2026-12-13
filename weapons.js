@@ -20,9 +20,10 @@ export const WEAPONS={
  ratchet:{name:'Ratchet',slot:'primary',price:2700,mag:12,reserve:48,rate:.52,cycle:.52,dmg:56,head:2.5,pellets:1,spread:.004,
   adsSpread:.0015,moveSpread:.06,airSpread:.14,bloom:0,recoil:{up:.05,side:.012,recover:5},reload:2.3,range:90,
   falloff:{near:25,far:60,mult:.85},auto:false,zoom:1.4,sound:'ratchet',killReward:300,speed:.96,pen:.78},
- clapper:{name:'Clapper',slot:'primary',price:1100,mag:6,reserve:30,rate:.85,dmg:15,head:1.5,pellets:9,spread:.055,
-  adsSpread:.045,moveSpread:.02,airSpread:.06,bloom:0,recoil:{up:.09,side:.02,recover:6},reload:2.6,range:30,
-  falloff:{near:4,far:18,mult:.12},auto:false,zoom:1.1,sound:'shotgun',killReward:900,speed:.95,pen:.7},
+ // Buffed hard (user, 2026-12): one-shots to ~9 m, still two-shots at mid range, faster pump, tighter pattern.
+ clapper:{name:'Clapper',slot:'primary',price:1100,mag:7,reserve:35,rate:.7,dmg:22,head:1.5,pellets:9,spread:.044,
+  adsSpread:.034,moveSpread:.016,airSpread:.05,bloom:0,recoil:{up:.08,side:.02,recover:7},reload:.45,tube:true,range:34,
+  falloff:{near:7,far:27,mult:.16},auto:false,zoom:1.1,sound:'shotgun',killReward:900,speed:.98,pen:.75},
  // One-shot body from ~15.5 m (88 * falloff >= 100), head always.
  longspring:{name:'Long Spring',slot:'primary',price:4750,mag:5,reserve:20,rate:1.35,dmg:88,head:3,pellets:1,spread:.09,
   adsSpread:0,moveSpread:.08,airSpread:.2,bloom:0,recoil:{up:.12,side:.02,recover:4},reload:3,range:140,
@@ -81,9 +82,17 @@ export function tickWeapon(p,dt){
  if(p.reload>0&&(p.reload-=dt)<=0){
   p.reload=0
   const a=p.ammo?.[weaponId(p)]
-  if(a&&w){const n=Math.min(w.mag-a.mag,a.reserve);a.mag+=n;a.reserve-=n}
-  at('reloaded')
+  if(a&&w?.tube){
+   // Tube magazine: one shell per `reload` seconds, each with its own click, until full or out of reserve.
+   if(a.reserve>0&&a.mag<w.mag){a.mag++;a.reserve--}
+   if(a.mag<w.mag&&a.reserve>0){p.reload=w.reload;at('reload')}else at('reloaded')
+  }else{
+   if(a&&w){const n=Math.min(w.mag-a.mag,a.reserve);a.mag+=n;a.reserve-=n}
+   at('reloaded')
+  }
  }
+ // A tube reload stops the moment you pull the trigger with a shell in.
+ if(w?.tube&&p.reload>0&&p.input?.fire&&!p.trig&&(p.ammo?.[weaponId(p)]?.mag??0)>0)p.reload=0
  return ev
 }
 export function startReload(p){
@@ -108,10 +117,17 @@ function slab(o,d,len,b){
  return t0
 }
 // Body (feet..1.42) and head (1.42..2.05) boxes, scaled by crouch height; pad widens them (melee).
+// Body, head, and the two boxing gloves held out in front at chest height (robots.js puts the fists at
+// local x ±.65, z +.55..+.75, y ~1.24; local +z is the facing direction (sin yaw, -cos yaw)). Glove hits count as body.
 export function hitboxes(q,pad=0){
- const s=(q.height||1.8)/1.8,b=.42+pad,h=.36+pad
- return [{head:false,x0:q.x-b,x1:q.x+b,y0:q.y,y1:q.y+1.42*s,z0:q.z-b,z1:q.z+b},
+ const s=(q.height||1.8)/1.8,b=.42+pad,h=.36+pad,g=.21+pad,yaw=q.yaw||0,fx=Math.sin(yaw),fz=-Math.cos(yaw)
+ const out=[{head:false,x0:q.x-b,x1:q.x+b,y0:q.y,y1:q.y+1.42*s,z0:q.z-b,z1:q.z+b},
   {head:true,x0:q.x-h,x1:q.x+h,y0:q.y+1.42*s,y1:q.y+2.05*s+pad,z0:q.z-h,z1:q.z+h}]
+ for(const k of [-1,1]){
+  const x=q.x+fx*.62-fz*k*.65,z=q.z+fz*.62+fx*k*.65,y=q.y+1.24*s
+  out.push({head:false,glove:true,x0:x-g,x1:x+g,y0:y-g,y1:y+g,z0:z-g,z1:z+g})
+ }
+ return out
 }
 
 const none=extra=>({hits:[],tracers:[],impacts:[],fired:false,...extra})
@@ -148,7 +164,8 @@ function cast(p,id,level,targets,rng){
  const u={x:r.y*f.z-r.z*f.y,y:r.z*f.x-r.x*f.z,z:r.x*f.y-r.y*f.x} // up = right x forward
  const muzzle=w.melee?o:{x:o.x+r.x*.18-u.x*.12+f.x*.4,y:o.y+r.y*.18-u.y*.12+f.y*.4,z:o.z+r.z*.18-u.z*.12+f.z*.4}
  const out={hits:[],tracers:[],impacts:[],fired:true,weapon:id,sound:w.sound},byTarget=new Map()
- const foes=targets.filter(q=>q!==p&&q.alive!==false&&q.team!==p.team)
+ // Teammates block shots (the pellet stops on them) but take no damage.
+ const bodies=targets.filter(q=>q!==p&&q.alive!==false)
  // Pellet pattern: Clapper = centre + ring of 8, rotated randomly each shot; others one pellet in a random disk.
  const multi=w.pellets>1,ring=w.spread+(w.adsSpread-w.spread)*aimOf(p)
  const phase=rng()*Math.PI*2,ca=rng()*Math.PI*2,cr=(multi?Math.max(0,spread-ring):spread)*Math.sqrt(rng())
@@ -160,13 +177,14 @@ function cast(p,id,level,targets,rng){
   const end={x:o.x+d.x*w.range,y:o.y+d.y*w.range,z:o.z+d.z*w.range}
   const wall=level.ray(o,end)*w.range
   let best=wall,hit=null
-  for(const q of foes)for(const b of hitboxes(q,w.melee?.3:0)){
+  for(const q of bodies)for(const b of hitboxes(q,w.melee?.3:0)){
    const t=slab(o,d,w.range,b)
    if(t<best||(t===best&&hit&&b.head)){best=t;hit={q,head:b.head}}
   }
   const pt={x:o.x+d.x*best,y:o.y+d.y*best,z:o.z+d.z*best}
   if(!w.melee)out.tracers.push({a:muzzle,b:pt})
-  if(hit){
+  if(hit&&hit.q.team===p.team&&p.team!==undefined)out.impacts.push({point:pt,friendly:hit.q})
+  else if(hit){
    const dmg=w.dmg*falloff(w,best)*(hit.head?w.head:1),h=byTarget.get(hit.q)
    if(h){h.dmg+=dmg;h.head||=hit.head;h.pellets++}
    else{const n={target:hit.q,dmg,head:hit.head,point:pt,dist:best,pellets:1};byTarget.set(hit.q,n);out.hits.push(n)}

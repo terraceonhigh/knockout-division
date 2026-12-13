@@ -7,7 +7,7 @@ import {maps} from './maps.js'
 import {step,separate} from './physics.js'
 import {WEAPONS,tickWeapon,fire,punch,absorb,throwNade,stepNade,blastDamage} from './weapons.js'
 import {createAI} from './bots.js'
-import {createMode,fortSpots,hillRoute,routeClear,base,MODES,FORT_R,HILL_R,CAP,RETURN,MARCH} from './modes.js'
+import {createMode,fortSpots,hillRoute,routeClear,base,MODES,FORT_R,HILL_R,CAP,RETURN,MARCH,CARRY,carrySlow} from './modes.js'
 import {path} from './toys.js'
 
 const DEBUG=process.env.MODES_DEBUG
@@ -149,7 +149,7 @@ export function play(map,mode,{seed=1,secs=120,dt=1/30,skill='contender',level=l
   for(const p of players)ai.think(p,world,dt)
   for(const p of live()){
    if(p.input.slot&&p.input.slot!==p.slot){p.slot=p.input.slot;p.reload=0;p.cycle=0;p.cd=Math.max(p.cd,.3)}
-   if(p.teddy!=null)p.input.sprint=false
+   carrySlow(p)
    p.blind=Math.max(0,(p.blind||0)-dt);p.hurtT+=dt;if(p.hurtT>4)p.hp=Math.min(100,p.hp+dt*20)
    for(const e of step(p,dt,level))if(e.type==='step'&&!e.soft||e.type==='land')hear(e.x,e.y,e.z,e.type,p.team,p.id)
   }

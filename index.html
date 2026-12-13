@@ -32,4 +32,12 @@ label{flex:1}select,input{display:block;width:100%;margin-top:.55em;padding:.75e
 <div id="hint">WASD Move　 Shift Sprint　 Space Jump　 Mouse Aim & fire<br>1–3 Swap　 R Reload　 V Punch　 Tab Scores　 Esc Pause</div>
 </section>
 <section id="pause" hidden><h2 id="headline"></h2><div id="stats"></div><button id="resume">Resume</button><button id="home">Main menu</button></section>
-<script type="module" src="main.js"></script></html>
+<script>
+if(location.protocol==='file:')location.replace('Knockout.html')
+else {
+ const game=document.createElement('script')
+ game.type='module'
+ game.src='main.js'
+ document.body.append(game)
+}
+</script></html>

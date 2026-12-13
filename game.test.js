@@ -58,3 +58,28 @@ test('mouse aim direction, weapon damage, reload and rematch',()=>simulate(`
  refill();assert.ok(me.reload>0)
  result('TEST');start();assert.equal(me.kills,0)
 `))
+test('WASD crosses cell boundaries and aiming clears the off hand',()=>simulate(`
+ start();players=[me];me.x=-20;me.z=20;me.yaw=0
+ window.onkeydown({code:'KeyW'})
+ for(let i=0;i<120;i++)tick(1/60)
+ window.onkeyup({code:'KeyW'})
+ assert.ok(Math.abs(me.z-9)<.001)
+ draw(0)
+ const bounds=new T.Box3().setFromObject(hand)
+ assert.ok(bounds.max.y<-.24)
+ aim=true;draw(0);assert.equal(hand.visible,false)
+`))
+test('pointer lock event failure allows drag look, retry and Escape',()=>simulate(`
+ view.requestPointerLock=()=>{}
+ start()
+ document.onpointerlockerror()
+ window.onkeydown({code:'KeyW'})
+ const initial=me.yaw
+ view.onmousedown({button:0})
+ window.onmousemove({movementX:20,movementY:0,buttons:1})
+ assert.ok(me.yaw>initial);assert.ok(keys.KeyW);assert.equal(fire,false)
+ document.pointerLockElement=view;document.onpointerlockchange()
+ assert.equal(dragLook,false)
+ document.pointerLockElement=null;document.onpointerlockchange()
+ assert.equal(state,'pause')
+`))

@@ -59,7 +59,8 @@ const hero=robot(scene,red)
 hero.shade.visible=false
 hero.fists[0].position.set(-.55,1.17,.96);hero.fists[0].scale.multiplyScalar(1.44)
 hero.fists[1].position.y=1.47
-const rig=group(cam),gun=group(rig),hand=glove(rig,red,-.32,-.28,-.55)
+const rig=group(cam),gun=group(rig),hand=glove(rig,red,0,0,0)
+hand.scale.setScalar(.34)
 const guns=[['RATCHET',30,.115,24,1.5,800],['CLAPPER',6,.72,13,1.85,650],['POPPER',12,.28,36,1,0]]
 const burst=part(rig,gold,0,0,0,.125,.125,.24,ball)
 burst.material=new T.MeshBasicMaterial({color:0xffea77})
@@ -76,7 +77,7 @@ function weapon(){
   part(gun,navy,k,0,i===2?-.43:-.57,.13,.09,.13,tube).rotation.x=1.57
  }
  if(i===0)for(let j=0;j<4;j++)part(gun,gold,-.093,0,-.06*j,.024,.12,.025)
- part(gun,red,0,-.2,.05,.29,.28,.3,ball)
+ part(gun,red,0,-.17,.04,.19,.18,.2,ball)
 }
 const signs=new Map()
 function sign(parent,label,x,y,z,size){
@@ -361,9 +362,9 @@ function draw(t){
   burst.visible=me.kick>.09&&!me.punch
   burst.position.copy(gun.position);burst.position.z-=me.slot===2?.53:.68;burst.position.y+=kick*.07
   gun.rotation.x=me.reload>0?-1:kick*.16
-  hand.position.z=-.48-(me.punch?kick*.54:0)
-  hand.position.y=-.3+(me.punch?kick*.27:0)
-  hand.position.x=-.32+(me.punch?kick*.26:0)
+  const reach=me.punch?Math.sin(kick*Math.PI):0
+  hand.visible=!aim||reach>0
+  hand.position.set(-.39+.33*reach,-.395+.34*reach,-.57-.19*reach)
   for(const q of players){
    q.g.visible=q!==p&&(q.hp>0||q.dead>1)
    q.g.position.set(q.x,q.y,q.z);q.g.rotation.y=Math.PI-q.yaw
@@ -437,9 +438,22 @@ function overlay(w,h){
   })
  }
 }
+let captured=false,dragLook=false
+function fallbackLook(){
+ if(state!=='play'||document.pointerLockElement===view)return
+ dragLook=true
+ say('DRAG TO LOOK   /   F TO FIRE   /   CLICK TO RETRY MOUSE LOCK',4)
+}
+function requestLook(){
+ if(!view.requestPointerLock)return fallbackLook()
+ try{
+  // Firefox may report failure by event instead of returning a promise.
+  view.requestPointerLock()?.catch(fallbackLook)
+ }catch{fallbackLook()}
+}
 function lock(){
- keys={};fire=aim=false
- view.requestPointerLock?.()?.catch(()=>say('CLICK ARENA FOR MOUSE LOOK'))
+ keys={};fire=aim=dragLook=captured=false
+ requestLook()
 }
 function pause(){
  if(state!=='play')return
@@ -458,20 +472,29 @@ for(const id of ['dm','de'])$(id).onclick=()=>{
  de=id==='de'
  $('dm').classList.toggle('active',!de);$('de').classList.toggle('active',de)
 }
-document.onpointerlockchange=()=>{if(!document.pointerLockElement)pause()}
+document.onpointerlockerror=fallbackLook
+document.onpointerlockchange=()=>{
+ const wasCaptured=captured
+ captured=document.pointerLockElement===view
+ if(captured)dragLook=false
+ else if(wasCaptured)pause()
+}
 window.onblur=pause
 window.oncontextmenu=e=>e.preventDefault()
 view.onmousedown=e=>{
  if(state!=='play')return
- if(!document.pointerLockElement)lock()
+ if(!document.pointerLockElement){
+  if(e.button===0)requestLook()
+  if(dragLook&&e.button===0)return
+ }
  if(e.button===0)fire=true
  if(e.button===2)aim=true
 }
 window.onmouseup=e=>{if(!e.button)fire=false;else aim=false}
 window.onmousemove=e=>{
- if(state!=='play'||!document.pointerLockElement)return
+ if(state!=='play'||(!document.pointerLockElement&&!(dragLook&&(e.buttons&1))))return
  const sens=aim?.0013:.0024
- me.yaw+=e.movementX*sens;pitch=clamp(pitch-e.movementY*sens,-1.25,1.25)
+ me.yaw+=(e.movementX||0)*sens;pitch=clamp(pitch-(e.movementY||0)*sens,-1.25,1.25)
 }
 window.onkeydown=e=>{
  if(state!=='play')return

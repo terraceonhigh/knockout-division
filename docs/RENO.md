@@ -121,6 +121,17 @@ hose, post, shed, basket, bottle). A builder may add other kinds if the maps age
   partial paint, hazard stripes, themed roofs) on BOTH themes (yard fences take `paint` too).
 - `decor-yard.js`: only its own kinds.
 - Keep the triangle count sane: a whole map should stay within ~2x today's level mesh.
+- No z-fighting. Two parts of different colour (an outline counts as a part, in ink) must never share a face plane
+  where they overlap, nor sit within a few mm of it: at 60 m the depth buffer can't tell faces 5 mm apart. Flat detail
+  (bands, trims, tiles, lids, decals) stands at least `STANDOFF` (1 cm, exported by `mesh.js`) off what it lies on,
+  measured from the outermost of fill and outline on each side: a band on a body is 1 cm proud of it, a piece whose
+  outline is .035 thick stands .045 off a neighbour's face. Ends follow the same rule: inner parts stop short of their
+  frame's ends rather than ending flush with them, and a part never ends exactly where another starts on the same face.
+  A face may lie flat on another only where it is buried (inside a solid box, cylinder or wedge, or under the
+  ground). mesh.js keeps a landmark's sides and the steps' and ramps' sides off any wall or rail beside them, and
+  out from under a deck (`offWalls`), and trims walls that share space (`wallFaces`); builders only need to keep their
+  own parts apart. `node tools/zfight.js [map]` lists any fights with the source line of each part, and look.test.js
+  fails on any on every map and a few generated arenas.
 
 ## Rules for everyone
 - File ownership is exclusive (see your brief). Do not edit others' files; ask in your result instead.

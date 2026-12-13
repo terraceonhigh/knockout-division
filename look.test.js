@@ -179,7 +179,7 @@ import {compile} from './level.js'
 import {maps} from './maps.js'
 test('walls of neighbouring rooms never overlap once each draws its own face',()=>{
  for(const m of maps){
-  const lv=compile(m.graph),f=wallFaces(lv.boxes,lv.areas),W=lv.boxes.filter(b=>b.kind==='wall').map(b=>[f.get(b)||b,b.area])
+  const lv=compile(m.graph),f=wallFaces(lv.boxes,lv.areas),W=lv.boxes.filter(b=>b.kind==='wall').map(b=>[f.has(b)?f.get(b):b,b.area]).filter(([w])=>w)
   for(let i=0;i<W.length;i++)for(let j=i+1;j<W.length;j++){
    const [p,ap]=W[i],[q,aq]=W[j];if(ap===aq)continue
    const thin=b=>b.x1-b.x0<b.z1-b.z0;if(thin(p)!==thin(q))continue // perpendicular corners only touch
@@ -187,4 +187,31 @@ test('walls of neighbouring rooms never overlap once each draws its own face',()
    assert.ok(!(o(p.x0,p.x1,q.x0,q.x1)>.05&&o(p.z0,p.z1,q.z0,q.z1)>.05&&o(p.y0,p.y1,q.y0,q.y1)>.05),`${m.id}: walls overlap at ${p.x0},${p.z0}`)
   }
  }
+})
+// Z-fighting: two differently coloured faces on one plane (or within a few mm of it) flicker as the camera moves
+// (the Sandcastle's walls did). tools/zfight.js finds every such overlap in the baked level meshes; flat detail must
+// stand at least STANDOFF off what it lies on (docs/RENO.md).
+import {bakeTrace,STANDOFF} from './mesh.js'
+import {zfights,summarize,describe,groundOf,EPS} from './tools/zfight.js'
+import {fromGrid} from './level.js'
+test('z-fight detector flags a coplanar pair and passes the same pair a standoff apart',()=>{
+ bakeTrace.on=true
+ try{
+  const run=d=>{const B=baker(T);B.add(0xe8402f,0,.5,0,1,1,1).add(0x2f7fe0,.5,.5,0,1,1+2*d,1+2*d);return summarize(zfights(T,B.mesh()))}
+  const hit=run(0)
+  assert.ok(hit.length>0,'coplanar faces of two colours are flagged')
+  assert.match(describe(hit[0]),/#e8402f.* vs #2f7fe0|#2f7fe0.* vs #e8402f/)
+  assert.ok(EPS<STANDOFF)
+  assert.deepEqual(run(STANDOFF).map(describe),[],'a standoff apart passes')
+ }finally{bakeTrace.on=false}
+})
+test('no z-fighting anywhere on any map or generated arena',()=>{
+ bakeTrace.on=true
+ try{
+  const levels=[...maps.map(m=>[m.id,m.graph]),...['1','2','7'].flatMap(s=>[[`random ${s}`,fromGrid(s,false)],[`random ${s} de`,fromGrid(s,true)]])]
+  for(const [id,graph] of levels){
+   const lv=compile(graph),spots=summarize(zfights(T,buildLevel(T,lv,lv.theme),{ground:groundOf(lv)}))
+   assert.deepEqual(spots.map(describe),[],`${id}: z-fighting (run node tools/zfight.js ${id.split(' ')[0]} for the parts involved)`)
+  }
+ }finally{bakeTrace.on=false}
 })

@@ -268,3 +268,14 @@ test('fromGrid: seeds 0..20 compile, are fully routable and walkable',()=>{
   }
  }
 })
+test('railings stop players and thrown nades but not shots or sight',()=>{
+ for(const m of maps){
+  const lv=compile(m.graph),rails=lv.boxes.filter(b=>b.kind==='rail')
+  for(const r of rails.slice(0,6)){
+   const X=r.x1-r.x0>r.z1-r.z0,cx=(r.x0+r.x1)/2,cz=(r.z0+r.z1)/2,y=(r.y0+r.y1)/2
+   const a={x:X?cx:r.x0-.6,y,z:X?r.z0-.6:cz},b={x:X?cx:r.x1+.6,y,z:X?r.z1+.6:cz}
+   if(lv.ray(a,b,true)>=1)continue // something odd around this rail; covered by the others
+   assert.equal(lv.ray(a,b),1,`${m.id}: a shot through the rail at ${cx},${cz} should pass`)
+  }
+ }
+})

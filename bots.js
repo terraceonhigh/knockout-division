@@ -610,7 +610,7 @@ export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
   }
   arcs.sort((x,y)=>x.e-y.e)
   const at=(c,k)=>{const t=c.t*k;return {x:o.x+ux*c.vx*t,y:o.y+c.vy*t-9.5*t*t,z:o.z+uz*c.vx*t}}
-  const best=arcs.slice(0,12).find(c=>[.25,.5,.75,.95].every((k,i,ks)=>level.ray(i?at(c,ks[i-1]):o,at(c,k))>=1))
+  const best=arcs.slice(0,12).find(c=>[.25,.5,.75,.95].every((k,i,ks)=>level.ray(i?at(c,ks[i-1]):o,at(c,k),true)>=1))
   return best?{yaw:yawTo(p,pt),pitch:best.a}:null
  }
  // Farthest visible point toward `to` along the route (so nades fly through doorways, not into walls).

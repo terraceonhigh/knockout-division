@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Weapon side profiles</title>
+<style>
+body{margin:0;background:#fff8ea;color:#1d1410;font-family:system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:1280px;margin:0 auto;padding:32px}
+h1{margin:0 0 4px;font-size:34px;font-weight:900}
+p{margin:0 0 20px;color:#3d2f25}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:20px}
+figure{margin:0;background:#fff;border:3px solid #1d1410;border-radius:14px;overflow:hidden}
+canvas{display:block;width:100%;aspect-ratio:2/1;background:#f3ead8;border-bottom:3px solid #1d1410}
+figcaption{display:flex;justify-content:space-between;align-items:baseline;padding:10px 16px;font-weight:900;font-size:20px}
+figcaption small{font-size:13px;font-weight:700;color:#5a4636}
+label{font-weight:700}
+</style></head>
+<body><main>
+<h1>Weapon side profiles</h1>
+<p>Rendered live from the game's own models (robots.js), orthographic, muzzle to the right. <label>Robot colour <input id="col" type="color" value="#197cff"></label></p>
+<div class="grid" id="grid"></div>
+</main>
+<script type="module">
+// Dev-only (not shipped in Knockout.html). ?color=f23222 sets the tint; ?id=ratchet shows one weapon.
+import * as T from '../vendor/three.js'
+import {makeGun,GUNS,NADES} from '../robots.js'
+import {setupScene} from '../mesh.js'
+import {WEAPONS} from '../weapons.js'
+const q=new URLSearchParams(location.search),grid=document.getElementById('grid'),pick=document.getElementById('col')
+if(q.get('color'))pick.value='#'+q.get('color')
+const ids=q.get('id')?[q.get('id')]:[...GUNS,...NADES]
+const cards=ids.map(id=>{
+ const W=WEAPONS[id]||{name:id},f=document.createElement('figure'),c=document.createElement('canvas')
+ f.innerHTML=`<figcaption>${W.name}<small>${W.slot==='nade'?'throwable':W.slot}${W.price?' · $'+W.price.toLocaleString():' · free'}</small></figcaption>`
+ f.prepend(c);grid.append(f)
+ const r=new T.WebGLRenderer({canvas:c,antialias:true,alpha:true,preserveDrawingBuffer:true});r.setPixelRatio(2)
+ return {id,c,r}
+})
+function draw(){
+ const color=parseInt(pick.value.slice(1),16)
+ for(const {id,c,r} of cards){
+  const scene=new T.Scene();setupScene(T,scene,'toybox');scene.background=null;scene.fog=null
+  const g=makeGun(T,id,color).group.clone();scene.add(g)
+  g.rotation.y=-Math.PI/2 // muzzle (-z) to screen right when seen from +z
+  const box=new T.Box3().setFromObject(g),s=box.getSize(new T.Vector3()),m=box.getCenter(new T.Vector3())
+  const w=c.clientWidth,h=c.clientHeight;r.setSize(w,h,false)
+  const half=Math.max(s.x/2*1.18,s.y/2*1.18*w/h),cam=new T.OrthographicCamera(-half,half,half*h/w,-half*h/w,.01,50)
+  cam.position.set(m.x,m.y,m.z+10);cam.lookAt(m);r.render(scene,cam)
+ }
+ window.ready=true
+}
+pick.oninput=draw;addEventListener('resize',draw);draw()
+</script></body></html>

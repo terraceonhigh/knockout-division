@@ -190,7 +190,7 @@ export function absorb(target,dmg,weapon){
 export function throwNade(p,kind,level){
  const w=WEAPONS[kind],o=eye(p),pitch=(p.pitch||0)+(p.recoil?.pitch||0),d=aimDir(p.yaw||0,pitch),v=14
  let s={x:o.x+d.x*.5,y:o.y+d.y*.5,z:o.z+d.z*.5}
- if(level){const t=level.ray(o,s);if(t<1)s={x:o.x+d.x*.5*Math.max(0,t-.1),y:o.y+d.y*.5*Math.max(0,t-.1),z:o.z+d.z*.5*Math.max(0,t-.1)}}
+ if(level){const t=level.ray(o,s,true);if(t<1)s={x:o.x+d.x*.5*Math.max(0,t-.1),y:o.y+d.y*.5*Math.max(0,t-.1),z:o.z+d.z*.5*Math.max(0,t-.1)}}
  return {kind,owner:p,team:p.team,...s,vx:d.x*v+(p.vx||0)*.6,vy:d.y*v+2.4+(p.vy||0)*.3,vz:d.z*v+(p.vz||0)*.6,
   t:0,fuse:w?.fuse??1.6,radius:w?.radius??5,done:false,rest:false}
 }
@@ -203,18 +203,18 @@ export function stepNade(n,dt,level){
  for(let i=0;i<m&&!n.done;i++){
   if(!n.rest){
    n.vy-=G*h
-   const a={x:n.x,y:n.y,z:n.z},b={x:n.x+n.vx*h,y:n.y+n.vy*h,z:n.z+n.vz*h},t=level.ray(a,b)
+   const a={x:n.x,y:n.y,z:n.z},b={x:n.x+n.vx*h,y:n.y+n.vy*h,z:n.z+n.vz*h},t=level.ray(a,b,true)
    if(t<1){
     const sp=Math.hypot(n.vx,n.vy,n.vz),q=Math.max(0,t-.02)
     n.x+=n.vx*h*q;n.y+=n.vy*h*q;n.z+=n.vz*h*q
     let any=false
     for(const k of ['x','y','z']){
      const c={x:n.x,y:n.y,z:n.z};c[k]+=n['v'+k]*h*1.05
-     if(level.ray({x:n.x,y:n.y,z:n.z},c)<1){n['v'+k]*=-.42;any=true}else n['v'+k]*=.78
+     if(level.ray({x:n.x,y:n.y,z:n.z},c,true)<1){n['v'+k]*=-.42;any=true}else n['v'+k]*=.78
     }
     if(!any){n.vx*=-.42;n.vy*=-.42;n.vz*=-.42}
     if(sp>1.5&&n.t-(n.bounceT??-1)>.06){n.bounceT=n.t;ev.push({type:'bounce',x:n.x,y:n.y,z:n.z,speed:sp})}
-    if(Math.hypot(n.vx,n.vy,n.vz)<.6&&n.vy>=-1e-9&&level.ray({x:n.x,y:n.y,z:n.z},{x:n.x,y:n.y-.05,z:n.z})<1){n.rest=true;n.vx=n.vy=n.vz=0}
+    if(Math.hypot(n.vx,n.vy,n.vz)<.6&&n.vy>=-1e-9&&level.ray({x:n.x,y:n.y,z:n.z},{x:n.x,y:n.y-.05,z:n.z},true)<1){n.rest=true;n.vx=n.vy=n.vz=0}
    }else{n.x=b.x;n.y=b.y;n.z=b.z}
   }
   n.t+=h

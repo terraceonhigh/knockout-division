@@ -190,6 +190,21 @@ const rampEnds=r=>r.sign>0?[r.y0,r.y1]:[r.y1,r.y0]
 const ref=(v,list)=>v==null?null:typeof v==='object'?v:list?.[v]??list?.find?.(a=>a.id===v)??null
 
 const DECOR={...toyDecor,...yardDecor}
+// Two rooms can each emit a wall in the same space (under a ledge, beside stairs). Drawn whole, their materials
+// z-fight; so where walls of different areas overlap with the same thin span, each draws only the half facing its room.
+export function wallFaces(bx,areas){
+ const out=new Map(),W=bx.filter(b=>b.kind==='wall'),A=b=>ref(b.area,areas),thinX=b=>b.x1-b.x0<b.z1-b.z0
+ for(let i=0;i<W.length;i++)for(let j=i+1;j<W.length;j++){
+  const p=W[i],q=W[j],ap=A(p),aq=A(q)
+  if(!ap||!aq||ap===aq||thinX(p)!==thinX(q))continue
+  const X=thinX(p),[lo,hi]=X?['x0','x1']:['z0','z1'],[l0,l1]=X?['z0','z1']:['x0','x1']
+  if(Math.abs(p[lo]-q[lo])>.01||Math.abs(p[hi]-q[hi])>.01)continue
+  if(Math.min(p[l1],q[l1])-Math.max(p[l0],q[l0])<.05||Math.min(p.y1,q.y1)-Math.max(p.y0,q.y0)<.05)continue
+  const m=(p[lo]+p[hi])/2,c=a=>X?(a.x0+a.x1)/2:(a.z0+a.z1)/2
+  for(const [b,a] of [[p,ap],[q,aq]])if(!out.has(b))out.set(b,{...b,...(c(a)>m?{[lo]:m}:{[hi]:m})})
+ }
+ return out
+}
 export function buildLevel(T,level,theme='toybox'){
  const yard=theme==='yard',S=THEMES[yard?'yard':'toybox'],map=atlas(T)
  const B=baker(T,{line:.035,cell:BLANK}),D=baker(T,{line:0,cell:BLANK})
@@ -419,6 +434,7 @@ export function buildLevel(T,level,theme='toybox'){
   }
  }
  const areaIndex=a=>Math.max(0,level.areas?.indexOf(a)??0)
+ const faceIn=wallFaces(bx,level.areas)
  for(const b of [...bx,...(level.ghosts||[])]){
   const area=ref(b.area,level.areas),i=area?areaIndex(area):Math.floor(hash(b.x0,b.z0)*4)
   if(b.kind==='floor'){
@@ -434,9 +450,9 @@ export function buildLevel(T,level,theme='toybox'){
    }
    if(up)for(const [x,z] of [[b.x0+.16,b.z0+.16],[b.x1-.16,b.z0+.16],[b.x0+.16,b.z1-.16],[b.x1-.16,b.z1-.16]])post(x,z,b.y0,i)
   }else if(b.kind==='wall'){
-   const deco=area?.deco||{},mat=deco.wall||(yard?(area?.roof?'brick':'fence'):'letters')
-   ;(WALLS[mat]||WALLS.letters)(b,area,deco,i)
-   if(deco.paint||deco.stripes)paint(b,area,deco,mat)
+   const w=faceIn.get(b)||b,deco=area?.deco||{},mat=deco.wall||(yard?(area?.roof?'brick':'fence'):'letters')
+   ;(WALLS[mat]||WALLS.letters)(w,area,deco,i)
+   if(deco.paint||deco.stripes)paint(w,area,deco,mat)
   }else if(b.kind==='rail'){
    const X=along(b),len=X?b.x1-b.x0:b.z1-b.z0,cx=(b.x0+b.x1)/2,cz=(b.z0+b.z1)/2,r=yard?.11:.17
    // local +y of tubes/cones points toward the axis-min end

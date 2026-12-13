@@ -321,7 +321,7 @@ function setGun(m,id){
  m.gun.rotation.y=Math.PI;m.gun.scale.setScalar(NADES.includes(id)?1.6:1.45)
  m.hold.add(m.gun)
 }
-// p: entity (x,y,z,yaw,pitch,vx,vz,crouch,sliding,onGround,alive,dead,kick,slot,weapons). Sets position and facing too.
+// p: entity (x,y,z,yaw,pitch,vx,vz,crouch,onGround,alive,dead,kick,slot,weapons). Sets position and facing too.
 export function animateRobot(m,p,t,dt=0){
  m.g.position.set(p.x,p.y,p.z);m.g.rotation.y=Math.PI-(p.yaw||0)
  // main.js sets visibility first; a hidden corpse skips the KO pose and catches up when shown
@@ -333,7 +333,6 @@ export function animateRobot(m,p,t,dt=0){
  m.legs.forEach((l,i)=>l.rotation.x=ground?Math.sin(m.phase+i*Math.PI)*a:-.5+i*.6)
  m.rig.position.y=Math.abs(Math.sin(m.phase))*.06*a
  m.rig.scale.set(1+.08*c,1-.3*c,1+.08*c)
- m.rig.rotation.x=p.sliding>0?-.35:0
  m.upper.rotation.x=-(p.pitch||0)*.3+c*.15
  m.head.rotation.x=-(p.pitch||0)*.4
  m.key.rotation.z+=dt*5

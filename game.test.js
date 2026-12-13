@@ -366,3 +366,11 @@ test('standalone build embeds three.js and every module loads',async()=>{
  assert.ok(!/location\.replace/.test(html),'standalone page does not redirect to itself')
  rmSync(dir,{recursive:true,force:true})
 })
+test('DM: the killstreak ladder loops after the top reward',()=>simulate(`
+ start();draw(0,.016)
+ const foe=players[1]
+ for(let i=0;i<14;i++){foe.shield=0;hurt(foe,999,me,'ratchet');spawn(foe,spawnPoint(foe));foe.shield=0}
+ assert.equal(me.streak,14)
+ assert.deepEqual(me.rewards,[3,5,7,3,5,7],'10, 12 and 14 earn the ladder again')
+ assert.equal(streakStep(8),1);assert.equal(streakStep(7),7);assert.equal(streakStep(0),0)
+`))

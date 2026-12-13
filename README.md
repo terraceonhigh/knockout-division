@@ -31,8 +31,8 @@ While you are knocked out in DM or TDM, press 1–4 to pick your next primary.
 
 | Action | Keys |
 |---|---|
-| Move, sprint, jump | WASD, Shift, Space |
-| Crouch, or slide while sprinting | C |
+| Move, jump | WASD, Space |
+| Crouch | Shift (or C) |
 | Fire, aim down sights | Left click, right click |
 | Reload | R |
 | Primary, pistol, nade, last weapon | 1, 2, 3, Q, or the mouse wheel |
@@ -42,7 +42,7 @@ While you are knocked out in DM or TDM, press 1–4 to pick your next primary.
 | Buy menu (DE buy phase) | B to toggle, then 1–9 |
 | Scores, sound, pause | Tab, M, Esc |
 
-Ctrl is deliberately unbound, so Ctrl+W can't close the tab mid-slide. The arrow keys also turn the camera. If the browser denies mouse capture, drag to look and press F to fire. When you are knocked out in DE, click to cycle through living teammates.
+Ctrl is deliberately unbound, so Ctrl+W can't close the tab mid-match. The arrow keys also turn the camera. If the browser denies mouse capture, drag to look and press F to fire. When you are knocked out in DE, click to cycle through living teammates.
 
 ## Weapons
 

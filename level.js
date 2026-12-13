@@ -1,7 +1,9 @@
 // Compiles an area graph (see docs/SPEC.md) into collision boxes, ramps, queries and routing.
 import {arena} from './arena.js'
 export const STEP=.45
-const R=.35,E=1e-6,WALL=.3,RAIL=.2,CELL=4
+const R=.35,E=1e-6,WALL=.3,RAIL=.2,CELL=4,RUN=6
+// Belt directions, and the lift's defaults: seconds waiting at each stop, travel m/s.
+const DIRS={'x+':[1,0],'x-':[-1,0],'z+':[0,1],'z-':[0,-1]},WAIT=3,LIFT=1.4
 const clamp=(v,l,h)=>v<l?l:v>h?h:v
 const span=(a,k)=>k==='x'?[a.x0,a.x1]:[a.z0,a.z1]
 const other=k=>k==='x'?'z':'x'
@@ -16,20 +18,63 @@ export function compile(graph){
  const box=(x0,y0,z0,x1,y1,z1,kind,extra)=>boxes.push({x0,y0,z0,x1,y1,z1,kind,...extra})
  const get=id=>{const a=byId.get(id);if(!a)throw Error(`link to unknown area ${id}`);return a}
  for(const l of links){l.A=get(l.a);l.B=get(l.b)}
+ const inRect=(o,x,z)=>x>=o.x0&&x<=o.x1&&z>=o.z0&&z<=o.z1
+ // Conveyor belts: area option belt:{dir,speed,x0?,z0?,x1?,z1?} (or a list of them); the whole floor unless a strip is given.
+ const belts=[],beltsOf=new Map()
+ for(const a of areas)for(const b of [a.belt??[]].flat()){
+  const d=DIRS[b.dir],speed=b.speed??3.5,r={x0:b.x0??a.x0,z0:b.z0??a.z0,x1:b.x1??a.x1,z1:b.z1??a.z1}
+  if(!d)throw Error(`belt in ${a.id}: dir must be x+, x-, z+ or z-`)
+  if(!(speed>0&&speed<5.2))throw Error(`belt in ${a.id}: speed must be above 0 and below the 5.2 m/s walk`)
+  if(r.x0<a.x0-E||r.x1>a.x1+E||r.z0<a.z0-E||r.z1>a.z1+E||r.x1-r.x0<.5||r.z1-r.z0<.5)throw Error(`belt in ${a.id}: strip must lie inside the area`)
+  const o={...r,y:a.y,dir:b.dir,speed,vx:d[0]*speed,vz:d[1]*speed,area:a}
+  belts.push(o);beltsOf.has(a)||beltsOf.set(a,[]);beltsOf.get(a).push(o)
+ }
 
  for(const a of areas){
   box(a.x0,a.y-a.thick,a.z0,a.x1,a.y,a.z1,'floor',{area:a})
   if(a.roof)box(a.x0,a.roof,a.z0,a.x1,a.roof+.3,a.z1,'roof',{area:a})
  }
  // Ramps: footprint lies inside the lower area; the high end is the side touching the upper area.
- for(const l of links)if(l.kind==='ramp'||l.kind==='stairs'){
-  const [lo,hi]=l.A.y<l.B.y?[l.A,l.B]:[l.B,l.A]
+ function high(l,hi){
   const gap=(x,z)=>Math.hypot(x-clamp(x,hi.x0,hi.x1),z-clamp(z,hi.z0,hi.z1))
   const mx=(l.x0+l.x1)/2,mz=(l.z0+l.z1)/2
   const sides=[['x',-1,gap(l.x0,mz)],['x',1,gap(l.x1,mz)],['z',-1,gap(mx,l.z0)],['z',1,gap(mx,l.z1)]].sort((p,q)=>p[2]-q[2])
-  const [axis,sign]=l.axis?[l.axis,l.sign]:sides[0]
+  return l.axis?[l.axis,l.sign,0]:sides[0]
+ }
+ for(const l of links)if(l.kind==='ramp'||l.kind==='stairs'){
+  const [lo,hi]=l.A.y<l.B.y?[l.A,l.B]:[l.B,l.A]
+  const [axis,sign]=high(l,hi)
   l.ramp={x0:l.x0,z0:l.z0,x1:l.x1,z1:l.z1,y0:lo.y,y1:hi.y,axis,sign,kind:l.kind,link:l,lo,hi}
   ramps.push(l.ramp)
+ }
+ // Car lifts: link kind 'lift', footprint inside the lower area with its high side touching the upper area.
+ // The platform is the top of a solid column over the whole footprint: nobody can stand under it, so nothing is
+ // ever crushed. A thin gate across the top opening is shut unless the platform waits at the top.
+ const lifts=[]
+ for(const l of links)if(l.kind==='lift'){
+  const [lo,hi]=l.A.y<l.B.y?[l.A,l.B]:[l.B,l.A],[axis,sign,gap]=high(l,hi),H=hi.y-lo.y,name=`lift ${l.a}-${l.b}`
+  const [a,b]=span(l,axis),[c0,c1]=span(l,other(axis)),low=sign>0?a:b,top=sign>0?b:a,[l0,l1]=span(lo,axis)
+  const over=c=>c.x0<l.x1-E&&l.x0<c.x1-E&&c.z0<l.z1-E&&l.z0<c.z1-E
+  if(H<1)throw Error(`${name}: floors must differ by 1 m or more`)
+  if(l.x0<lo.x0-E||l.x1>lo.x1+E||l.z0<lo.z0-E||l.z1>lo.z1+E)throw Error(`${name}: footprint must lie inside the lower area`)
+  if(gap>.05||b-a<1.6||c1-c0<1.6)throw Error(`${name}: footprint must be 1.6 m+ each way and touch the upper area`)
+  const [h0,h1]=span(hi,axis)
+  if(sign>0?low-l0<1.3:l1-low<1.3)throw Error(`${name}: leave 1.3 m of lower floor beyond the low side`)
+  if(sign>0?h1-top<1.3:top-h0<1.3)throw Error(`${name}: leave 1.3 m of upper floor beyond the top side`)
+  for(const c of areas)if(c!==lo&&c.y>lo.y&&over(c))throw Error(`${name}: ${c.id} hangs over the shaft`)
+  if(lo.roof&&lo.roof<hi.y+2.2)throw Error(`${name}: roof too low over the shaft`)
+  for(const p of props)if(!p.ghost&&over({x0:p.x-p.w/2,x1:p.x+p.w/2,z0:p.z-p.d/2,z1:p.z+p.d/2}))throw Error(`${name}: prop ${p.kind} in the shaft`)
+  const wait=l.wait??WAIT,travel=H/(l.speed??LIFT)
+  const m={x0:l.x0,z0:l.z0,x1:l.x1,z1:l.z1,y0:lo.y,y1:hi.y,axis,sign,low,top,link:l,lo,hi,wait,travel,cycle:2*(wait+travel),
+   phase:l.phase??0,y:lo.y,end:'bottom'}
+  box(l.x0,lo.y-lo.thick,l.z0,l.x1,lo.y,l.z1,'lift',{lift:m,ledge:true})
+  m.box=boxes.at(-1)
+  // Gate: 12 cm inside the footprint along the top edge, parked far below the world while open.
+  const [g0,g1]=[top-sign*.12,top].sort((p,q)=>p-q)
+  if(axis==='x')box(g0,-1e4,l.z0,g1,-1e4,l.z1,'gate',{lift:m})
+  else box(l.x0,-1e4,g0,l.x1,-1e4,g1,'gate',{lift:m})
+  m.gate=boxes.at(-1)
+  l.lift=m;lifts.push(m)
  }
  const rampY=(m,x,z)=>{
   const [a,b]=span(m,m.axis),v=m.axis==='x'?x:z
@@ -39,8 +84,8 @@ export function compile(graph){
 
  // Portal geometry of a link on an edge line: {k: fixed axis, at, lo, hi} or null.
  function portal(l){
-  if(l.ramp){
-   const m=l.ramp,k=m.axis,[a,b]=span(m,k)
+  if(l.ramp||l.lift){
+   const m=l.ramp||l.lift,k=m.axis,[a,b]=span(m,k)
    const [lo,hi]=span(m,other(k))
    return {k,at:m.sign>0?b:a,lo,hi}
   }
@@ -219,7 +264,7 @@ export function compile(graph){
   const mn=[Math.min(a.x,b.x),Math.min(a.y,b.y),Math.min(a.z,b.z)],mx=[Math.max(a.x,b.x),Math.max(a.y,b.y),Math.max(a.z,b.z)]
   let best=1
   for(const s of solids){
-   if(!rails&&s.kind==='rail')continue
+   if(!rails&&(s.kind==='rail'||s.kind==='gate'))continue
    if(s.x1<mn[0]||s.x0>mx[0]||s.y1<mn[1]||s.y0>mx[1]||s.z1<mn[2]||s.z0>mx[2])continue
    let t0=0,t1=best
    const lo=[s.x0,s.y0,s.z0],hi=[s.x1,s.y1,s.z1]
@@ -262,6 +307,17 @@ export function compile(graph){
  for(const l of links)for(const [from,to] of l.kind==='drop'?[[l.A,l.B]]:[[l.A,l.B],[l.B,l.A]]){
   const p=l.portal,k=p.k,m=l.ramp
   let dir,enter,leave
+  if(l.lift){
+   // Lift leg: wait spot outside the footprint -> board at its centre -> step off on the far side. Its cost adds the
+   // average wait plus the ride, as meters at the reference run speed.
+   const t=l.lift,up=to===t.hi,lat=(p.lo+p.hi)/2,c=(span(t,k)[0]+span(t,k)[1])/2,pt=(f,y)=>k==='x'?{x:f,y,z:lat}:{x:lat,y,z:f}
+   const below=pt(t.low-t.sign*.9,t.y0),above=pt(t.top+t.sign*.9,t.y1)
+   const e={from,to,link:l,k,dir:up?t.sign:-t.sign,lo:p.lo,hi:p.hi,lift:t,up,entry:up?below:above,exit:up?above:below,board:pt(c,up?t.y0:t.y1)}
+   e.len=dist3(e.entry,e.board)+Math.abs(t.y1-t.y0)+Math.hypot(e.exit.x-e.board.x,e.exit.z-e.board.z)
+   e.cost=e.len+(t.cycle/2+t.travel)*RUN
+   t[up?'upEdge':'downEdge']=e
+   edges.push(e);out.get(from).push(e);continue
+  }
   if(m){
    const [a,b]=span(m,k),low=m.sign>0?a:b,high=m.sign>0?b:a,up=to===m.hi
    dir=up?m.sign:-m.sign;enter=(up?low:high)-dir*.6;leave=(up?high:low)+dir*.8
@@ -272,22 +328,41 @@ export function compile(graph){
   }
   const mid=(p.lo+p.hi)/2,pt=(f,y)=>k==='x'?{x:f,y,z:mid}:{x:mid,y,z:f}
   const e={from,to,link:l,k,dir,enter,leave,lo:p.lo,hi:p.hi,m,entry:pt(enter,from.y),exit:pt(leave,to.y)}
-  e.len=dist3(e.entry,e.exit)
+  e.len=e.cost=dist3(e.entry,e.exit)
   edges.push(e);out.get(from).push(e)
  }
+ // Walking cost of a straight leg inside area a: belt pieces count by how fast you cover them at the reference run
+ // speed (with the belt about 0.6x, across it more, against it up to 8x). Without belts it is plain distance.
+ function leg(a,p,q,flat){
+  const d=flat?Math.hypot(p.x-q.x,p.z-q.z):dist3(p,q),bs=beltsOf.get(a),L=Math.hypot(q.x-p.x,q.z-p.z)
+  if(!bs||L<E)return d
+  const ux=(q.x-p.x)/L,uz=(q.z-p.z)/L
+  let f=0
+  for(let i=0;i<8;i++){
+   const t=(i+.5)/8,b=bs.find(b=>inRect(b,p.x+(q.x-p.x)*t,p.z+(q.z-p.z)*t))
+   if(!b){f+=1;continue}
+   const ub=ux*b.vx+uz*b.vz,w=ub+Math.sqrt(Math.max(0,RUN*RUN-b.speed*b.speed+ub*ub))
+   f+=w>RUN/8?RUN/w:8
+  }
+  return d*f/8
+ }
+ // Lifts only route upward once a clock drives them (setTime); before that they sit at the bottom and the top
+ // opening works as a drop.
+ let clock=null
+ const usable=e=>!(e.lift&&e.up&&clock===null)
  // Cost-to-go per destination area, computed lazily (Dijkstra over directed edges).
  const tables=new Map()
  function table(T){
   if(tables.has(T))return tables.get(T)
   const cost=new Map(),done=new Set()
-  for(const e of edges)if(e.to===T)cost.set(e,e.len)
+  for(const e of edges)if(e.to===T&&usable(e))cost.set(e,e.cost)
   for(;;){
    let e=null,c=Infinity
    for(const [f,v] of cost)if(!done.has(f)&&v<c){c=v;e=f}
    if(!e)break
    done.add(e)
-   for(const f of edges)if(f.to===e.from&&f.to!==T){
-    const v=c+f.len+dist3(f.exit,e.entry)
+   for(const f of edges)if(f.to===e.from&&f.to!==T&&usable(f)){
+    const v=c+f.cost+leg(e.from,f.exit,e.entry)
     if(v<(cost.get(f)??Infinity))cost.set(f,v)
    }
   }
@@ -297,6 +372,13 @@ export function compile(graph){
   // Aim through doorway centres: maps keep centre-to-centre lines clear of props.
   const s=e.k==='x'?p.z:p.x,f=e.k==='x'?p.x:p.z,pad=R+.15
   const lat=(e.lo+e.hi)/2,inside=s>=e.lo+R&&s<=e.hi-R
+  if(e.lift){
+   // Lift legs carry a tag ({lift, end, board, wait}) so bots wait for the platform; route() itself stays static.
+   const t=e.lift,end=e.up?'top':'bottom'
+   if(inRect(t,p.x,p.z))return {...e.exit,lift:{lift:t,end}}
+   if(inside&&(f-(e.up?t.low:t.top))*t.sign*(e.up?1:-1)<=0)return {...e.board,lift:{lift:t,end:e.up?'bottom':'top',board:true,wait:e.entry}}
+   return e.entry
+  }
   const at=(v,y)=>e.k==='x'?{x:v,y,z:lat}:{x:lat,y,z:v}
   // Aligned with the doorway (and not past a ramp's far end): head straight through.
   const ahead=!e.m||(f-e.leave)*e.dir<0
@@ -308,7 +390,23 @@ export function compile(graph){
   }
   return at(e.enter,e.from.y)
  }
+ // Cheapest cost from point pt in area A to target (in area T).
+ function costFrom(A,pt,T,target){
+  if(A===T)return leg(A,pt,target)
+  const tb=table(T)
+  let c=Infinity
+  for(const e of out.get(A)){const v=tb.get(e);if(v!==undefined)c=Math.min(c,leg(A,pt,e.entry)+v)}
+  return c
+ }
+ // On a platform above the lower floor: get off at whichever end is cheaper from here (tagged with that end).
+ function ride(t,target){
+  const T=nodeAt(target.x,target.y??0,target.z),U=t.upEdge,D=t.downEdge
+  const up=costFrom(t.hi,U.exit,T,target)<=costFrom(t.lo,D.exit,T,target)
+  return {...(up?U:D).exit,lift:{lift:t,end:up?'top':'bottom'}}
+ }
  function route(p,target){
+  const t=lifts.length?lifts.find(t=>inRect(t,p.x,p.z)&&p.y>t.y0+.05&&p.y<t.y1+STEP):null
+  if(t)return p.onGround===false?{x:p.x,y:p.y,z:p.z}:ride(t,target)
   const S=nodeAt(p.x,p.y,p.z),T=nodeAt(target.x,target.y??0,target.z)
   // Falling off a drop: hold still rather than steer back onto the ledge.
   if(p.y-S.y>1.2&&groundAt(p.x,p.z,p.y)<p.y-.05)return {x:p.x,y:p.y,z:p.z}
@@ -318,7 +416,7 @@ export function compile(graph){
   for(const e of out.get(S)){
    const c=cost.get(e)
    if(c===undefined)continue
-   const v=Math.hypot(p.x-e.entry.x,p.z-e.entry.z)+c
+   const v=leg(S,p,e.entry,true)+c
    if(v<bc){bc=v;best=e}
   }
   return detour(p,best?waypoint(best,p):target)
@@ -391,17 +489,66 @@ export function compile(graph){
    if(a.x1-a.x0<2||a.z1-a.z0<2)continue
    const x=a.x0+.8+rng()*(a.x1-a.x0-1.6),z=a.z0+.8+rng()*(a.z1-a.z0-1.6)
    const [rx,rz]=resolve(x,z,a.y,1.8,R)
-   if(rx===x&&rz===z&&Math.abs(groundAt(x,z,a.y)-a.y)<E&&!ramps.some(m=>d2(m,x,z)<R*R))return {x,y:a.y,z,area:a}
+   if(rx===x&&rz===z&&Math.abs(groundAt(x,z,a.y)-a.y)<E&&!ramps.some(m=>d2(m,x,z)<R*R)&&!moving(x,z))return {x,y:a.y,z,area:a}
   }
   return {...center(areas[0]),area:areas[0]}
  }
  function callout(x,y,z){
   for(const m of ramps)if(m.link.label&&d2(m,x,z)<E&&y>=rampY(m,x,z)-.5&&y<=rampY(m,x,z)+STEP)return m.link.label
+  for(const t of lifts)if(t.link.label&&inRect(t,x,z)&&y>=t.y0-.5&&y<=t.y+STEP)return t.link.label
   return areaAt(x,y,z)?.label||''
+ }
+ // Belts and lift shafts (with a body's radius round them): no idle spots, spawns or random points there.
+ const moving=(x,z,r=R)=>belts.some(b=>d2(b,x,z)<r*r)||lifts.some(t=>d2(t,x,z)<r*r)
+ // The belt under feet at (x,y,z), or null. Belts carry along {vx,vz} m/s.
+ function beltAt(x,y,z,tol=.06){
+  for(const b of belts)if(Math.abs(y-b.y)<=tol&&inRect(b,x,z))return b
+  return null
+ }
+ // Lift motion is a pure function of time: wait at the bottom, rise (eased), wait at the top, sink. Unclocked lifts
+ // sit at the bottom. {y, end:'bottom'|'top'|null while moving, left: seconds before it leaves that end}.
+ function liftPhase(t,time=clock){
+  if(time==null)return {y:t.y0,end:'bottom',left:Infinity}
+  let u=((time+t.phase)%t.cycle+t.cycle)%t.cycle
+  const ease=s=>s*s*(3-2*s),H=t.y1-t.y0
+  if(u<t.wait)return {y:t.y0,end:'bottom',left:t.wait-u}
+  if((u-=t.wait)<t.travel)return {y:t.y0+H*ease(u/t.travel),end:null,left:0}
+  if((u-=t.travel)<t.wait)return {y:t.y1,end:'top',left:t.wait-u}
+  return {y:t.y1-H*ease((u-t.wait)/t.travel),end:null,left:0}
+ }
+ // Drives every lift to absolute time `time` (seconds, e.g. world.now). Idempotent. Returns 'clunk' events for each
+ // platform that reached a stop since the last call.
+ function setTime(time){
+  if(clock===null&&lifts.length)tables.clear()
+  clock=time
+  const ev=[]
+  for(const t of lifts){
+   const s=liftPhase(t)
+   if(s.end&&s.end!==t.end)ev.push({type:'clunk',x:(t.x0+t.x1)/2,y:s.y,z:(t.z0+t.z1)/2,end:s.end,lift:t})
+   t.end=s.end;t.y=s.y;t.box.y1=s.y
+   const shut=s.end!=='top'
+   t.gate.y0=shut?t.y1:-1e4;t.gate.y1=shut?t.y1+1.1:-1e4
+  }
+  return ev
+ }
+ // Height of a lift platform a body of radius r stands on (top within .6 m of its feet), or null.
+ function liftUnder(x,z,y,r=R){
+  for(const t of lifts)if(d2(t,x,z)<r*r&&Math.abs(t.y-y)<.6&&groundAt(x,z,t.y,r)===t.y)return t.y
+  return null
+ }
+ // Moves a resting object {x,y,z} (dropped bomb, settled nade) with the belt or lift under it for dt seconds.
+ // off: its rest height above the floor. Returns true if it is no longer supported (the caller lets it fall).
+ function carry(o,dt,off=0,r=.15){
+  if(!belts.length&&!lifts.length)return false
+  const b=beltAt(o.x,o.y-off,o.z,.12)
+  if(b){const q={x:o.x,y:b.y,z:o.z,height:.4,onGround:true};move(q,b.vx*dt,b.vz*dt,r);o.x=q.x;o.z=q.z}
+  for(const t of lifts)if(inRect(t,o.x,o.z)&&o.y-off>t.y-.6&&o.y-off<t.y+.6&&groundAt(o.x,o.z,t.y,.05)===t.y)o.y=t.y+off
+  return groundAt(o.x,o.z,o.y-off+.05,.05)<o.y-off-.1
  }
  const levels=[...new Set(areas.map(a=>a.y))].sort((a,b)=>a-b)
  return {name:graph.name,theme:graph.theme,wall:W,graph,areas,links,props,ghosts,boxes,ramps,STEP,bounds,levels,sites,
-  groundAt,ceilAt,move,ray,clear,canSee,areaAt,route,pathLength,spawnPoints,randomPoint,callout}
+  groundAt,ceilAt,move,ray,clear,canSee,areaAt,route,pathLength,spawnPoints,randomPoint,callout,
+  belts,lifts,beltAt,liftPhase,setTime,liftUnder,carry}
 }
 function dist3(a,b){return Math.hypot(a.x-b.x,(a.y??0)-(b.y??0),a.z-b.z)}
 

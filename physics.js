@@ -4,6 +4,9 @@
 // sits below rest; a damped spring kicked by landings and step-ups), sway {x,y} (viewmodel lag, ~-1..1).
 // p.yaw/p.pitch are copied from input.yaw/input.pitch when those are numbers.
 // Jump is edge-triggered: holding Space does not auto-hop.
+// Movers (level.beltAt / level.liftUnder, optional): a belt adds its velocity to grounded feet as a second move, so
+// p.vx/vz stay relative to the belt; stepping on or off (or jumping) hands the belt's velocity over, so world speed
+// never jumps. Lift riders are set on the platform top before the substeps, with no step-up camera kick.
 import {WEAPONS,weaponId} from './weapons.js'
 export const WALK=5.2,SPRINT=7.6,CROUCH=2.6,ADS=3.0,JUMP=6.2,GRAVITY=19,COYOTE=.1,BUFFER=.12
 export const STAND=1.8,CROUCHED=1.25,RADIUS=.35
@@ -30,6 +33,7 @@ export function step(p,dt,level){
  p.jumpHeld=!!inp.jump
  const crouchPress=inp.crouch&&!p.crouchHeld
  p.crouchHeld=!!inp.crouch
+ if(p.onGround&&level.liftUnder){const y=level.liftUnder(p.x,p.z,p.y,RADIUS);if(y!=null)p.y=y}
  const n=Math.max(1,Math.ceil(dt/SUB-1e-9)),h=dt/n
  for(let i=0;i<n;i++)sub(p,h,level,inp,ev,crouchPress&&i===0)
  // View sway lags yaw/pitch turns and strafing; camera/viewmodel reads it.
@@ -42,6 +46,13 @@ export function step(p,dt,level){
 
 function sub(p,dt,level,inp,ev,crouchPress){
  const w=WEAPONS[weaponId(p)]
+ const belt=p.onGround&&level.beltAt?level.beltAt(p.x,p.y,p.z):null,bx=belt?.vx||0,bz=belt?.vz||0
+ if(level.belts?.length){
+  // Hand over the support's velocity when it changes (not across a teleport such as a respawn).
+  const o=p.belt||={vx:bx,vz:bz,x:p.x,z:p.z}
+  if(Math.hypot(p.x-o.x,p.z-o.z)<1){p.vx+=o.vx-bx;p.vz+=o.vz-bz}
+  o.vx=bx;o.vz=bz;o.x=p.x;o.z=p.z
+ }
  let mx=inp.move?.x||0,mz=inp.move?.z||0
  const ml=Math.hypot(mx,mz);if(ml>1){mx/=ml;mz/=ml}
  const fwd=mx*Math.sin(p.yaw||0)-mz*Math.cos(p.yaw||0),hs=Math.hypot(p.vx,p.vz)
@@ -89,6 +100,7 @@ function sub(p,dt,level,inp,ev,crouchPress){
  if(Math.abs(ax-p.vx*dt)>1e-6)p.vx=ax/dt
  if(Math.abs(az-p.vz*dt)>1e-6)p.vz=az/dt
  const moved=Math.hypot(ax,az)
+ if(bx||bz){level.move(p,bx*dt,bz*dt,RADIUS);if(p.belt){p.belt.x=p.x;p.belt.z=p.z}}
  const g=level.groundAt(p.x,p.z,y0,RADIUS)
  if(p.onGround){
   if(g>=y0-STEP_DOWN&&g>-Infinity){

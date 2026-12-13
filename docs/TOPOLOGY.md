@@ -41,14 +41,18 @@ later with `A()` and `L()` and checked against `level.test.js`.
 | Two attacker spawn clusters in DE | No: DE spawns come from `spawn0` | P5 |
 | Toggle gate link (blocks movement, not sound or sight) | No | P6 |
 | Ladder link | No (stairs are a ramp of steps) | P7 (optional) |
+| Conveyor belt (area option `belt:{dir,speed}`, a one-way fast lane) | Yes | P2 (a belt lane works as a horizontal `chute`), P8 |
+| Car lift (link kind `lift`, timed platform between floors) | Yes, never the only way up (unclocked walkers can't ride it) | P4, P7 |
 
-Cheapest next maps are those needing nothing new: G1, G4 and G9 below. G2 needs one new link kind. G3, G5
-and G6 need engine work.
+Cheapest next maps are those needing nothing new: G1, G4 and G9 below. G2's one-way chutes can now be belt lanes
+(fast with the belt, slow against it; bots treat them as one-way). G4's vent and G7's climb can add a car lift beside
+the stairs. G3, G5 and G6 need engine work.
 
 ## Graphs (original layouts)
 
 Notation is the same as `maps.js`. Tags: `spawn0` attackers, `spawn1` defenders, `siteA`, `siteB`, `mid`.
-Links: `open`, `door`, `ramp`, `stairs`, `drop` (one way, down). Target times are at 6 m/s, from the walker
+Links: `open`, `door`, `ramp`, `stairs`, `drop` (one way, down), `lift` (timed platform; see SPEC). Areas may carry a
+`belt`. Target times are at 6 m/s, from the walker
 test's point of view.
 
 ### G1. "Train Set" (P1 + P9): three lanes, mid crosses under a bridge

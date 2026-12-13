@@ -2,6 +2,9 @@
 // and the toy-box / backyard level dressing. Three is always passed in as T.
 import {decor as toyDecor} from './decor-toy.js'
 import {decor as yardDecor} from './decor-yard.js'
+import {decor as townDecor,looks as townLooks} from './decor-town.js'
+import {decor as factoryDecor,looks as factoryLooks,rigs} from './decor-factory.js'
+import {movers} from './decor-movers.js'
 export const INK=0x10131f,NAVY=0x162037,CREAM=0xffedbe,GOLD=0xffb923,STEEL=0x94abc1,WOOD=0xc98b52
 export const TEAM_COLORS=[0x197cff,0xf23222]
 const kits=new WeakMap()
@@ -189,7 +192,8 @@ const THEMES={
 const rampEnds=r=>r.sign>0?[r.y0,r.y1]:[r.y1,r.y0]
 const ref=(v,list)=>v==null?null:typeof v==='object'?v:list?.[v]??list?.find?.(a=>a.id===v)??null
 
-const DECOR={...toyDecor,...yardDecor}
+const LOOKS={...townLooks,...factoryLooks}
+const DECOR={...toyDecor,...yardDecor,...townDecor,...factoryDecor}
 // Two rooms can each emit a wall in the same space (under a ledge, beside stairs). Drawn whole, their materials
 // z-fight; so where walls of different areas overlap with the same thin span, each draws only the half facing its room.
 export function wallFaces(bx,areas){
@@ -328,6 +332,38 @@ export function buildLevel(T,level,theme='toybox'){
     for(let j=0;j<n;j++)for(const [du,y] of [[.22,b.y0+.5],[p-.22,b.y0+.5],[.22,b.y1-.25],[p-.22,b.y1-.25]])dot(b,s,STEEL,j*p+du,y,.12)
    }
   },
+  // Factory corrugated steel: sheet panels (deco.accent tints them) with raised ribs, a dark kick plate and a cap.
+  corrugated(b,area,deco){
+   const len=Math.max(b.x1-b.x0,b.z1-b.z0),h=b.y1-b.y0,t=thin(b),c=deco.accent??0x5b84b8,n=Math.max(1,Math.round(len/3))
+   slices(b,n,s=>box(c,s),.03)
+   const rib=new T.Color(c).multiplyScalar(1.18).getHex(),dark=new T.Color(c).multiplyScalar(.6).getHex()
+   for(const s of sides(b,area)){
+    const F=v=>s*(t/2+v)
+    for(let u=.25;u<len-.1;u+=.5)onRun(b,rib,u,b.y0+.45+(h-.65)/2,F(.03),.16,h-.65,.06,'box',{line:0})
+    onRun(b,0x3d4a5c,len/2,b.y0+.22,F(.04),len,.44,.08,'box',{line:.012})
+    onRun(b,dark,len/2,b.y1-.09,F(.03),len,.18,.06,'box',{line:.012})
+   }
+  },
+  // Packing-room cardboard: carton panels with a corrugated top edge, tape over each seam and printed marks
+  // (this-way-up arrows, a robot-face logo, a fragile glass).
+  cardboard(b,area,deco){
+   const len=Math.max(b.x1-b.x0,b.z1-b.z0),h=b.y1-b.y0,t=thin(b),n=Math.max(1,Math.round(len/2.4)),p=len/n,X=along(b)
+   slices(b,n,(s,j)=>box(j%2?0xbf8b50:0xc8955a,s),.02)
+   for(const s of sides(b,area)){
+    const F=v=>s*(t/2+v),ry=X?(s>0?0:Math.PI):(s>0?Math.PI/2:-Math.PI/2)
+    const tri=(c,u,y,r,rz)=>{const mx=(b.x0+b.x1)/2,mz=(b.z0+b.z1)/2,f=s*(t/2+.02);B.add(c,X?b.x0+u:mx+f,y,X?mz+f:b.z0+u,r,r,1,'tri',[0,ry,rz],{line:0})}
+    onRun(b,0xa8763f,len/2,b.y1-.08,F(.02),len,.16,.04,'box',{line:0})
+    for(let j=1;j<n;j++)onRun(b,0xe8c27e,j*p,(b.y0+b.y1)/2,F(.025),.32,h,.03,'box',{line:0})
+    for(let j=0;j<n;j++){
+     const u=(j+.5)*p,k=Math.floor(hash(b.x0,b.z0,j,s)*4),y=b.y0+h*.6
+     if(k===0)for(const du of [-.3,.3]){tri(INK,u+du,y+.28,.42,Math.PI/2);onRun(b,INK,u+du,y-.05,F(.02),.1,.5,.01,'box',{line:0})}
+     else if(k===1){ // square robot head with an antenna (a round face read as a skull)
+      onRun(b,0xe8402f,u,y,F(.02),.8,.7,.01,'box',{line:0});onRun(b,0xe8402f,u,y+.45,F(.02),.06,.22,.01,'box',{line:0});dot(b,s,0xe8402f,u,y+.6,.18)
+      dot(b,s,0xfff6e6,u-.18,y+.08,.2,.025);dot(b,s,0xfff6e6,u+.18,y+.08,.2,.025);onRun(b,0xfff6e6,u,y-.18,F(.025),.4,.08,.01,'box',{line:0})}
+     else if(k===2){tri(0xe8402f,u,y+.15,.5,-Math.PI/2);onRun(b,0xe8402f,u,y-.2,F(.02),.06,.45,.01,'box',{line:0});onRun(b,0xe8402f,u,y-.42,F(.02),.32,.06,.01,'box',{line:0})}
+    }
+   }
+  },
   // yard shed: red board courses
   brick(b){
    const h=b.y1-b.y0,rows=Math.max(1,Math.round(h/.3)),s=h/rows
@@ -439,7 +475,8 @@ export function buildLevel(T,level,theme='toybox'){
   const area=ref(b.area,level.areas),i=area?areaIndex(area):Math.floor(hash(b.x0,b.z0)*4)
   if(b.kind==='floor'){
    const up=b.y1>.6
-   if(!yard&&up)bridge(b,i)
+   if(up&&LOOKS[area?.deco?.slab])LOOKS[area.deco.slab]({B,D,hash},b,area)
+   else if(!yard&&up)bridge(b,i)
    else if(yard&&up){
     slices(b,Math.max(1,Math.round((along(b)?b.x1-b.x0:b.z1-b.z0)/.32)),(s,j)=>box(j%2?0xc88b4f:0xd69a5c,s,{line:.01}),.025)
     box(0,b,{fill:false})
@@ -448,7 +485,7 @@ export function buildLevel(T,level,theme='toybox'){
     const sand=yard&&/sand/i.test(area?.label||''),top=area?.deco?.floor??(sand?0xf1d08a:S.floors[i%S.floors.length])
     box([S.side,S.side,top,S.side,S.side,S.side],b)
    }
-   if(up)for(const [x,z] of [[b.x0+.16,b.z0+.16],[b.x1-.16,b.z0+.16],[b.x0+.16,b.z1-.16],[b.x1-.16,b.z1-.16]])post(x,z,b.y0,i)
+   if(up&&area?.deco?.posts!==false)for(const [x,z] of [[b.x0+.16,b.z0+.16],[b.x1-.16,b.z0+.16],[b.x0+.16,b.z1-.16],[b.x1-.16,b.z1-.16]])post(x,z,b.y0,i)
   }else if(b.kind==='wall'){
    const w=faceIn.get(b)||b,deco=area?.deco||{},mat=deco.wall||(yard?(area?.roof?'brick':'fence'):'letters')
    ;(WALLS[mat]||WALLS.letters)(w,area,deco,i)
@@ -457,7 +494,8 @@ export function buildLevel(T,level,theme='toybox'){
    const X=along(b),len=X?b.x1-b.x0:b.z1-b.z0,cx=(b.x0+b.x1)/2,cz=(b.z0+b.z1)/2,r=yard?.11:.17
    // local +y of tubes/cones points toward the axis-min end
    const rot=X?[0,0,Math.PI/2]:[-Math.PI/2,0,0],ax=(t,l,c,shape)=>B.add(c,X?cx+t:cx,b.y1-r/2,X?cz:cz+t,r,l,r,shape,rot)
-   if(yard){
+   if(LOOKS[area?.deco?.rail])LOOKS[area.deco.rail]({B,D,hash},b,area)
+   else if(yard){
     B.add(WOOD,cx,b.y1-.06,cz,X?len:.14,.12,X?.14:len)
     for(let t=-len/2+.2;t<=len/2-.1;t+=.45)B.add(0xd69a5c,X?cx+t:cx,(b.y0+b.y1-.12)/2,X?cz:cz+t,.07,b.y1-b.y0-.12,.07)
    }else{
@@ -469,6 +507,7 @@ export function buildLevel(T,level,theme='toybox'){
    }
   }else if(b.kind==='roof'){
    if(area?.deco?.roof==='gable'||area?.deco?.roof==='canvas')roof(b,area.deco)
+   else if(LOOKS[area?.deco?.roof])LOOKS[area.deco.roof]({B,D,hash},b,area)
    else if(yard)slices(b,Math.max(1,Math.round(Math.max(b.x1-b.x0,b.z1-b.z0)/.4)),(s,j)=>box(j%2?0xd2463a:0xbd3b30,s,{line:.02}))
    else book(b,S.books[(i+2)%S.books.length],i)
   }else if(b.kind==='prop')prop(b,ref(b.prop,level.props)?.kind||b.kind)
@@ -526,6 +565,7 @@ export function buildLevel(T,level,theme='toybox'){
   }
  }
  for(const r of level.ramps||[]){
+  if(LOOKS[r.link?.look]){LOOKS[r.link.look]({B,D,hash},r);continue}
   const X=r.axis==='x',[lo,hi]=rampEnds(r),L=X?r.x1-r.x0:r.z1-r.z0,W=X?r.z1-r.z0:r.x1-r.x0
   const cx=(r.x0+r.x1)/2,cz=(r.z0+r.z1)/2,base=Math.min(lo,hi)-.35,H=hi-lo,up=H>=0
   if(r.kind==='stairs'){
@@ -554,17 +594,25 @@ export function buildLevel(T,level,theme='toybox'){
   D.add(TEAM_COLORS[+t[1]],(a.x0+a.x1)/2,(a.y||0)+.012,(a.z0+a.z1)/2,s,.004,s,'box',null,{cells:SPAWN})
  }
  dress(T,B,level,bounds,yard,ground)
+ // Belts and lifts: frames bake into B; their moving parts are separate meshes animated by userData.update(dt).
+ const mv=movers(T,B,level,{baker,canvas,toon,geo,inkMat,INK,NAVY,GOLD,STEEL})
  const g=B.mesh(toon(T,0xffffff,{vc:true,map}))
  if(D.fill.length)g.add(D.mesh(toon(T,0xffffff,{vc:true,map,alphaTest:map?.5:0}),false))
  if(yard)g.add(skyProps(T,bounds))
- g.name='level';g.userData.bounds=bounds
+ if(mv.meshes.length)g.add(...mv.meshes)
+ // Press rams and stamp heads (decor-factory.js): update returns their 'thump' sound events.
+ const rg=rigs(T,level,{baker,hash})
+ if(rg.meshes.length)g.add(...rg.meshes)
+ g.name='level';g.userData.bounds=bounds;g.userData.update=dt=>{mv.update(dt);return rg.update(dt)}
  return g
 }
 // Out-of-bounds backdrop and decorations (no collision, so only outside play space or flat on floors).
 function dress(T,B,level,b,yard,ground){
  const m=3,X0=b.x0-m,X1=b.x1+m,Z0=b.z0-m,Z1=b.z1+m,W=X1-X0,D=Z1-Z0,cx=(X0+X1)/2,cz=(Z0+Z1)/2
  const mid=(level.areas||[]).find(a=>a.tag==='mid')
- if(!yard){
+ // A map may bring its own surroundings (graph.backdrop names a LOOKS entry, e.g. the factory shed).
+ if(LOOKS[level.graph?.backdrop])LOOKS[level.graph.backdrop]({B,hash},{X0,X1,Z0,Z1,cx,cz,W,D},level)
+ else if(!yard){
   B.add(0x7a4a2e,cx,-.6,cz,W+40,.5,D+40,'box',null,{line:0})
   const H=11,c=0xd9a066
   for(const [x,z,w,d] of [[cx,Z0-1,W+2,1],[cx,Z1+1,W+2,1],[X0-1,cz,1,D+2],[X1+1,cz,1,D+2]]){
@@ -576,7 +624,7 @@ function dress(T,B,level,b,yard,ground){
    B.add(col,x,h*.42-.4,z,r,h*.84,r,'tube');B.add(0xfff1d2,x,h*.42-.4,z,r*1.02,h*.35,r*1.02,'tube');B.add(col,x,h*.92-.4,z,r,h*.16,r,'cone')
   }
   B.add(0xe8402f,X1-4,1,Z0+1.4,2.8,2.8,2.8,'ball')
-  if(mid){
+  if(mid&&mid.deco?.track!==false){
    const ax=mid.x1-mid.x0>=mid.z1-mid.z0,y=(mid.y||0)+.02,len=(ax?mid.x1-mid.x0:mid.z1-mid.z0)-1.2,ox=(mid.x0+mid.x1)/2,oz=(mid.z0+mid.z1)/2
    for(const s of [-.3,.3])B.add(0x9aa6b8,ax?ox:ox+s,y+.03,ax?oz+s:oz,ax?len:.06,.05,ax?.06:len,'box',null,{line:.012})
    for(let t=-len/2;t<=len/2;t+=.5)B.add(0x8c4a2f,ax?ox+t:ox,y,ax?oz:oz+t,ax?.16:.86,.03,ax?.86:.16,'box',null,{line:.01})

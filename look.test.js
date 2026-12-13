@@ -148,8 +148,10 @@ test('settled KO stops rebuilding the neck; hidden corpses are skipped',()=>{
 import {baker,hash as h0} from './mesh.js'
 import {decor as toyDecor} from './decor-toy.js'
 import {decor as yardDecor} from './decor-yard.js'
+import {decor as townDecor} from './decor-town.js'
+import {decor as factoryDecor} from './decor-factory.js'
 test('landmark decor stays inside its collision box below 2.6 m and fills it',()=>{
- const kinds={...toyDecor,...yardDecor},box3=new T.Box3(),tmp=new T.Box3()
+ const kinds={...toyDecor,...yardDecor,...townDecor,...factoryDecor},box3=new T.Box3(),tmp=new T.Box3()
  for(const [kind,fn] of Object.entries(kinds)){
   for(const [w,d,h] of [[4,6,5],[6,3,2]]){
    const b={x0:10,x1:10+w,z0:-5,z1:-5+d,y0:1,y1:1+h},B=baker(T),D=baker(T)

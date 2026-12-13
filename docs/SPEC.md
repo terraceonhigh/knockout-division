@@ -69,6 +69,31 @@ round, roundTime, buyTime, heard:[{x,y,z,kind,team,t}] (recent sounds), buy(p,id
   props:[{kind:'block'|'crayon'|'book'|'cup'|'ball'|'train'|'bucket'|'pot'|'plank'|..., x,z,w,d,h, y?, label?}],
   spawns?:{0:[{x,z}], 1:[...], dm:[...]} }
 ```
+Movers (data-driven; compile() throws a descriptive Error on bad data):
+- **Conveyor belt**: area option `belt:{dir:'x+'|'x-'|'z+'|'z-', speed=3.5, x0?,z0?,x1?,z1?}` (or a list of them). No rect =
+  the whole floor; a rect must lie inside the area. `0 < speed < 5.2` (you can always walk against it). Grounded robots
+  are carried at `speed` (walk 5.2 with it = 8.7 m/s, against it = 1.7); jumping keeps the push in the air. Dropped bombs
+  and settled nades ride it too (`level.carry`). Routing counts belt legs by time at 6 m/s (with it ~0.63x, across
+  ~1.2x, against ~2.4x), so a belt lane is a one-way fast route.
+- **Car lift**: link `{a,b,kind:'lift', x0,z0,x1,z1, wait=3, speed=1.4, phase=0, label?}`. The footprint lies inside the
+  lower area (>= 1.6 m each way, >= 1.3 m of lower floor beyond its low side, no slab, low roof or solid prop over it)
+  and its high side touches the upper area (as with ramps; `axis/sign` override). The platform is the top of a solid
+  column over the whole footprint (nobody can be under it, so nobody is crushed); cycle = wait at bottom, eased rise
+  (height/speed s), wait at top, sink. A rail-like gate (shots pass, players and nades don't) shuts the top opening
+  unless the platform waits there. Bots route through it with cost = path + (cycle/2 + travel) * 6 m, wait at its stop
+  until it arrives and ride it. `pathLength` stays geometric (meters walked + the rise).
+- **Clock**: lift height is a pure function of time. `level.setTime(world.now)` (main.js each tick; bots.js think/team)
+  drives it and returns `{type:'clunk',x,y,z,end}` when a platform reaches a stop. Before the first setTime (e.g. the
+  level.test.js walkers) lifts sit at the bottom, the top opening is an open drop, and routing never goes UP a lift:
+  **a lift must never be the only way up**.
+Compiled extras: `belts:[{x0,z0,x1,z1,y,dir,speed,vx,vz,area}]`, `lifts:[{x0,z0,x1,z1,y0,y1,axis,sign,wait,travel,cycle,
+y,end,box,gate,link,lo,hi}]`, `beltAt(x,y,z)`, `liftPhase(lift,t?) -> {y,end:'bottom'|'top'|null,left}`, `setTime(t)`,
+`liftUnder(x,z,y,r)`, `carry(obj,dt,off=0) -> unsupported`. Boxes gain kinds `'lift'` (the column, walkable top) and
+`'gate'`. route() tags lift waypoints `w.lift={lift,end,board?,wait?}`; bots.js `liftStep()` turns that into walk or wait.
+Rendering: decor-movers.js (belt surface with scrolling chevrons, one mesh per belt; lift column, hazard-rimmed platform,
+posts with crank cog, arrow sign and swinging gate arm), animated by `buildLevel(...).userData.update(dt)`. Sound: cue
+`clunk` at each stop; `hums.belt` (cues.js, played with `play.loop('belt')`) is a quiet rumble scaled by the watched
+robot's distance to the nearest belt.
 Compiled level exposes:
 - `areas, links, props`, `boxes`: solid AABBs `{x0,y0,z0,x1,y1,z1,kind:'floor'|'wall'|'rail'|'prop'|'roof', area?, prop?}`
   (floor slabs span y-thick..y, so a stacked upper area is a ceiling for what is below it).

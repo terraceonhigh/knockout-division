@@ -233,10 +233,11 @@ for(const mode of ['flags','hill','teddy'])for(const map of MAPS){
    const caps=runs.reduce((a,r)=>a+r.side[0]+r.side[1],0)
    assert.ok(caps>=1.5*runs.length,`only ${caps} captures in ${runs.length} games: ${games}`)
   }
-  // Pooled over both sides and seeds, side 0's share of the points. Single games snowball, so the bound is wide; on
-  // hold-out seeds from both sides every map and mode sits between 40% and 60% (Band Hill on the Toy Box and the
-  // Backyard gave blue 30% and 20% of the points on seeds 9-16 before the spawn rooms and routes were evened out, and
-  // Steal the Teddy on the Toy Box and the Playground 17% and 22%).
+  // Pooled over both sides and seeds, side 0's share of the points. Single games snowball, so the bound is wide. On
+  // hold-out seeds 9-32 from both sides every map and mode sits between 43% and 57% except Band Hill on the Backyard,
+  // 38% for blue with any of the side-room pairs and start points tried. Before the spawn rooms, routes and teddy
+  // rules were evened out, Band Hill gave blue 30% (Toy Box) and 20% (Backyard) on seeds 9-16, and Steal the Teddy
+  // 17% (Toy Box) and 22% (Playground).
   const s0=runs.reduce((a,r)=>a+r.side[0],0),s1=runs.reduce((a,r)=>a+r.side[1],0),share=s0/(s0+s1)
   assert.ok(share>.3&&share<.7,`side 0 took ${(100*share).toFixed(0)}% of the points: ${games}`)
  })

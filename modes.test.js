@@ -249,3 +249,25 @@ test('objective modes run on a seeded random arena',()=>{
   assert.ok(r.t>=29||Math.max(...r.scores)>=r.obj.goal)
  }
 })
+
+// Mode props on every map stay a standoff clear of the level (zone rings over floor decals and train tracks), with the
+// band's ring checked at a few points round its loop.
+test('objective props do not z-fight with any map',async()=>{
+ const T=await import('./vendor/three.js'),{buildLevel,bakeTrace}=await import('./mesh.js')
+ const {zfights,summarize,describe,groundOf}=await import('./tools/zfight.js'),{createObjectiveProps}=await import('./modeprops.js')
+ bakeTrace.on=true
+ try{
+  for(const m of maps){
+   const L=compile(m.graph),level=buildLevel(T,L,L.theme)
+   for(const mode of ['flags','hill','teddy']){
+    const o=createMode(mode,L,{mapId:m.id}),P=createObjectiveProps(T,o,[0x2f7fe0,0xe8402f]),root=new T.Group()
+    root.add(level,P.group)
+    for(let k=0;k<(mode==='hill'?2:1);k++){
+     if(k)o.tick(20,[],[0,0])
+     P.update(o,[],0)
+     assert.deepEqual(summarize(zfights(T,root,{ground:groundOf(L)})).map(describe),[],`${m.id} ${mode}`)
+    }
+   }
+  }
+ }finally{bakeTrace.on=false}
+})

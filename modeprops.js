@@ -13,7 +13,7 @@ function zoneRing(T,r){
  const edge=new T.Mesh(new T.RingGeometry(r,r+.07,64),new T.MeshBasicMaterial({color:INK,transparent:true,opacity:.7,depthWrite:false}))
  const disc=new T.Mesh(new T.CircleGeometry(r-.22,48),new T.MeshBasicMaterial({color:NEUTRAL,transparent:true,opacity:.12,depthWrite:false}))
  for(const m of [ring,edge,disc]){m.rotation.x=-Math.PI/2;m.renderOrder=2;g.add(m)}
- ring.position.y=.04;edge.position.y=.035;disc.position.y=.03
+ ring.position.y=.15;edge.position.y=.14;disc.position.y=.13
  return {group:g,set(color,blink){ring.material.color.setHex(color);disc.material.color.setHex(color);disc.material.opacity=blink?.22:.12}}
 }
 

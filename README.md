@@ -7,4 +7,8 @@ Open **Knockout.html** directly in a desktop browser with WebGL 2. The standalon
 
 Move with WASD, sprint with left Shift and jump with Space. Aim with the mouse, fire with left click and zoom with right click. If mouse capture is denied, drag to look and use F to fire. Arrow keys also turn the camera. Use 1–3 for repeater, shotgun and pistol, R to reload, V to punch, Tab for scores and Escape to pause.
 
+The Ratchet fires once per click or F press. Listen for the return click and watch the yellow cycle bar above the ammo count. The Clapper throws a circular pattern that widens down long lanes.
+
+Headphones help locate approaching bots. Teammates have softer double taps, walls muffle nearby sounds, and the armed jack ticks faster as time runs down. Press M to toggle sound.
+
 Run `node build.js` after changing the source to regenerate the standalone file. Run `npm test` for simulation and packaging checks. Optionally use `npm start` to serve the source at http://127.0.0.1:4190. Third-party runtime licenses are in vendor/LICENSE.

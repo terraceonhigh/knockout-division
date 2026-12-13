@@ -1,5 +1,7 @@
 import * as T from './vendor/three.js'
 import {arena,dist} from './arena.js'
+import {createSound} from './audio.js'
+import {spatial} from './spatial.js'
 const $=id=>document.getElementById(id),view=$('view'),hud=$('hud'),ctx=hud.getContext('2d')
 const renderer=new T.WebGLRenderer({canvas:view,antialias:true,alpha:true})
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(72,1,.035,150),world=new T.Group()
@@ -61,7 +63,9 @@ hero.fists[0].position.set(-.55,1.17,.96);hero.fists[0].scale.multiplyScalar(1.4
 hero.fists[1].position.y=1.47
 const rig=group(cam),gun=group(rig),hand=glove(rig,red,0,0,0)
 hand.scale.setScalar(.34)
-const guns=[['RATCHET',30,.115,24,1.5,800],['CLAPPER',6,.72,13,1.85,650],['POPPER',12,.28,36,1,0]]
+let slider
+const cycleTime=.52,openAt=.12,closeAt=cycleTime
+const guns=[['RATCHET',30,cycleTime,52,1.5,800],['CLAPPER',6,.72,13,1.85,650],['POPPER',12,.28,36,1,0]]
 const burst=part(rig,gold,0,0,0,.125,.125,.24,ball)
 burst.material=new T.MeshBasicMaterial({color:0xffea77})
 function weapon(){
@@ -76,7 +80,13 @@ function weapon(){
   part(gun,steel,k,0,-.34,.11,i===2?.22:.52,.11,tube).rotation.x=1.57
   part(gun,navy,k,0,i===2?-.43:-.57,.13,.09,.13,tube).rotation.x=1.57
  }
- if(i===0)for(let j=0;j<4;j++)part(gun,gold,-.093,0,-.06*j,.024,.12,.025)
+ slider=null
+ if(i===0){
+  slider=group(gun)
+  part(gun,navy,-.092,0,-.1,.015,.14,.32)
+  for(let j=0;j<4;j++)part(slider,gold,-.105,0,-.06*j,.024,.12,.025)
+  part(slider,steel,-.126,.058,-.08,.08,.036,.18)
+ }
  part(gun,red,0,-.17,.04,.19,.18,.2,ball)
 }
 const signs=new Map()
@@ -128,12 +138,29 @@ function build(){
 let state='menu',de=false,map,players,me,clock,buy,round,scores,attack,box,site,finish,notice='',noticeTime=0,radar,hit=0,hurt=0,feed=[],effects=[],keys={},fire=false,aim=false,pitch=0,audio,watch
 const random=a=>a[Math.floor(Math.random()*a.length)],clamp=(x,l,h)=>Math.max(l,Math.min(h,x))
 const names=['YOU','Piston','Flex','Torque','Zip','Rusty','Gasket','Crank','Rivet','Sprocket']
-function tone(f,d=.1,type='square',vol=.04,end=f/2){
- if(!audio)return
- const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime
- o.type=type;o.frequency.value=f;o.frequency.exponentialRampToValueAtTime(end,t+d)
- g.gain.value=vol;g.gain.exponentialRampToValueAtTime(.0001,t+d)
- o.connect(g).connect(audio.destination);o.start();o.stop(t+d)
+let playSound,muted=false,beepIn=0
+function sound(name,source,range=32,volume=1){
+ if(muted||!playSound)return
+ const mix=spatial(watch,source,map.clear,range)
+ if(!mix)return
+ mix.gain*=volume
+ playSound(name,mix)
+}
+function movement(p,dt){
+ const moved=Math.hypot(p.x-p.prevX,p.z-p.prevZ)
+ p.prevX=p.x;p.prevZ=p.z
+ if(p.y>0){p.airborne=true;return}
+ if(p.airborne){
+  sound('land',p,19)
+  p.airborne=false;p.stride=0
+ }else if(moved>.4*dt){
+  p.stride+=moved
+  if(p.stride>=1.65){
+   p.stride-=1.65
+   const ally=de&&p.team===watch.team&&p!==watch
+   sound(ally?'allyStep':'step',p,16,p===watch?.33:ally?.52:1)
+  }
+ }
 }
 function say(s,t=2){notice=s;noticeTime=t}
 function spawn(p){
@@ -145,12 +172,16 @@ function spawn(p){
   pos=Array.from({length:24},()=>random(map.floor)).sort((a,b)=>nearest(b)-nearest(a))[0]
   function nearest(t){return Math.min(...live.map(q=>dist(t,q)))}
  }
- Object.assign(p,{x:pos.x,z:pos.z,y:0,vy:0,yaw:de?(att?0:Math.PI):Math.atan2(-pos.x,pos.z),hp:100,streak:0,cd:0,reload:0,dead:0,progress:0,goal:null,think:0,last:0,kick:0,ammo:[30,6,12],slot:de?2:id?random([0,1,2]):0,rewards:[],shield:de?0:1.3})
+ Object.assign(p,{x:pos.x,z:pos.z,prevX:pos.x,prevZ:pos.z,stride:0,airborne:false,cycle:0,y:0,vy:0,yaw:de?(att?0:Math.PI):Math.atan2(-pos.x,pos.z),hp:100,streak:0,cd:0,reload:0,dead:0,progress:0,goal:null,think:0,last:0,kick:0,ammo:[30,6,12],slot:de?2:id?random([0,1,2]):0,rewards:[],shield:de?0:1.3})
  p.head.position.y=1.61;p.g.rotation.z=0
  if(!id){p.punch=false;pitch=0;radar=0;p.primary=2;p.prompt="";weapon()}
 }
 function start(){
- audio??=new AudioContext();audio.resume()
+ if(!audio){
+  try{audio=new AudioContext();playSound=createSound(audio)}
+  catch(error){console.warn('Audio unavailable',error)}
+ }
+ audio?.resume()
  $('art').hidden=$('menu').hidden=$('pause').hidden=true;hero.g.visible=false
  state='play';cam.rotation.order='YXZ'
  map=arena($('seed').value,de)
@@ -181,37 +212,48 @@ function enemy(p,q){return p!==q&&q.hp>0&&(!de||p.team!==q.team)}
 function damage(p,q,n){
  if(q.hp<=0||q.shield>0)return
  q.hp-=n;q.last=4
- if(p===me){hit=.15;tone(780,.08,'sine')}
- if(q===me)hurt=.26
+ if(p===me){if(hit<.1)sound('hit');hit=.15}
+ if(q===me){if(hurt<.19)sound('hurt',p,65);hurt=.26}
  if(q.hp>0)return
  q.dead=2;q.deaths++;p.kills++;p.streak++;p.cash+=200
  feed.unshift({s:p.name+'   ✦   '+q.name,t:4});feed.length=Math.min(4,feed.length)
  if(q===me){keys={};fire=aim=false}
- if(p===me||q===me)tone(195,.45,'triangle',.19,1250)
+ sound('ko',q,24)
  if(p===me){
   say('K.O.   +100   /   '+p.streak+' IN A ROW',1.3)
   if(!de&&[3,5,7].includes(p.streak))p.rewards.push(p.streak)
  }
  if(state==='play'&&!de&&p.kills>=30)result(p===me?'VICTORY':p.name+' WINS')
 }
+function reload(p){
+ p.reload=guns[p.slot][4]
+ sound('reload',p,15)
+}
 function refill(){
- if(!buy&&!me.reload&&me.ammo[me.slot]<guns[me.slot][1]){me.reload=guns[me.slot][4];tone(410)}
+ if(!buy&&!me.reload&&me.ammo[me.slot]<guns[me.slot][1])reload(me)
 }
 function shoot(p,target,punch=false){
  if(p.cd>0||p.reload>0||p.hp<=0||buy>0||finish>0)return
  const i=p.slot,w=guns[i]
- if(!punch&&!p.ammo[i]){p.reload=w[4];return}
+ if(!punch&&!p.ammo[i]){reload(p);return}
  p.shield=0;p.kick=.14;p.cd=punch?.47:w[2]*(p===me?1:1.75)
  if(!punch)p.ammo[i]--
- if(p===me){
-  p.punch=punch;tone(punch?95:[175,100,260][i],i===1?.28:.14,'sawtooth',.085,34)
- }else if(dist(p,me)<18)tone(120,.12,'triangle',.025)
- const count=!punch&&i===1?9:1
+ p.punch=punch
+ if(!punch&&i===0)p.cycle=cycleTime
+ sound(punch?'punch':['ratchet','shotgun','pistol'][i],p,punch?12:35,p===watch?.78:1)
+ if(!punch&&p===me&&p.ammo[i]===Math.ceil(w[1]*.15))sound('low')
+ const shotgun=!punch&&i===1
+ const count=shotgun?9:1
+ const phase=Math.random()*Math.PI*2
+ // One shared point of aim per shot. Keep the pattern circular and rotate it each time.
+ const botMiss=p!==me&&shotgun?(Math.random()-.5)*.14:0
  for(let j=0;j<count;j++){
   let victim,range=punch?2.5:48
-  if(p===me){
-   const spread=punch?0:(i===1?.155:.012)*(aim?.55:1)
-   const yaw=p.yaw+(Math.random()-.5)*spread,up=Math.tan(pitch+(Math.random()-.5)*spread)
+  if(p===me||shotgun){
+   const radius=shotgun?.039*Math.sqrt(j/8):punch?0:Math.random()*(aim?.002:.006)
+   const angle=phase+j*2.4
+   const yaw=p.yaw+botMiss+Math.cos(angle)*radius
+   const up=Math.tan((p===me?pitch:-.018)+Math.sin(angle)*radius)
    for(const q of players){
     if(!enemy(p,q))continue
     const x=q.x-p.x,z=q.z-p.z,d=x*Math.sin(yaw)-z*Math.cos(yaw)
@@ -219,15 +261,18 @@ function shoot(p,target,punch=false){
     if(d>0&&d<range&&Math.abs(x*Math.cos(yaw)+z*Math.sin(yaw))<(punch?.94:.58)&&h>-.1&&h<2.09&&map.clear(p,q)){victim=q;range=d}
    }
   }else if(Math.random()<clamp(.68-dist(p,target)*.023,.13,.62))victim=target
-  if(victim)damage(p,victim,(punch?100:w[3])*(p===me?1:.6))
+  if(victim){
+   const falloff=shotgun?clamp(1-(range-10)/28,.18,1):1
+   damage(p,victim,(punch?100:w[3])*falloff*(p===me?1:.6))
+  }
  }
 }
 function deploy(k){
  if(de||me.hp<=0||!me.rewards.includes(k))return
  me.rewards.splice(me.rewards.indexOf(k),1)
- if(k===3){radar=14;say('RADAR ONLINE');return}
+ if(k===3){radar=14;sound('radar');say('RADAR ONLINE');return}
  const g=group(world,me.x,0,me.z)
- if(k===5){part(g,gold,0,.25,0,.65,.5,.65);glove(g,red,0,.68,0);say('JACK DEPLOYED')}
+ if(k===5){part(g,gold,0,.25,0,.65,.5,.65);glove(g,red,0,.68,0);sound('jack',g.position);say('JACK DEPLOYED')}
  else{
   for(let i=1;i<=24;i++){
    const x=me.x+Math.sin(me.yaw)*i,z=me.z-Math.cos(me.yaw)*i
@@ -236,7 +281,7 @@ function deploy(k){
   }
   part(g,red,0,.06,0,8,.04,8,tube)
   const fist=glove(g,red,0,15,0);fist.scale.setScalar(10);fist.rotation.z=Math.PI
-  tone(1300,1.5,'sine',.05,150)
+  sound('whistle',g.position,50)
  }
  effects.push({g,k,t:k===5?60:1.5})
 }
@@ -269,20 +314,21 @@ function objective(dt){
   const near=map.sites.find(s=>dist(s,p)<2.25)
   const can=box?p.team!==attack&&dist(p,box)<2.25:p.team===attack&&near
   p.prompt=can?(box?'DEFUSE':'PLANT'):''
+  if(can&&!p.progress&&(p.id||keys.KeyE))sound(box?'defuse':'plant',p,20)
   p.progress=can&&(p.id||keys.KeyE)?p.progress+dt:0
   if(p.progress>=(box?7:4)){
-   if(box)return win(1-attack)
+   if(box){sound('safe');return win(1-attack)}
    box=near;clock=35;say('JACK ARMED   /   '+(box===map.sites[0]?'A':'B'))
    const g=group(world,box.x,0,box.z)
    part(g,red,0,.45,0,1,.9,1);glove(g,gold,0,1,0)
-   effects.push({g,k:0,t:100});tone(950,.4)
+   effects.push({g,k:0,t:100});sound('armed');beepIn=1
    players.forEach(v=>v.progress=0);break
   }
  }
  if(!players.some(p=>p.hp>0&&p.team!==attack))return win(attack)
  if(!box&&!players.some(p=>p.hp>0&&p.team===attack))return win(1-attack)
  if(clock<=0){
-  if(box){effects.find(e=>!e.k).g.scale.setScalar(7);tone(105,.7,'sawtooth',.1,20)}
+  if(box){effects.find(e=>!e.k).g.scale.setScalar(7);sound('smash',box,80)}
   win(box?attack:1-attack)
  }
 }
@@ -292,6 +338,10 @@ function tick(dt){
  feed=feed.filter(v=>(v.t-=dt)>0)
  if(buy>0){buy=Math.max(0,buy-dt);return}
  clock-=dt
+ if(box&&clock>0&&(beepIn-=dt)<=0){
+  sound(clock<=7?'urgent':'tick',box,65)
+  beepIn=clock<=3?.22:clock<=10?.5:1
+ }
  for(const p of players){
   if(p.hp<=0){
    p.dead=Math.max(0,p.dead-dt)
@@ -299,15 +349,21 @@ function tick(dt){
    continue
   }
   p.cd-=dt;p.shield-=dt;p.last-=dt;p.kick=Math.max(0,p.kick-dt)
+  if(p.cycle>0){
+   const prev=p.cycle
+   p.cycle=Math.max(0,prev-dt)
+   if(prev>cycleTime-openAt&&p.cycle<=cycleTime-openAt)sound('clack',p,14)
+   if(prev>cycleTime-closeAt&&p.cycle<=cycleTime-closeAt)sound('latch',p,14)
+  }
   if(p.last<=0)p.hp=Math.min(100,p.hp+dt*16)
-  if(p.reload>0&&(p.reload-=dt)<=0){p.reload=0;p.ammo[p.slot]=guns[p.slot][1]}
+  if(p.reload>0&&(p.reload-=dt)<=0){p.reload=0;p.ammo[p.slot]=guns[p.slot][1];sound('ready',p,14)}
   if(p.id){bot(p,dt);continue}
   const f=+!!keys.KeyW-!!keys.KeyS,r=+!!keys.KeyD-!!keys.KeyA
   const speed=(aim?3:keys.ShiftLeft?8:5.5)*dt/Math.max(1,Math.hypot(f,r))
   map.move(p,(f*Math.sin(p.yaw)+r*Math.cos(p.yaw))*speed,(r*Math.sin(p.yaw)-f*Math.cos(p.yaw))*speed)
   if(keys.Space&&!p.y)p.vy=5.6
   p.y=Math.max(0,p.y+(p.vy-=dt*18)*dt)
-  if(fire||keys.KeyF)shoot(p)
+  if(p.slot!==0&&(fire||keys.KeyF))shoot(p)
  }
  effects=effects.filter(({g,k},i)=>{
   if(!k)return true
@@ -316,7 +372,7 @@ function tick(dt){
   const targets=players.filter(q=>enemy(me,q)&&dist(g.position,q)<(k===7?4.3:1.8))
   if(k===5&&targets.length||e.t<=0){
    for(const q of targets)damage(me,q,200)
-   tone(80,.38);world.remove(g);return false
+   sound('smash',g.position,40);world.remove(g);return false
   }
   return true
  })
@@ -329,6 +385,7 @@ function tick(dt){
   const dx=d?(q.x-p.x)*push:.25,dz=(q.z-p.z)*push
   map.move(q,dx,dz);map.move(p,-dx,-dz)
  }
+ for(const p of players)if(p.hp>0)movement(p,dt)
  if(de)objective(dt)
  else if(clock<=0)result(me.kills===Math.max(...players.map(p=>p.kills))?'VICTORY':'TIME UP')
  watch=me.hp>0||!de?me:players.find(q=>q.team===0&&q.hp>0)||me
@@ -362,6 +419,10 @@ function draw(t){
   burst.visible=me.kick>.09&&!me.punch
   burst.position.copy(gun.position);burst.position.z-=me.slot===2?.53:.68;burst.position.y+=kick*.07
   gun.rotation.x=me.reload>0?-1:kick*.16
+  if(slider){
+   const elapsed=cycleTime-me.cycle
+   slider.position.z=.093*clamp(Math.min(elapsed/openAt,(closeAt-elapsed)/.19),0,1)
+  }
   const reach=me.punch?Math.sin(kick*Math.PI):0
   hand.visible=!aim||reach>0
   hand.position.set(-.39+.33*reach,-.395+.34*reach,-.57-.19*reach)
@@ -418,6 +479,7 @@ function overlay(w,h){
  rect(35,h-42,175*Math.max(me.hp,0)/100,9,me.hp<35?pink:cyan)
  rect(w-232,h-88,212,68)
  label(me.reload>0?'RELOADING':guns[me.slot][0]+'   '+me.ammo[me.slot]+' / '+guns[me.slot][1],w-126,h-54,19)
+ if(me.cycle>0&&!me.reload)rect(w-220,h-83,188*(1-me.cycle/cycleTime),3,yellow)
  label('1  REPEATER    2  SG    3  PISTOL',w-126,h-33,11,yellow)
  if(!de){
   label(me.streak+' KO STREAK',w-25,h-209,15,yellow,'right')
@@ -459,7 +521,7 @@ function pause(){
  if(state!=='play')return
  state='pause';document.exitPointerLock?.()
  $('pause').hidden=false;$('headline').textContent='PAUSED';$('resume').textContent='Resume'
- $('stats').textContent='WASD Move   /   Shift Sprint   /   Space Jump\nLeft Fire   /   Right Zoom   /   R Reload   /   V Punch\n1–3 Weapons   /   Tab Scores\n'+(de?'E Plant or defuse   /   1–3 Buy in shop':'Z Radar   /   X Jack   /   C Mega Glove')
+ $('stats').textContent='WASD Move   /   Shift Sprint   /   Space Jump\nLeft Fire   /   Right Zoom   /   R Reload   /   V Punch\n1–3 Weapons   /   Tab Scores   /   M Sound\n'+(de?'E Plant or defuse   /   1–3 Buy in shop':'Z Radar   /   X Jack   /   C Mega Glove')
 }
 $('play').onclick=start
 $('home').onclick=()=>{state='menu';$('menu').hidden=false;$('pause').hidden=true;$('art').hidden=false}
@@ -487,7 +549,10 @@ view.onmousedown=e=>{
   if(e.button===0)requestLook()
   if(dragLook&&e.button===0)return
  }
- if(e.button===0)fire=true
+ if(e.button===0){
+  fire=true
+  if(me.slot===0)shoot(me)
+ }
  if(e.button===2)aim=true
 }
 window.onmouseup=e=>{if(!e.button)fire=false;else aim=false}
@@ -502,7 +567,9 @@ window.onkeydown=e=>{
  if(['Tab','Space','ArrowLeft','ArrowRight'].includes(k))e.preventDefault()
  keys[k]=true
  if(k==='Escape')pause()
+ if(k==='KeyM'&&!e.repeat){muted=!muted;say(muted?'SOUND OFF':'SOUND ON',1);return}
  if(e.repeat||me.hp<=0)return
+ if(k==='KeyF'&&me.slot===0)shoot(me)
  if(k==='KeyV')shoot(me,null,true)
  if(k==='KeyR')refill()
  if(['KeyZ','KeyX','KeyC'].includes(k))deploy({KeyZ:3,KeyX:5,KeyC:7}[k])
@@ -515,7 +582,7 @@ window.onkeydown=e=>{
     me.cash-=diff;me.primary=i
    }else if(i!==2&&i!==me.primary)return
   }
-  me.slot=i;me.reload=0;weapon();tone(320)
+  me.slot=i;me.reload=me.cycle=0;weapon();sound('swap')
  }
 }
 window.onkeyup=e=>keys[e.code]=false

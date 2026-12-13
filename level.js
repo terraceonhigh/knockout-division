@@ -213,11 +213,13 @@ export function compile(graph){
   const q=m.axis==='x'?{x0:s,x1:e,z0:m.z0,z1:m.z1}:{x0:m.x0,x1:m.x1,z0:s,z1:e}
   solids.push({...q,y0:m.y0-.35,y1:top,kind:'ramp'})
  }
- function ray(a,b){
+ // Rails are railings: shots, sight and blasts go through them; thrown nades (rails=true) still bounce off.
+ function ray(a,b,rails=false){
   const d=[b.x-a.x,b.y-a.y,b.z-a.z],o=[a.x,a.y,a.z]
   const mn=[Math.min(a.x,b.x),Math.min(a.y,b.y),Math.min(a.z,b.z)],mx=[Math.max(a.x,b.x),Math.max(a.y,b.y),Math.max(a.z,b.z)]
   let best=1
   for(const s of solids){
+   if(!rails&&s.kind==='rail')continue
    if(s.x1<mn[0]||s.x0>mx[0]||s.y1<mn[1]||s.y0>mx[1]||s.z1<mn[2]||s.z0>mx[2])continue
    let t0=0,t1=best
    const lo=[s.x0,s.y0,s.z0],hi=[s.x1,s.y1,s.z1]

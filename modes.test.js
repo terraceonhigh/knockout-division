@@ -132,7 +132,8 @@ export function play(map,mode,{seed=1,secs=120,dt=1/30,skill='contender',level=l
   const pt=pts.reduce((a,b)=>score(b)>score(a)?b:a)
   Object.assign(p,{x:pt.x,y:pt.y,z:pt.z,vx:0,vy:0,vz:0,hp:100,alive:true,dead:0,onGround:true,crouch:0,height:1.8,cd:0,reload:0,
    progress:0,blind:0,recoil:{pitch:0,yaw:0},yaw:pt.yaw??0,pitch:0,anchor:null,input:{move:{x:0,z:0},yaw:pt.yaw??0,pitch:0}})
-  const g=p.weapons.primary;p.ammo={popper:{mag:12,reserve:36},[g]:{mag:WEAPONS[g].mag,reserve:WEAPONS[g].reserve}};p.weapons.nades=['firecracker'];p.slot='primary'
+  // A fresh random primary every life, like main.js arm().
+  const g=p.weapons.primary=['buzzer','ratchet','clapper'][Math.floor(rng()*3)];p.ammo={popper:{mag:12,reserve:36},[g]:{mag:WEAPONS[g].mag,reserve:WEAPONS[g].reserve}};p.weapons.nades=['firecracker'];p.slot='primary'
  }
  function hurt(q,dmg,by,weapon){
   if(!q.alive)return

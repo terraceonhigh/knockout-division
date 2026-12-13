@@ -64,12 +64,14 @@ export function fortSpots(level){
  const mid=level.areas.find(a=>a.tag==='mid'),mc=mid?centre(mid):{x:(level.bounds.x0+level.bounds.x1)/2,z:(level.bounds.z0+level.bounds.z1)/2}
  const best=f=>pts.reduce((a,b)=>f(b)<f(a)?b:a)
  const B=best(p=>Math.abs(p.r-.5)*60+d2(p,mc)*.6+(p.area===mid?0:8))
- // A and C as a pair: about a third of the way from each base, equally far from their own bases, far apart.
+ // A and C as a pair: about a third of the way from each base, equally far from their own bases, far apart and out
+ // of each other's sight (two forts facing down one lane turn into a sniper duel).
  const As=pts.filter(p=>p.r<.45&&d2(p,B)>10).sort((a,b)=>Math.abs(a.r-.33)-Math.abs(b.r-.33)).slice(0,40)
  const Cs=pts.filter(p=>p.r>.55&&d2(p,B)>10).sort((a,b)=>Math.abs(a.r-.67)-Math.abs(b.r-.67)).slice(0,40)
+ const sight=(a,c)=>level.ray({x:a.x,y:a.y+1.2,z:a.z},{x:c.x,y:c.y+1.2,z:c.z})>=1
  let pair=null,top=Infinity
  for(const a of As)for(const c of Cs){
-  const s=Math.abs(a.d0-c.d1)+Math.abs(a.r-.33)*40+Math.abs(c.r-.67)*40-Math.min(30,d2(a,c))*.3
+  const s=Math.abs(a.d0-c.d1)+Math.abs(a.r-.33)*40+Math.abs(c.r-.67)*40-Math.min(60,d2(a,c))*.3+(sight(a,c)?30:0)
   if(s<top){top=s;pair=[a,c]}
  }
  const [A,C]=pair||[best(p=>p.r),best(p=>-p.r)]

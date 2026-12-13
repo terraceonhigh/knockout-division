@@ -4,7 +4,7 @@ import {maps} from './maps.js'
 import {step,separate,eyeHeight} from './physics.js'
 import {WEAPONS,weaponId,spreadOf,tickWeapon,fire,punch,absorb,throwNade,stepNade,blastDamage,flashAmount} from './weapons.js'
 import {createAI} from './bots.js'
-import {buildLevel,setupScene,toon,geo,TEAM_COLORS} from './mesh.js'
+import {buildLevel,setupScene,toon,geo,baker,TEAM_COLORS} from './mesh.js'
 import {makeRobot,animateRobot,makeViewModel,makeGun,koPop} from './robots.js'
 import {createFx} from './fx.js'
 import {drawHud,relAngle} from './hud.js'
@@ -155,7 +155,8 @@ function start(){
  me=watch=players[0]
  cam.add((vm=makeViewModel(T,me.color)).group)
  sweep(old)
- if(!bombMesh)bombMesh=toy([[0xf23222,'box',0,.22,0,.55,.42,.4],[0xffb923,'tube',0,.5,0,.12,.18,.12],[0x162037,'ring',0,.66,0,.35,.35,.35]])
+ if(!bombMesh)bombMesh=toy([[0xf23222,'box',0,.22,0,.55,.42,.4],[0xffedbe,'tube',0,.24,.2,.3,.03,.3,[Math.PI/2,0,0]],[0x162037,'box',0,.28,.217,.022,.09,.01,null,{line:0}],[0x162037,'box',.03,.24,.217,.07,.022,.01,null,{line:0}],
+  [0xffb923,'tube',0,.5,0,.12,.18,.12],[0x162037,'ring',0,.66,0,.35,.35,.35]])
  bombMesh.visible=false
  ai=createAI({level,mode,skill,rng})
  bomb={carrier:null,x:0,y:0,z:0,dropped:false,planted:false,site:null,fuse:0,defuser:null,state:'carried',beep:0,lock:null,planter:null}
@@ -174,10 +175,11 @@ function start(){
  Promise.resolve(playSound?.ready).then(()=>{if(state!=='menu'&&!ambience&&playSound?.loop)ambience=playSound.loop(level.theme,muted?0:AMB)})
  lock()
 }
+// Small one-off models (bomb, jack trap, mega glove), baked like the level props: toon fill plus ink outline.
 function toy(parts){
- const g=new T.Group()
- for(const [c,shape,x,y,z,sx,sy,sz] of parts){const m=new T.Mesh(geo(T,shape),toon(T,c));m.position.set(x,y,z);m.scale.set(sx,sy,sz);g.add(m)}
- scene.add(g);return g
+ const B=baker(T,{line:.03})
+ for(const [c,shape,x,y,z,sx,sy,sz,r,o] of parts)B.add(c,x,y,z,sx,sy,sz,shape,r,o)
+ const g=B.mesh();scene.add(g);return g
 }
 
 // ---------- DE rounds ----------

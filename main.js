@@ -309,7 +309,8 @@ function hurt(q,n,by,wid,head=false,point=null){
  q.hp-=n;q.hurtT=0;q.lastHurtBy=by?.id??null
  if(q===me){hurtFlash=1;sound('hurt');if(by&&by!==me)arcs.unshift({x:by.x,z:by.z,age:0})}
  if(by===me&&q!==me){hitMark={age:0,kind:head?'head':'hit'};sound(head?'headshot':'hit');sound('clang',point,{gain:.55})}
- if(point)fx.impact(point,q.color)
+ // bubbles and confetti burst in the shooter's colour, other hits spark in the victim's
+ if(point)fx.impact(point,(wid==='buzzer'||wid==='clapper')&&by?by.color:q.color,wid)
  if(q.hp<=0)kill(q,by,wid,head)
 }
 function kill(q,by,wid,head){
@@ -346,8 +347,13 @@ function shoot(p,r=fire(p,level,players,rng)){
  // spatial() and world.heard take feet y, like every other source.
  sound(r.sound,p===watch?null:feet,{range:w.melee?14:w.range>80?90:60,gain:p===watch?.8:1})
  hear(feet,r.sound,p)
- for(const t of r.tracers)fx.tracer(p===watch?muzzleOf(t.a,p):t.a,t.b)
- for(const i of r.impacts)fx.impact(i.point)
+ // cast() shares the end point object between a tracer and its impact/hit, so that tells where a dart lands.
+ // No dart on the watched robot: it would sit in the camera.
+ for(const t of r.tracers){
+  const land=r.impacts.some(i=>i.point===t.b)?'wall':r.hits.some(h=>h.point===t.b&&h.target!==watch)?'bot':null
+  fx.tracer(p===watch?muzzleOf(t.a,p):t.a,t.b,undefined,r.weapon,land)
+ }
+ for(const i of r.impacts)fx.impact(i.point,r.weapon==='buzzer'||r.weapon==='clapper'?p.color:undefined,r.weapon)
  for(const h of r.hits)hurt(h.target,absorb(h.target,h.dmg,r.weapon),p,r.weapon,h.head,h.point)
  const a=p.ammo[r.weapon]
  if(p===me&&a&&w.mag>4&&a.mag===Math.ceil(w.mag*.2))sound('low')
@@ -486,7 +492,8 @@ function tick(dt){
  for(const p of players){
   if(!p.alive)continue
   for(const e of tickWeapon(p,dt)){
-   sound(e.type==='reloaded'?'ready':e.type,p===watch?null:e,{range:e.type==='reload'?10:14,gain:p===watch?.8:1})
+   // the Popper winds its key instead of the generic mag swap
+   sound(e.type==='reloaded'?'ready':e.type==='reload'&&weaponId(p)==='popper'?'windup':e.type,p===watch?null:e,{range:e.type==='reload'?10:14,gain:p===watch?.8:1})
    if(e.type==='reload')hear(e,'reload',p)
   }
   // Quick punch first: it holds the gun for the swing, so one tick never does both.

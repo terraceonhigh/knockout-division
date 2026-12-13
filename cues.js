@@ -33,51 +33,58 @@ export const cues={
  land:[['sine',188,54,.19,.13],['noise',1800,210,.145,.085],['triangle',420,185,.076,.042,.031],['triangle',300,520,.18,.025,.04,{vib:[14,.12]}]],
  slide:[['noise',2300,700,.45,.1,0,{trem:[26,.45],decay:2.2,attack:.02}],['noise',650,300,.38,.06,0,{decay:2}],['triangle',220,140,.08,.045]],
 
- // Weapons. Each has its own material: rubber glove, cork popper, electric buzzer,
- // wooden ratchet, double clapper, and a big steel spring.
+ // Weapons. Each toy blaster has its own material: rubber glove, cork-pop foam darts, kazoo bubbles,
+ // gear-crank suction darts, a whoopee bellows of confetti, and a big boinging slinky.
  punch:[
   ['noise',500,2600,.09,.07,0,{attack:.04}],
   ['sine',200,46,.18,.22,.045,{decay:5}],
   ['noise',1300,320,.07,.12,.045,{q:.3,decay:5}],
   ['triangle',520,110,.075,.06,.045]
  ],
- // Cork pop: a fast high 'pok' over a hollow ringing barrel.
+ // Cork 'POP': a round pitch-dropping pok, a hollow tube ring and a puff of air.
  pistol:[
-  ['sine',900,300,.035,.24,0,{decay:3}],
-  ['noise',950,900,.07,.07,0,{q:.08,decay:4}],
-  ['noise',3200,1500,.012,.06,0,{q:.3,decay:6}],
-  ['triangle',260,180,.04,.06,.004]
+  ['sine',1250,330,.04,.25,0,{decay:3}],
+  ['noise',1150,1100,.08,.07,0,{q:.06,decay:4}],
+  ['noise',2800,1200,.02,.05,0,{q:.6,decay:5}],
+  ['triangle',230,150,.05,.06,.004,{decay:4}]
  ],
- // Flat-topped 60 Hz-throbbing saw that lasts the whole 75 ms shot, so a burst runs together as 'brrrt'.
+ // Popper reload: the wind-up key, click-click-click, over a rising spring twang.
+ windup:[...[0,.08,.16,.24,.32,.4].flatMap((t,i)=>clicks([t],i%2?1700:2100,.14)),
+  ...[0,.08,.16,.24,.32,.4].map(t=>['noise',3600,2600,.012,.1,t+.004,{q:.12,decay:6}]),
+  ['triangle',260,520,.45,.045,0,{vib:[9,.06],decay:1.5}]],
+ // Kazoo: a nasal saw with a wobble, flat for the whole 75 ms so a burst runs together, plus tiny bubble pops.
  buzzer:[
-  ['sawtooth',210,190,.075,.15,0,{decay:0,release:.006,trem:[60,.55]}],
-  ['square',105,100,.075,.03,0,{decay:0,release:.006}],
-  ['noise',5200,1800,.025,.08,0,{decay:6}],
-  ['sine',400,95,.05,.08,0,{decay:5}]
+  ['sawtooth',300,285,.075,.12,0,{decay:0,release:.006,vib:[28,.035],trem:[60,.35]}],
+  ['square',600,585,.075,.025,0,{decay:0,release:.006}],
+  ['sine',1150,1100,.075,.04,0,{decay:0,release:.006,trem:[45,.6]}],
+  ['sine',1900,700,.012,.07,.012,{decay:5}],
+  ['sine',2400,900,.01,.05,.05,{decay:5}]
  ],
- // Wooden ratchet: four fading tooth clicks over a short body knock, all done before the clack.
+ // Gear crank: three fading tooth clicks, a plastic 'KLAK', then the suction dart's 'THUNK', all before the clack.
  ratchet:[
-  ...[0,1,2,3].map(i=>['noise',3000-i*500,2600-i*450,.014,.45*(1-i*.18),i*.018,{q:.12,decay:6}]),
-  ['noise',1900,700,.035,.08,0,{q:.14,decay:6}],
-  ['triangle',440,140,.06,.06,0,{decay:4.5}],
-  ['square',920,252,.02,.025]
+  ...[0,1,2].map(i=>['noise',3200-i*500,2700-i*450,.012,.42*(1-i*.2),i*.016,{q:.12,decay:6}]),
+  ['noise',2300,1500,.03,.14,.048,{q:.1,decay:5}],
+  ['square',820,600,.018,.03,.048],
+  ['sine',170,70,.065,.22,.05,{decay:4}],
+  ['noise',600,250,.04,.06,.05,{q:.3,decay:5}]
  ],
  clack:[['noise',2600,940,.084,.09],['triangle',695,390,.062,.066],['square',430,283,.028,.031,.038]],
  latch:[['noise',5400,2400,.034,.082],['triangle',980,1380,.049,.076],['sine',2120,2000,.053,.046,.007]],
+ // Whoopee bellows: a fluttering low 'FWUMP' and a rustle of confetti paper.
  shotgun:[
-  // Double clapper: two boards, 30 ms apart, in different registers.
-  ['noise',850,520,.05,.17,0,{q:.22,decay:6}],
-  ['noise',1700,1000,.05,.15,.03,{q:.22,decay:6}],
-  ['sine',150,38,.36,.24,0,{decay:4}],
-  ['noise',3800,300,.28,.08,.01],
-  ['sawtooth',120,50,.15,.04,.014]
+  ['noise',1200,300,.08,.14,0,{q:.5,attack:.01,decay:4}],
+  ['sawtooth',150,80,.3,.1,0,{trem:[28,.7],vib:[28,.08],decay:3,attack:.01}],
+  ['sine',120,45,.3,.22,0,{decay:4}],
+  ...crackle(14,9,.05,.42,3800,.05)
  ],
+ // Slinky 'BOIIING' (a wobbling upward spring) and the big suction dart's 'THWOP'.
  longspring:[
-  ['noise',4800,800,.08,.16,0,{decay:5}],
-  ['sine',115,32,.45,.24,0,{decay:4}],
-  ['sine',1100,280,.75,.09,.004,{vib:[17,.16],decay:4}],
-  ['triangle',540,170,.55,.06,.004,{vib:[17,.12],decay:4}],
-  ['noise',900,150,.6,.05,.04]
+  ['noise',1800,800,.02,.08,0,{q:.2}],
+  ['sine',150,460,.5,.2,0,{vib:[14,.22],decay:3}],
+  ['triangle',300,920,.4,.06,0,{vib:[14,.22],decay:4}],
+  ['sine',110,40,.25,.18,0,{decay:4}],
+  ['sine',420,110,.09,.2,.3,{decay:4}],
+  ['noise',900,300,.08,.09,.3,{q:.3,decay:5}]
  ],
  reload:[['noise',2900,540,.21,.11],['triangle',610,225,.12,.07],['square',420,160,.037,.032,.11],['square',340,120,.05,.027,.19]],
  ready:[['noise',1100,4700,.063,.089],['triangle',430,612,.074,.077],['sine',1200,1170,.104,.051,.025]],
@@ -144,7 +151,7 @@ export const cues={
 }
 
 // Cues that get a small random pitch spread so repeats don't sound machine-made.
-export const varied=['allyStep','stepWood','stepGrass','stepPlastic','land','jump','slide','punch','pistol','buzzer',
+export const varied=['allyStep','stepWood','stepGrass','stepPlastic','land','jump','slide','punch','pistol','windup','buzzer',
  'ratchet','clack','latch','shotgun','longspring','reload','nadeBounce','firecracker','puff','hurt','hit']
 
 // Ambience loops: {len s, fade s, layers}. Layers wrap past the end back to the start and beds

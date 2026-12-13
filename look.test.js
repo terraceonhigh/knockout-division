@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import * as T from './vendor/three.js'
 import {buildLevel,setupScene} from './mesh.js'
 import {makeRobot,animateRobot,makeViewModel,koPop,GUNS,NADES} from './robots.js'
-import {createFx} from './fx.js'
+import {createFx,DART_FLY,DART_STUCK} from './fx.js'
 // Small compiled-level stand-in: ground, a stacked deck with rail, walls, ramp, stairs, props, sites.
 const area=(id,x0,z0,x1,z1,y,tag,label)=>({id,x0,z0,x1,z1,y,tag,label})
 const areas=[area('a',-10,-10,10,10,0,'mid','Felt Field'),area('deck',-4,-4,4,0,2.8,'siteA','Book Bridge'),area('s0',-10,6,-4,10,0,'spawn0'),area('s1',4,-10,10,-6,0,'spawn1','Sandbox')]
@@ -78,6 +78,23 @@ test('fx pools run every effect, then clear',()=>{
  fx.applyShake(cam)
  fx.clear()
  assert.equal(fx.offset.pitch,0)
+})
+test('toy darts stick to walls up to a cap, bounce off robots, and clear on round reset',()=>{
+ const scene=new T.Scene(),fx=createFx(T,scene),a={x:0,y:1,z:0}
+ const shown=m=>{const e=new T.Matrix4(),p=new T.Vector3();let n=0;for(let i=0;i<m.count;i++){m.getMatrixAt(i,e);if(p.setFromMatrixScale(e).x>0)n++}return n}
+ const [body]=fx.root.children.filter(o=>o.isInstancedMesh&&o.count===DART_FLY+DART_STUCK)
+ for(let i=0;i<3;i++){fx.tracer(a,{x:i,y:1,z:-8},undefined,'ratchet','bot');fx.tracer(a,{x:i,y:1,z:-8},undefined,'popper',null)}
+ for(let i=0;i<30;i++)fx.update(.05)
+ assert.equal(fx.stuck(),0,'robot hits and misses do not stick')
+ assert.equal(shown(body),0,'bounced darts fall away')
+ for(let i=0;i<100;i++){fx.tracer(a,{x:i*.1,y:1,z:-5},undefined,['popper','ratchet','longspring'][i%3],'wall');if(i%10===9)fx.update(.4)}
+ fx.tracer(a,{x:0,y:1,z:-5},0xffffff,'buzzer','wall');fx.tracer(a,{x:0,y:1,z:-5},0xffffff,'clapper','wall')
+ fx.update(.4)
+ assert.equal(fx.stuck(),DART_STUCK)
+ assert.equal(shown(body),DART_STUCK,'only stuck darts stay drawn')
+ fx.clear()
+ assert.equal(fx.stuck(),0)
+ assert.equal(shown(body),0)
 })
 test('sky is a cached equirect backdrop; the yard gets a world-space sun and clouds',()=>{
  const ctx=new Proxy({},{get:(o,k)=>k in o?o[k]:()=>({addColorStop(){}})})

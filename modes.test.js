@@ -4,10 +4,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {compile,fromGrid} from './level.js'
 import {maps} from './maps.js'
-import {step,separate} from './physics.js'
+import {step,separate,WALK} from './physics.js'
 import {WEAPONS,tickWeapon,fire,punch,absorb,throwNade,stepNade,blastDamage} from './weapons.js'
 import {createAI} from './bots.js'
-import {createMode,fortSpots,hillRoute,routeClear,base,MODES,FORT_R,HILL_R,CAP,RETURN,MARCH,CARRY,carrySlow} from './modes.js'
+import {createMode,fortSpots,hillRoute,routeClear,base,MODES,FORT_R,HILL_R,CAP,RETURN,MARCH,carrySlow,objSpawns} from './modes.js'
 import {path} from './toys.js'
 
 const DEBUG=process.env.MODES_DEBUG
@@ -113,7 +113,7 @@ test('teddy: grab, carry, K.O. drops it, a teammate returns it, auto-return afte
 function robot(id,team,rng){
  const gun=['buzzer','ratchet','clapper'][Math.floor(rng()*3)],w=WEAPONS[gun]
  return {id,name:'R'+id,team,bot:true,x:0,y:0,z:0,vx:0,vy:0,vz:0,yaw:0,pitch:0,onGround:true,crouch:0,sliding:0,height:1.8,
-  hp:100,armor:0,alive:true,dead:0,kills:0,deaths:0,slot:'primary',weapons:{pistol:'popper',primary:gun,nades:['firecracker']},
+  hp:100,armor:0,alive:false,dead:0,kills:0,deaths:0,slot:'primary',weapons:{pistol:'popper',primary:gun,nades:['firecracker']},
   ammo:{popper:{mag:12,reserve:36},[gun]:{mag:w.mag,reserve:w.reserve}},cd:0,reload:0,cycle:0,recoil:{pitch:0,yaw:0},kick:0,
   firedT:9,hurtT:9,lastHurtBy:null,progress:0,teddy:null,input:{move:{x:0,z:0}}}
 }
@@ -125,11 +125,16 @@ export function play(map,mode,{seed=1,secs=120,dt=1/30,skill='contender',level=l
   buy:()=>false,say(){},
   throwNade(p,kind){const i=p.weapons.nades.indexOf(kind);if(i<0)return null;p.weapons.nades.splice(i,1);const n=throwNade(p,kind,level);nades.push(n);return n}}
  const live=()=>players.filter(p=>p.alive)
- // main.js spawnPoint, short form: the team's spawn grid, never on a robot, away from foes.
+ // main.js spawnPoint, same rules: never on a robot, out of sight of foes within 45 m, then far from foes (each point
+ // scored once; the top six refined by path). Robots start knocked out, so the opening pass places one by one.
  function spawn(p){
-  const foes=live().filter(q=>q.team!==p.team),pts=level.spawnPoints(p.team)
-  const score=s=>live().some(q=>q!==p&&d2(q,s)<2)?-1e3:Math.min(60,...foes.map(q=>dist(q,s)))+rng()*6
-  const pt=pts.reduce((a,b)=>score(b)>score(a)?b:a)
+  const pts=objSpawns(level,p.team,map,mode),others=live().filter(q=>q!==p),foes=others.filter(q=>q.team!==p.team)
+  const score=s=>{
+   if(others.some(q=>d2(q,s)<2&&Math.abs(q.y-s.y)<1.5))return -2e3+rng()
+   return (foes.some(q=>dist(q,s)<45&&level.clear(q,{...s,crouch:0}))?-1e3:0)+Math.min(60,...foes.map(q=>dist(q,s)))+rng()*6
+  }
+  const byPath=([v,s])=>v<0?v:Math.min(60,...foes.filter(q=>dist(q,s)<60).sort((a,b)=>dist(a,s)-dist(b,s)).slice(0,3).map(q=>level.pathLength(q,s)))+rng()*6
+  const pt=pts.map(s=>[score(s),s]).sort((a,b)=>b[0]-a[0]).slice(0,6).map(e=>[byPath(e),e[1]]).sort((a,b)=>b[0]-a[0])[0][1]
   Object.assign(p,{x:pt.x,y:pt.y,z:pt.z,vx:0,vy:0,vz:0,hp:100,alive:true,dead:0,onGround:true,crouch:0,height:1.8,cd:0,reload:0,
    progress:0,blind:0,recoil:{pitch:0,yaw:0},yaw:pt.yaw??0,pitch:0,anchor:null,input:{move:{x:0,z:0},yaw:pt.yaw??0,pitch:0}})
   // A fresh random primary every life, like main.js arm().
@@ -178,11 +183,25 @@ export function play(map,mode,{seed=1,secs=120,dt=1/30,skill='contender',level=l
 }
 
 const MAPS=['toybox','yard','bunk','park']
-const SECS={flags:100,hill:100,teddy:180},SEEDS={flags:[3,8],hill:[3,8],teddy:[3,8,13]}
+// The same map with the spawn sides exchanged (spawn0 <-> spawn1, tdm 0 <-> 1): each seed plays from both sides, so the
+// scores measure the map's sides rather than seed luck. Objective data keyed by room or position follows the rooms.
+const swapped=new Map()
+const lvlSwap=id=>{
+ if(!swapped.has(id)){
+  const g=maps.find(m=>m.id===id).graph
+  swapped.set(id,compile({...g,areas:g.areas.map(a=>({...a,...(a.tag==='spawn0'?{tag:'spawn1'}:a.tag==='spawn1'?{tag:'spawn0'}:{}),...(a.tdm!=null&&{tdm:1-a.tdm})}))}))
+ }
+ return swapped.get(id)
+}
+const SECS={flags:100,hill:100,teddy:240},SEEDS={flags:[3,8],hill:[3,8],teddy:[3,8,13]}
 for(const mode of ['flags','hill','teddy'])for(const map of MAPS){
- test(`${MODES[mode].short} ${map}: bots play the objective, both teams score, nobody gets stuck`,()=>{
-  const runs=SEEDS[mode].map(seed=>play(map,mode,{seed,secs:SECS[mode]}))
-  for(const t of [0,1])assert.ok(runs.some(r=>r.scores[t]>0),`team ${t} never scored: ${runs.map(r=>r.scores.join('-')).join(', ')}`)
+ test(`${MODES[mode].short} ${map}: bots play the objective from both sides, both score, neither side runs away with it`,()=>{
+  const runs=SEEDS[mode].flatMap(seed=>[false,true].map(swap=>{
+   const r=play(map,mode,{seed,secs:SECS[mode],level:swap?lvlSwap(map):lvl(map)})
+   return {...r,side:swap?[r.scores[1],r.scores[0]]:r.scores}
+  }))
+  const games=runs.map(r=>r.side.join('-')).join(', ')
+  for(const t of [0,1])assert.ok(runs.some(r=>r.side[t]>0),`side ${t} never scored: ${games}`)
   for(const r of runs){
    assert.equal(r.st.stuck,0,r.st.stuckAt.join('; '))
    assert.ok(r.st.kills>3,'they still fight')
@@ -190,8 +209,38 @@ for(const mode of ['flags','hill','teddy'])for(const map of MAPS){
   if(mode==='flags')for(const r of runs)assert.ok((r.st.events.capture0||0)+(r.st.events.capture1||0)>=2,JSON.stringify(r.st.events))
   if(mode==='hill')for(const r of runs)assert.ok(r.st.inZone/r.st.samples>.15,`only ${(100*r.st.inZone/r.st.samples).toFixed(0)}% of robots with the band`)
   if(mode==='teddy')for(const r of runs)assert.ok((r.st.events.take0||0)+(r.st.events.take1||0)>=2,JSON.stringify(r.st.events))
+  // Pooled over both sides and seeds, side 0's share of the points. Single hill and fort games snowball, so the
+  // bound is wide; over 8 seeds every map sits between 42% and 58% (blue spawned 13 m farther from the band on the
+  // Toy Box and the Backyard before the spawn rooms and routes were evened out: 28% and 27%).
+  if(mode!=='teddy'){
+   const s0=runs.reduce((a,r)=>a+r.side[0],0),s1=runs.reduce((a,r)=>a+r.side[1],0),share=s0/(s0+s1)
+   assert.ok(share>.3&&share<.7,`side 0 took ${(100*share).toFixed(0)}% of the points: ${games}`)
+  }
  })
 }
+
+// Cheap geometry checks behind the balance: both sides reach the band's starting point together, both raids run as far,
+// and every objective spawn subset keeps each team's spawn room and the same number of points.
+test('objective parity: band start reached together, teddy raids as long, even spawn subsets',()=>{
+ for(const m of maps){
+  const L=lvl(m.id),o=createMode('hill',L,{mapId:m.id})
+  const arrive=t=>{
+   const S=objSpawns(L,t,m.id,'hill')
+   return S.reduce((a,p)=>{let k=0;for(;k<30;k+=.1)if(L.pathLength(p,o.ahead(k))-HILL_R<=k*WALK)break;return a+k},0)/S.length
+  }
+  const a0=arrive(0),a1=arrive(1)
+  assert.ok(Math.abs(a0-a1)<.3,`${m.id}: the band is ${a0.toFixed(2)} s from blue, ${a1.toFixed(2)} s from red`)
+  const T=createMode('teddy',L,{mapId:m.id}).teddies
+  const raid=t=>{const S=objSpawns(L,t,m.id,'teddy');return S.reduce((a,p)=>a+L.pathLength(p,T[1-t].home),0)/S.length}
+  const r0=raid(0),r1=raid(1)
+  assert.ok(Math.abs(r0-r1)<3,`${m.id}: blue runs ${r0.toFixed(1)} m to red's teddy, red ${r1.toFixed(1)} m to blue's`)
+  for(const mode of ['flags','hill','teddy']){
+   const n=[0,1].map(t=>objSpawns(L,t,m.id,mode))
+   assert.equal(n[0].length,n[1].length,`${m.id} ${mode} spawn counts`)
+   for(const t of [0,1])assert.ok(n[t].some(p=>L.areaAt(p.x,p.y+.5,p.z)?.tag==='spawn'+t),`${m.id} ${mode} keeps spawn room ${t}`)
+  }
+ }
+})
 
 test('objective modes run on a seeded random arena',()=>{
  const level=compile(fromGrid(6,true))

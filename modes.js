@@ -45,6 +45,19 @@ export function base(level,t){
  return {x:s.reduce((v,p)=>v+p.x,0)/s.length,y:s[0].y,z:s.reduce((v,p)=>v+p.z,0)/s.length}
 }
 
+// Objective-mode spawn rooms per map and mode (all TDM spawns otherwise). The TDM side rooms sit unevenly: on the Toy
+// Box red's Spray Booth is 44 m from mid while blue's East Hinge is 58, and on the Backyard both of red's are nearer
+// than blue's. Where that tilts a mode (measured with modes.test.js play() on both spawn sides), each team keeps its
+// spawn room and one side room, picked so both run about as far to the objective (a respawn goes far from foes, so the
+// farther room counts most). Fort Flags and the Backyard's teddies play fairer with every room: there each side room
+// covers one raid lane.
+const TB=['lid','hingeW','case','glue']
+export const OBJ_SPAWNS={toybox:{hill:TB,teddy:TB},yard:{hill:['drive','gateS','porch','gutter']}}
+export function objSpawns(level,t,mapId,mode){
+ const all=level.spawnPoints(t),keep=OBJ_SPAWNS[mapId]?.[mode]
+ return keep?all.filter(p=>keep.includes(level.areaAt(p.x,p.y+.5,p.z)?.id)):all
+}
+
 // Three forts, picked from the area graph so any map works: B in mid, A on team 0's half and C on team 1's, each at
 // about the same path distance from its own base. Ground floor only, outside spawn rooms and TDM spawn clusters.
 const fortCache=new WeakMap()
@@ -85,14 +98,17 @@ export function fortSpots(level){
  return out
 }
 
-// Band Hill routes: closed loops through mid (the parade's own loop sits in team 0's spawn room). Others: a square
-// loop around the mid area's centre, as large as stays clear.
+// Band Hill routes: closed loops through mid (the parade's own loop sits in team 0's spawn room). Each is placed so the
+// loop is, on average, about as far by path from both teams' spawn points (TDM spawns spread into side rooms, unevenly),
+// and HILL_START is where the parade sets off: the metre along the loop where both teams, running from their spawns,
+// meet the moving band at the same moment. Others: a square loop around the mid area's centre, as large as stays clear.
 export const HILL_ROUTES={
- toybox:[[-1,-10],[4.4,-10],[4.4,3],[-1,3]],
- yard:[[-2,-7],[7,-7],[7,4],[-2,4]],
- bunk:[[-8,-6],[3,-6],[3,6],[-8,6]],
- park:[[-8,-10],[5,-10],[5,6],[-8,6]]
+ toybox:[[-2.5,-7.8],[2,-7.8],[2,2.7],[-2.5,2.7]],
+ yard:[[-5.1,-4.9],[2.1,-4.9],[2.1,3.9],[-5.1,3.9]],
+ bunk:[[-6.9,-6.8],[1.9,-6.8],[1.9,2.8],[-6.9,2.8]],
+ park:[[-6,-9],[7,-9],[7,7],[-6,7]]
 }
+export const HILL_START={toybox:21,yard:14,bunk:26,park:9}
 // Every point along a route stands on the same floor, clear of walls and props by `r`.
 export function routeClear(level,pts,r=.6){
  const P=path(pts),at={x:0,z:0},y=level.groundAt(pts[0][0],pts[0][1],50,.05)
@@ -109,9 +125,13 @@ export function hillRoute(level,mapId){
  return [[c.x-1,c.z-1],[c.x+1,c.z-1],[c.x+1,c.z+1],[c.x-1,c.z+1]]
 }
 
-// Steal the Teddy: each teddy sits in the middle of its team's spawn room (the spawn grid leaves that spot empty).
-function home(level,t){
- const b=base(level,t)
+// Steal the Teddy: each teddy sits in the middle of its team's spawn room (the spawn grid leaves that spot empty), or
+// at TEDDY_HOMES[map][spawn room]. On the Bunk Room blue's stand sits at the back of its room and red's at the front,
+// on the Park blue's at the back: from the centres red's raid ran 5 m shorter, and red won most captures.
+export const TEDDY_HOMES={bunk:{rug:[0,39],closet:[0,-36]},park:{gate:[0,43]}}
+function home(level,t,mapId){
+ const b=base(level,t),o=TEDDY_HOMES[mapId]?.[level.areas.find(a=>a.tag==='spawn'+t)?.id]
+ if(o)return {x:o[0],y:level.groundAt(o[0],o[1],b.y+.3,.05),z:o[1]}
  for(let r=0;r<=4;r+=.5)for(let k=0;k<(r?12:1);k++){
   const x=b.x+Math.cos(k*Math.PI/6)*r,z=b.z+Math.sin(k*Math.PI/6)*r
   if(clearDisc(level,x,b.y,z,.6))return {x,y:level.groundAt(x,z,b.y+.3,.05),z}
@@ -156,10 +176,10 @@ export function createMode(mode,level,{mapId=null}={}){
   obj.route=pts
   obj.hill={x:pts[0][0],y,z:pts[0][1],yaw:0,r:HILL_R,s:0,owner:null,contested:false,count:[0,0]}
   const place=s=>{route.at(s,at);Object.assign(obj.hill,{x:at.x,z:at.z,yaw:at.yaw,s})}
-  // The parade starts where both bases are equally far away (by path), so the first fight is fair.
+  // The parade starts where both teams reach it together (HILL_START), else where both bases are equally far away.
   const b0=base(level,0),b1=base(level,1)
-  let s0=0,top=Infinity
-  for(let s=0;s<route.total;s+=2){route.at(s,at);const q={x:at.x,y,z:at.z},v=Math.abs(level.pathLength(b0,q)-level.pathLength(b1,q));if(v<top){top=v;s0=s}}
+  let s0=HILL_START[mapId]??0,top=mapId in HILL_START?-1:Infinity
+  for(let s=0;top>=0&&s<route.total;s+=2){route.at(s,at);const q={x:at.x,y,z:at.z},v=Math.abs(level.pathLength(b0,q)-level.pathLength(b1,q));if(v<top){top=v;s0=s}}
   place(s0)
   // Where the drum major will be `ahead` seconds from now (bots walk to meet the band).
   obj.ahead=(sec,out={})=>{route.at(obj.hill.s+sec*MARCH,at);return Object.assign(out,{x:at.x,y,z:at.z})}
@@ -175,7 +195,7 @@ export function createMode(mode,level,{mapId=null}={}){
    return ev
   }
  }else{
-  obj.teddies=[0,1].map(t=>{const h=home(level,t);return {team:t,home:h,x:h.x,y:h.y,z:h.z,state:'home',carrier:null,t:0}})
+  obj.teddies=[0,1].map(t=>{const h=home(level,t,mapId);return {team:t,home:h,x:h.x,y:h.y,z:h.z,state:'home',carrier:null,t:0}})
   const reset=T=>Object.assign(T,{x:T.home.x,y:T.home.y,z:T.home.z,state:'home',carrier:null,t:0})
   // A K.O. drops it at the carrier's feet, on the floor below (a carrier K.O.'d mid-jump still drops it on the ground).
   // There is no manual drop.

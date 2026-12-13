@@ -165,8 +165,8 @@ test('DE: the bomb drops where the carrier dies and an attacker picks it up',()=
  assert.equal(def2.hasBomb,false,'defenders cannot pick it up')
  Object.assign(def2,{x:spot.x+8});Object.assign(mate,{x:spot.x+.5,z:spot.z});tick(DT)
  assert.equal(mate.hasBomb,true);assert.equal(bomb.state,'carried');assert.equal(bomb.carrier,mate.id)
- hudView(0);mate.x+=20;me.hasBomb=true;mate.hasBomb=false;bomb.carrier=me.id;dropBomb(me,true)
- assert.equal(bomb.state,'dropped');tick(DT);assert.equal(me.hasBomb,false,'no instant re-pickup after G')
+ hudView(0);mate.x+=20;me.hasBomb=true;mate.hasBomb=false;bomb.carrier=me.id;window.onkeydown({code:'KeyH'});window.onkeydown({code:'KeyG'})
+ assert.equal(me.hasBomb,true,'no key drops the bomb')
 `))
 
 test('weapon damage, headshot multiplier, armor and the KO banner',()=>simulate(`
@@ -407,17 +407,15 @@ test('band hill: the band marches the hill loop, its drum major is the hill',()=
  assert.ok(bad.length===0,bad.join())
 `))
 
-test('steal the teddy: grab, H drops it, K.O. drops it, score at your stand',()=>simulate(`
+test('steal the teddy: grab, run slower, K.O. drops it, score at your stand',()=>simulate(`
  els.teddy.onclick();start();${FREEZE}${SOLO}
  ${RECORD}
  const [mine,theirs]=obj.teddies
  Object.assign(me,{x:theirs.x,y:theirs.y,z:theirs.z});tick(DT)
  assert.equal(me.teddy,1);assert.equal(theirs.state,'carried');assert.equal(banner.text,'YOU HAVE THEIR TEDDY');assert.ok(heard.includes('bombPickup'))
- assert.equal(hudView(0).prompt,'BRING IT HOME · H TO DROP')
+ assert.equal(hudView(0).prompt,'BRING IT HOME')
  keys.KeyW=true;playerInput(DT);tick(DT);assert.ok(Math.abs(Math.hypot(me.input.move.x,me.input.move.z)-.85)<1e-6,'carriers run slower');keys.KeyW=false
- window.onkeydown({code:'KeyH'});assert.equal(me.teddy,null);assert.equal(theirs.state,'dropped')
- for(let i=0;i<60*1.3;i++)tick(DT)
- Object.assign(me,{x:theirs.x,y:theirs.y,z:theirs.z});tick(DT);assert.equal(me.teddy,1)
+ window.onkeydown({code:'KeyH'});window.onkeydown({code:'KeyG'});assert.equal(me.teddy,1,'no key drops the teddy')
  me.shield=0;hurt(me,999,players[6],'buzzer');assert.equal(theirs.state,'dropped');assert.equal(banner.text,'THEIR TEDDY DROPPED')
  for(let i=0;i<60*3.2;i++)tick(DT)
  assert.ok(me.alive);Object.assign(me,{x:theirs.x,y:theirs.y,z:theirs.z});tick(DT);assert.equal(me.teddy,1)

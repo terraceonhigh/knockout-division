@@ -175,19 +175,15 @@ export function createMode(mode,level,{mapId=null}={}){
    return ev
   }
  }else{
-  obj.teddies=[0,1].map(t=>{const h=home(level,t);return {team:t,home:h,x:h.x,y:h.y,z:h.z,state:'home',carrier:null,t:0,lock:null}})
-  const reset=T=>Object.assign(T,{x:T.home.x,y:T.home.y,z:T.home.z,state:'home',carrier:null,t:0,lock:null})
-  // Drops at the carrier's feet, on the floor below (a carrier K.O.'d mid-jump still drops it on the ground).
-  obj.drop=(p,thrown=false,now=0)=>{
+  obj.teddies=[0,1].map(t=>{const h=home(level,t);return {team:t,home:h,x:h.x,y:h.y,z:h.z,state:'home',carrier:null,t:0}})
+  const reset=T=>Object.assign(T,{x:T.home.x,y:T.home.y,z:T.home.z,state:'home',carrier:null,t:0})
+  // A K.O. drops it at the carrier's feet, on the floor below (a carrier K.O.'d mid-jump still drops it on the ground).
+  // There is no manual drop.
+  obj.drop=p=>{
    const T=obj.teddies.find(T=>T.carrier===p.id)
    if(!T)return null
-   let x=p.x,z=p.z
-   if(thrown){
-    const tx=p.x+Math.sin(p.yaw)*1.3,tz=p.z-Math.cos(p.yaw)*1.3,g=level.groundAt(tx,tz,p.y+.3)
-    if(g>-Infinity&&level.ray({x:p.x,y:p.y+1,z:p.z},{x:tx,y:g+.3,z:tz})>=1){x=tx;z=tz}
-   }
-   const g=level.groundAt(x,z,p.y+.1,.05)
-   Object.assign(T,{x,y:g>-Infinity?g:level.areaAt(x,p.y,z)?.y??p.y,z,state:'dropped',carrier:null,t:0,lock:thrown?{id:p.id,t:1.2}:null})
+   const g=level.groundAt(p.x,p.z,p.y+.1,.05)
+   Object.assign(T,{x:p.x,y:g>-Infinity?g:level.areaAt(p.x,p.y,p.z)?.y??p.y,z:p.z,state:'dropped',carrier:null,t:0})
    p.teddy=null
    return T
   }
@@ -201,14 +197,13 @@ export function createMode(mode,level,{mapId=null}={}){
     }
     if(T.state==='dropped'){
      T.t+=dt
-     if(T.lock&&(T.lock.t-=dt)<=0)T.lock=null
      if(T.t>=RETURN){reset(T);ev.push({type:'return',teddy:T,p:null});continue}
     }
     if(T.state==='carried')continue
     for(const p of players){
      if(p.alive===false||d2(p,T)>=TOUCH||Math.abs(p.y-T.y)>=1.5)continue
-     if(p.team!==T.team&&p.teddy==null&&T.lock?.id!==p.id){
-      T.state='carried';T.carrier=p.id;T.t=0;T.lock=null;p.teddy=T.team
+     if(p.team!==T.team&&p.teddy==null){
+      T.state='carried';T.carrier=p.id;T.t=0;p.teddy=T.team
       ev.push({type:'take',teddy:T,p});break
      }
      if(p.team===T.team&&T.state==='dropped'){reset(T);ev.push({type:'return',teddy:T,p});break}

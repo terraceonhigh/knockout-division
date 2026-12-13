@@ -170,3 +170,18 @@ test('landmark decor stays inside its collision box below 2.6 m and fills it',()
   }
  }
 })
+// Two rooms' walls in the same space z-fight (Mission Control's west wall did). wallFaces gives each its own half.
+import {wallFaces} from './mesh.js'
+import {compile} from './level.js'
+import {maps} from './maps.js'
+test('walls of neighbouring rooms never overlap once each draws its own face',()=>{
+ for(const m of maps){
+  const lv=compile(m.graph),f=wallFaces(lv.boxes,lv.areas),W=lv.boxes.filter(b=>b.kind==='wall').map(b=>[f.get(b)||b,b.area])
+  for(let i=0;i<W.length;i++)for(let j=i+1;j<W.length;j++){
+   const [p,ap]=W[i],[q,aq]=W[j];if(ap===aq)continue
+   const thin=b=>b.x1-b.x0<b.z1-b.z0;if(thin(p)!==thin(q))continue // perpendicular corners only touch
+   const o=(a,b,c,d)=>Math.min(b,d)-Math.max(a,c)
+   assert.ok(!(o(p.x0,p.x1,q.x0,q.x1)>.05&&o(p.z0,p.z1,q.z0,q.z1)>.05&&o(p.y0,p.y1,q.y0,q.y1)>.05),`${m.id}: walls overlap at ${p.x0},${p.z0}`)
+  }
+ }
+})

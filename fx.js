@@ -1,12 +1,13 @@
 // Pooled comic effects: tracers, toy projectiles (foam and suction darts that stick, bubbles, pom-poms), sparks/confetti, talc smoke, booms, onomatopoeia sprites, camera shake.
 import {toon,inkMat,geo,canvas} from './mesh.js'
+import {ACCENTS} from './robots.js'
 const CONFETTI=[0xff5037,0xffcf3c,0x2f7fe0,0x2fa860,0xff8fa8,0x9a52d0,0xffffff]
 const rand=(a,b)=>a+Math.random()*(b-a)
-// Toy blaster projectiles by weapon id: darts fly the hitscan path then stick to walls (or bounce off robots);
+// Toy blaster projectiles by weapon id, in the gun's accent colour: darts fly the hitscan path then stick to walls (or bounce off robots);
 // bubbles and pom-poms just fly. speed m/s, but every flight lasts at most FLIGHT s so hits never lag far.
-export const DARTS={popper:{body:0x2f7fe0,tip:0xff8a1f,len:.2,r:.034,speed:70,cup:false},
- ratchet:{body:0x2fa860,tip:0xff8a1f,len:.28,r:.027,speed:90,cup:true},
- longspring:{body:0xffcf3c,tip:0xff8a1f,len:.5,r:.042,speed:110,cup:true}}
+export const DARTS={popper:{body:ACCENTS.popper,tip:0xff8a1f,len:.2,r:.034,speed:70,cup:false},
+ ratchet:{body:ACCENTS.ratchet,tip:0xff8a1f,len:.28,r:.027,speed:90,cup:true},
+ longspring:{body:ACCENTS.longspring,tip:0xff8a1f,len:.5,r:.042,speed:110,cup:true}}
 export const DART_FLY=24,DART_STUCK=48
 const FLIGHT=.3
 export function createFx(T,scene,camera=null){
@@ -69,7 +70,7 @@ export function createFx(T,scene,camera=null){
    for(let j=0;j<3;j++){
     const o=bs[bbq];bbq=(bbq+1)%bs.length
     launch(o,a,b,40);o.a.addScaledVector(o.d,-j*.3);o.t=-j*.02;o.s=rand(.05,.1);o.on=1
-    bubbles.setColorAt(o.i,C.set(j%2?0xbfe9ff:0xf4d8ff))
+    bubbles.setColorAt(o.i,C.set(j%2?0xb4f0ec:0xeafffd))
    }
    bubbles.instanceColor.needsUpdate=true
   }else if(kind==='clapper'){
@@ -120,7 +121,7 @@ export function createFx(T,scene,camera=null){
  }
  // kind: weapon id. Bubbles pop and confetti flutters in `color` (the shooter's); everything else sparks.
  function impact(point,color=0xffe08a,kind=null){
-  if(kind==='buzzer'){spray(point,6,3,[color,0xffffff,0xbfe9ff],{life:.25,size:.035,g:2});puff(point,.14,.25,{grow:.5,rise:0,ink:false});return}
+  if(kind==='buzzer'){spray(point,6,3,[color,0xffffff,0xb4f0ec],{life:.25,size:.035,g:2});puff(point,.14,.25,{grow:.5,rise:0,ink:false});return}
   if(kind==='clapper'){spray(point,6,3.5,[color,...CONFETTI],{life:.9,size:.06,g:4,drag:2.5,flat:true});return}
   spray(point,7,4.5,[color,0xffffff,0xffcf3c],{life:.28,size:.045,g:9})
   puff(point,.18,.45,{grow:1.2,rise:.4,ink:false})

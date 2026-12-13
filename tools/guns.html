@@ -18,30 +18,37 @@ label{font-weight:700}
 <div class="grid" id="grid"></div>
 </main>
 <script type="module">
-// Dev-only (not shipped in Knockout.html). ?color=f23222 sets the tint; ?id=ratchet shows one weapon.
+// Dev-only (not shipped in Knockout.html). ?color=f23222 sets the tint; ?id=ratchet shows one weapon;
+// ?fit=same draws every card at one scale (compare lengths);
+// ?view=34 turns each model to a three-quarter view (from above, front-left) instead of the flat side profile.
 import * as T from '../vendor/three.js'
 import {makeGun,GUNS,NADES} from '../robots.js'
 import {setupScene} from '../mesh.js'
 import {WEAPONS} from '../weapons.js'
 const q=new URLSearchParams(location.search),grid=document.getElementById('grid'),pick=document.getElementById('col')
 if(q.get('color'))pick.value='#'+q.get('color')
-const ids=q.get('id')?[q.get('id')]:[...GUNS,...NADES]
+const ids=q.get('id')?q.get('id').split(','):[...GUNS,...NADES],view=q.get('view'),same=q.get('fit')==='same'
 const cards=ids.map(id=>{
  const W=WEAPONS[id]||{name:id},f=document.createElement('figure'),c=document.createElement('canvas')
- f.innerHTML=`<figcaption>${W.name}<small>${W.slot==='nade'?'throwable':W.slot}${W.price?' · $'+W.price.toLocaleString():' · free'}</small></figcaption>`
+ f.innerHTML=`<figcaption>${W.name}<small>${W.slot==='nade'?'throwable':W.slot}${W.price?' · $'+W.price.toLocaleString():' · free'} · <span class="tris"></span></small></figcaption>`
  f.prepend(c);grid.append(f)
  const r=new T.WebGLRenderer({canvas:c,antialias:true,alpha:true,preserveDrawingBuffer:true});r.setPixelRatio(2)
  return {id,c,r}
 })
 function draw(){
  const color=parseInt(pick.value.slice(1),16)
+ let fit=0
  for(const {id,c,r} of cards){
   const scene=new T.Scene();setupScene(T,scene,'toybox');scene.background=null;scene.fog=null
   const g=makeGun(T,id,color).group.clone();scene.add(g)
   g.rotation.y=-Math.PI/2 // muzzle (-z) to screen right when seen from +z
+  if(view==='34'){g.rotation.y=-Math.PI/2-.55;g.rotation.x=.38;g.updateMatrixWorld(true)}
+  let tris=0;g.traverse(o=>{if(o.isMesh)tris+=(o.geometry.index?o.geometry.index.count:o.geometry.attributes.position.count)/3})
+  c.parentNode.querySelector('.tris').textContent=tris+' tris'
   const box=new T.Box3().setFromObject(g),s=box.getSize(new T.Vector3()),m=box.getCenter(new T.Vector3())
   const w=c.clientWidth,h=c.clientHeight;r.setSize(w,h,false)
-  const half=Math.max(s.x/2*1.18,s.y/2*1.18*w/h),cam=new T.OrthographicCamera(-half,half,half*h/w,-half*h/w,.01,50)
+  const half=same?(fit||=Math.max(...cards.map(k=>{const b=new T.Box3().setFromObject(makeGun(T,k.id,color).group),z=b.getSize(new T.Vector3());return Math.max(z.z/2*1.18,z.y/2*1.18*w/h)})))
+   :Math.max(s.x/2*1.18,s.y/2*1.18*w/h),cam=new T.OrthographicCamera(-half,half,half*h/w,-half*h/w,.01,50)
   cam.position.set(m.x,m.y,m.z+10);cam.lookAt(m);r.render(scene,cam)
  }
  window.ready=true

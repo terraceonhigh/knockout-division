@@ -198,7 +198,9 @@ test('a quick punch (middle click) from the pistol hits, never fires the gun, an
  window.onmouseup({button:1})
  for(let n=0;n<40;n++)tick(DT)
  assert.equal(me.punchT,0);draw(0,.016);assert.equal(vm.weapon,'popper','back to the pistol')
- me.weapons.nades=['firecracker'];window.onkeydown({code:'Digit3'});assert.equal(me.slot,'nade','3 is the nade now')
+ me.weapons.nades=['firecracker'];window.onkeydown({code:'Digit3'});assert.equal(me.slot,'pistol','3 does nothing: no nade slot')
+ me.cd=0;window.onkeydown({code:'KeyG'});window.onkeyup({code:'KeyG'})
+ assert.deepEqual(me.weapons.nades,[],'G throws the nade');assert.equal(nades.length,1);assert.equal(me.slot,'pistol','without switching weapons')
 `))
 
 test('Ratchet needs fresh presses and plays each cycle cue once',()=>simulate(`

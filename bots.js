@@ -832,7 +832,7 @@ export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
   }
   // Flashcaps only for the players the plans have throwing them: two entry flashers, one retake flasher.
   const i=world.players.filter(q=>q.team===p.team).sort((a,b)=>a.id-b.id).indexOf(p),flash=i<(att?2:1)
-  if(!eco)list.push('armor',...(att?[flash&&'flashcap',i<3&&'talc','firecracker']:['firecracker',flash&&'flashcap','kit']).filter(Boolean))
+  if(!eco)list.push('armor',...(att?[flash&&'flashcap',i<3&&'talc','firecracker']:[flash&&'flashcap','firecracker','kit']).filter(Boolean))
   else if(cash>=850&&flash)list.push('flashcap')
   for(const id of list)world.buy(p,id)
  }

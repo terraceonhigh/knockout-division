@@ -292,4 +292,169 @@ const park={name:'Playground',theme:'yard',wall:3.6,
   P('pot',-31.5,20,.9,.9,1),P('pot',31.5,20,.9,.9,1),P('plank',-18,5.6,3,.5,1.2),P('plank',18,.4,3,.5,1.2),
  ]}
 
-export const maps=[{id:'toybox',name:'Toy Box',graph:toybox},{id:'yard',name:'Backyard',graph:yard},{id:'bunk',name:'Bunk Room',graph:bunk},{id:'park',name:'Playground',graph:park}]
+// The toy factory where the robots are made: every round is "quality testing". Three lanes: the Parts Warehouse to A,
+// the QC Lane into the Assembly Hall (mid), and the Conveyor Line to B, whose belt runs toward B (fast one way; the
+// walkway beside it is the way back). A catwalk crosses over the hall's north side: the Loading Ramp climbs to it from
+// the Shrink-Wrap Tunnel, and it drops into the hall, the Primer Hall and the Paint Shop. A: Paint Shop (spray arms,
+// a half-painted giant robot, drying racks). B: Packing Room (stacked toy totes, giant tape gun, shrink-wrap tunnel).
+// Walls: corrugated steel everywhere (blue on the attackers' side, grey in the neutral middle, primer grey splashed
+// with paint around A), cardboard around B. Floors are concrete greys, warmer near the sites.
+const FAC_CONC=0xb9c3cf,FAC_BLUE=0x5b84b8,FAC_GREY=0x8d96a0,FAC_HAZ=0xffc61a
+const factory={name:'Toy Factory',theme:'toybox',wall:3.6,backdrop:'factory',
+ areas:[
+  A('dock','Loading Dock',-12,30,12,40,{tag:'spawn0',deco:{floor:FAC_CONC,wall:'corrugated',accent:FAC_BLUE,paint:{color:0x3d4a5c,frac:.3},stripes:FAC_HAZ}}),
+  A('bayW','Truck Bay',-26,30,-12,36,{tdm:0,deco:{floor:FAC_CONC,wall:'corrugated',accent:FAC_BLUE}}),
+  A('bayE','Pallet Bay',12,30,28,36,{tdm:0,deco:{floor:FAC_CONC,wall:'corrugated',accent:FAC_BLUE}}),
+  A('parts','Parts Warehouse',-34,-8,-26,36,{deco:{floor:0xc4cbd6,wall:'corrugated',accent:0x3d6fae}}),
+  A('belt','Conveyor Line',28,-6,36,36,{belt:{dir:'z-',speed:3.5,x0:32.4,z0:-6,x1:35.4,z1:33},deco:{floor:0xaab3c0,wall:'corrugated',accent:0x6b7f99,paint:{color:FAC_HAZ,frac:.12,from:0,to:1}}}),
+  A('qc','QC Lane',-6,4,0,30,{deco:{floor:0xd4dbe4,wall:'corrugated',accent:FAC_GREY,paint:{color:0x2fa860,frac:.22,from:0,to:1}}}),
+  A('hall','Assembly Hall',-10,-12,10,4,{tag:'mid',deco:{floor:FAC_CONC,wall:'corrugated',accent:FAC_GREY,paint:{color:0x5d6675,frac:.3},stripes:FAC_HAZ,track:false}}),
+  A('catwalk','Catwalk',-34,-12,10,-8,{y:UP,rail:true,deco:{slab:'catwalk',rail:'safety',posts:false}}),
+  A('primer','Primer Hall',-26,-8,-10,-2,{deco:{floor:0xd8d2cf,wall:'corrugated',accent:0x9aa3ad,paint:{color:0xff6fae,frac:.45,from:.15,to:.7}}}),
+  A('wrap','Shrink-Wrap Tunnel',10,-12,22,-4,{deco:{floor:0xd9cdb5,wall:'cardboard',paint:{color:0xcfefff,frac:.5,from:.4,to:1}}}),
+  A('paint','Paint Shop',-38,-30,-22,-8,{tag:'siteA',deco:{floor:0xefe6ea,wall:'corrugated',accent:0x8a93a3,paint:{color:0xff6fae,frac:.6,from:0,to:1}}}),
+  A('pack','Packing Room',22,-30,38,-6,{tag:'siteB',deco:{floor:0xdccaa6,wall:'cardboard'}}),
+  A('dry','Drying Room',-22,-38,-8,-26,{tdm:1,deco:{floor:0xe6e0e6,wall:'corrugated',accent:0x8a93a3,paint:{color:0x62dbff,frac:.5,from:0,to:1}}}),
+  A('tape','Tape Room',8,-38,22,-26,{tdm:1,deco:{floor:0xd4c4a4,wall:'cardboard'}}),
+  A('service','Service Corridor',1,-34,8,-12,{deco:{floor:FAC_CONC,wall:'corrugated',accent:FAC_GREY,paint:{color:0x5d6675,frac:.3},stripes:FAC_HAZ}}),
+  A('line','Robot Line',-8,-44,8,-34,{tag:'spawn1',deco:{floor:0xc9d3e0,wall:'corrugated',accent:0x2f6fb5,paint:{color:0xe8402f,frac:.25}}}),
+ ],
+ links:[
+  L('dock','bayW','open',-12,31,-12,35),
+  L('dock','bayE','open',12,31,12,35),
+  L('bayW','parts','open',-26,30.5,-26,35.5),
+  L('bayE','belt','open',28,30.5,28,35.5),
+  L('dock','qc','open',-5.5,30,-.5,30),
+  L('qc','hall','open',-5.5,4,-.5,4),
+  L('parts','paint','open',-33,-8,-27,-8),
+  L('parts','primer','open',-26,-7,-26,-3),
+  L('primer','paint','open',-25.5,-8,-22.5,-8),
+  L('primer','hall','open',-10,-7,-10,-3),
+  L('belt','pack','open',31.6,-6,35.6,-6),
+  L('hall','wrap','door',10,-7,10,-5),
+  L('wrap','pack','door',22,-8,22,-6),
+  L('wrap','catwalk','ramp',10,-12,16,-8,{label:'Loading Ramp',look:'steelramp'}),
+  L('catwalk','paint','drop',-33,-12,-23,-12),
+  L('catwalk','primer','drop',-20,-8,-12,-8),
+  L('catwalk','hall','drop',-8,-8,-2,-8),
+  L('hall','service','open',4.5,-12,7.5,-12),
+  L('service','catwalk','stairs',1,-18,4,-12,{label:'Service Stairs',look:'steelstairs'}),
+  L('service','line','open',3.5,-34,7.5,-34),
+  L('line','dry','open',-8,-37.5,-8,-34.5),
+  L('dry','paint','open',-22,-29.5,-22,-26.5),
+  L('line','tape','open',8,-37.5,8,-34.5),
+  L('tape','pack','open',22,-29.5,22,-26.5),
+ ],
+ props:[
+  // Mid: the moulding press in the hall's south-east corner (its ram moves inside the box: decoration only).
+  P('press',7.5,1.5,5,5,7),P('partcrate',-7.5,2.5,1.6,1.6,1.1),P('partsbin',-5,-2,.9,.9,4.5),P('partsbin',4,-3,.9,.9,4.5),
+  // A: Paint Shop.
+  P('paintbot',-35.5,-27.5,5,5,6.5),P('sprayarm',-31,-28.8,1.6,1.6,4.6),P('sprayarm',-36.6,-21.5,1.6,1.6,4.6),
+  P('paintrack',-37.3,-16,1.2,5,3),P('paintvat',-26,-27,1.6,1.6,1.2),
+  P('paintcan',-24.6,-15,1.4,1.4,1.4,{color:0xff6fae}),P('paintcan',-33.8,-14,1.4,1.4,1.2,{color:0x62dbff}),
+  P('splat',-25.8,-21,3,2.2,.02,{color:0xff6fae}),P('splat',-32.5,-23.5,2,1.8,.02,{color:0x62dbff}),
+  P('splat',-25.5,-11,1.6,1.2,.02,{color:0xffc61a}),P('splat',-15,-5.5,2.2,1.6,.02,{color:0xff6fae}),
+  // B: Packing Room.
+  P('boxwall',36.25,-18,2.9,16,5.5),P('tapegun',25.5,-28.6,3.4,1.6,2.4),P('boxstack',26.5,-9.8,1.8,1.8,1.8),P('boxstack',35.5,-28.3,2,2,2),
+  P('boxstack',33.5,-24.5,1.8,1.8,1.8),P('boxstack',26.5,-25,1.6,1.6,1.2),
+  P('wraptunnel',18.9,-8,5.8,6,1.2,{y:2.6,ghost:true}),
+  // Lanes and back rooms.
+  P('qcstamp',-4.95,17,1.1,5,3.6),P('rejectbin',-1,10,1.4,1.4,1.1),
+  P('shelf',-33.05,24,1.3,6,3.2),P('shelf',-33.05,12,1.3,6,3.2),P('shelf',-33.05,0,1.3,6,3.2),
+  P('paintrack',-15,-37.25,6,.9,3),P('boxstack',20.6,-36.8,1.8,1.8,1.8),
+  P('truck',-8.5,38.6,3.4,1.6,1.6),P('truck',8.5,38.6,3.4,1.6,1.6),P('partcrate',-18,-2.7,1.6,1.2,1),
+  // Robot Line: a rack of finished robots along the defenders' back wall.
+  P('paintrack',0,-43.3,8,1.2,3,{done:true}),
+ ]}
+
+// A fold-out die-cast car town playset on the play-mat floor. A: Fire Station (engine bay under the Hose Loft, the
+// ladder truck ramps up to the loft, the pole drops back down). B: Car Park (ground floor under the roof deck, a car
+// lift and a straight ramp up, a drop back down). Mid is the Roundabout with the Overpass over it, from the On-Ramp to
+// the fire station roof. Lanes: the Highway (toll gate), the Mountain Tunnel and Main Street.
+const TOWN_ROAD=0x7d8494,TOWN_ROCK=0x9a8676
+const town={name:'Playset Town',theme:'toybox',wall:3.6,
+ areas:[
+  A('depot','Bus Depot',-10,32,10,42,{tag:'spawn0',deco:{floor:0xd9d4c7,wall:'letters',paint:{color:0xf2b51c,frac:.3,from:0,to:1}}}),
+  A('lotW','Car Lot',-30,32,-10,38,{tdm:0,deco:{floor:TOWN_ROAD}}),
+  A('lotE','Petrol Station',10,32,30,38,{tdm:0,deco:{floor:0xd9d4c7,paint:{color:0x2fa860,frac:.3,from:0,to:1}}}),
+  A('highway','Highway',-38,-6,-30,38,{deco:{floor:TOWN_ROAD,wall:'domino'}}),
+  A('mtnRd','Mountain Road',30,20,38,38,{deco:{floor:TOWN_ROAD,paint:{color:TOWN_ROCK,frac:.45,from:0,to:1}}}),
+  A('tunnel','Mountain Tunnel',30,-8,38,20,{roof:3.4,deco:{floor:TOWN_ROAD,roof:'tunnel',paint:{color:TOWN_ROCK,frac:1,from:0,to:1}}}),
+  A('main','Main Street',1,4,7,32,{deco:{floor:TOWN_ROAD,wall:'wallpaper',accent:0x2f7fe0}}),
+  A('round','Roundabout',-8,-14,8,4,{tag:'mid',deco:{floor:TOWN_ROAD,track:false}}),
+  A('overpass','Overpass',-24,-14,8,-10,{y:UP,rail:true,deco:{floor:TOWN_ROAD,slab:'slab',accent:0x2f7fe0}}),
+  A('fireLane','Fire Lane',-24,-14,-8,-6,{deco:{floor:TOWN_ROAD,wall:'brick'}}),
+  A('fire','Fire Station',-38,-22,-24,-6,{tag:'siteA',deco:{floor:0xefc2b0,wall:'brick'}}),
+  A('bay','Engine Bay',-38,-32,-24,-22,{deco:{floor:0xd6cfc6,wall:'brick'}}),
+  A('loft','Hose Loft',-38,-32,-32,-22,{y:UP,rail:true,deco:{floor:0xb8432f,slab:'slab',accent:0xd8241c}}),
+  A('dispatch','Dispatch Yard',-24,-40,-10,-28,{tdm:1,deco:{floor:0xe6d9cf,wall:'brick'}}),
+  A('alley','Back Alley',-8,-36,-3,-14,{deco:{wall:'domino'}}),
+  A('hall','Town Hall',-10,-46,10,-36,{tag:'spawn1',deco:{floor:0xe9e2d4}}),
+  A('busStop','Bus Stop',8,-14,24,-4,{deco:{floor:TOWN_ROAD}}),
+  A('garage','Repair Shop',10,-44,24,-30,{tdm:1,deco:{floor:0xc4cad4,paint:{color:0x8d96a0,frac:.35,from:0,to:1},stripes:0xffd23f}}),
+  A('park','Car Park',24,-28,40,-8,{tag:'siteB',deco:{floor:0xb9c3cf,paint:{color:0x9aa3b0,frac:.4,from:0,to:1},stripes:0xffd23f}}),
+  A('under','Ground Floor',24,-36,40,-28,{deco:{floor:0xa9b2bf,paint:{color:0x9aa3b0,frac:.4,from:0,to:1},stripes:0xffd23f}}),
+  A('deck','Car Park Roof',24,-36,40,-28,{y:UP,rail:true,deco:{floor:0x8d96a6,slab:'slab',accent:0xffd23f}}),
+ ],
+ links:[
+  L('depot','lotW','open',-10,32.5,-10,37.5),
+  L('depot','lotE','open',10,32.5,10,37.5),
+  L('depot','main','open',1.5,32,6.5,32),
+  L('lotW','highway','open',-30,32.5,-30,37.5),
+  L('lotE','mtnRd','open',30,32.5,30,37.5),
+  L('mtnRd','tunnel','open',30.5,20,37.5,20),
+  L('highway','fire','open',-37.5,-6,-30.5,-6),
+  L('tunnel','park','open',30.5,-8,37.5,-8),
+  L('main','round','open',1.5,4,6.5,4),
+  L('busStop','overpass','ramp',8,-14,14,-10,{label:'On-Ramp'}),
+  L('overpass','fire','drop',-24,-13.5,-24,-10.5),
+  L('overpass','fireLane','drop',-20,-10,-12,-10),
+  L('fireLane','round','open',-8,-13.5,-8,-6.5),
+  L('fireLane','fire','open',-24,-9.5,-24,-6.5),
+  L('fire','loft','ramp',-37.6,-22,-35.2,-15,{label:'Ladder Truck',look:'ladder'}),
+  L('loft','bay','drop',-32,-27,-32,-24,{label:'Fire Pole'}),
+  L('bay','fire','open',-32.6,-22,-24.5,-22),
+  L('bay','dispatch','open',-24,-31.5,-24,-28.5),
+  L('dispatch','hall','open',-10,-39.5,-10,-36.5),
+  L('alley','hall','open',-7.5,-36,-3.5,-36),
+  L('alley','round','open',-7.5,-14,-3.5,-14),
+  L('round','busStop','open',8,-8.5,8,-4.5),
+  L('busStop','park','open',24,-13.5,24,-9.5),
+  L('hall','garage','open',10,-40.5,10,-36.5),
+  L('garage','under','open',24,-35.5,24,-31.5),
+  L('under','park','open',27.4,-28,32.4,-28),
+  L('park','deck','ramp',24.3,-28,26.9,-21,{label:'Car Park Ramp'}),
+  L('park','deck','lift',36.6,-28,39.6,-25,{label:'Car Lift'}),
+  L('deck','park','drop',33,-28,36,-28),
+ ],
+ props:[
+  // A parapet along the open side of the car-park ramp's upper half, so nobody walks off its top edge sideways.
+  P('abutment',27.15,-26,.5,4,4.4,{color:0xc4cad4}),
+  // Spawns and lots: a bus at the depot, cars nosed in along the lot, pumps at the petrol station.
+  P('bus',8.6,39,2.2,5.6,2.4),P('bays',-27,37.3,5.2,1.2,.02,{flip:true}),P('bays',-13,37.3,5.2,1.2,.02,{flip:true}),
+  P('car',-26.5,37,2.4,1.3,1,{color:0x1f8be0}),P('car',-14.2,37,2.4,1.3,1,{color:0x2fa860}),
+  P('pump',26.6,33.6,1.4,1,2),P('pump',26.6,36.4,1.4,1,2,{color:0x9a52d0}),P('car',13,33.3,2.4,1.3,1,{color:0xff7d1f}),
+  // Lanes: the highway's toll gate (two booths, arms up), lane lines, a mountain over the tunnel, cars on Main Street.
+  P('tollbooth',-34,13,1.4,3.6,2.8,{flip:true}),P('canopy',-36.1,13,3.2,4.4,.7,{y:3.1,ghost:true}),P('canopy',-31.9,13,3.2,4.4,.7,{y:3.1,ghost:true}),P('dashes',-34,26,.25,20,.02),P('dashes',-34,0,.25,8,.02),
+  P('mountain',34,6,8,28,9,{y:3.7,ghost:true}),P('dashes',34,14,.25,8,.02),P('dashes',34,-2,.25,8,.02),P('dashes',34,29,.25,16,.02),
+  P('car',6.1,11,1.3,2.4,1,{color:0xe8402f}),P('car',6.1,21,1.3,2.4,1,{color:0x9a52d0}),P('dashes',4,18,.25,24,.02),
+  P('trafficlight',1.6,30.8,.5,.5,4),
+  // Mid: the Roundabout fountain, zebra crossings at its mouths, the overpass on a pier.
+  P('island',.9,-5.5,5,5,.4),P('lamppost',.9,-5.5,.5,.5,4.2),P('zebra',4,2.9,5,1.4,.02),P('zebra',-6.6,-10,1.4,5,.02),P('zebra',6.9,-6.5,1.4,4,.02),
+  P('trafficlight',-7.3,3.3,.5,.5,4),P('car',-5.5,.5,1.3,2.4,1,{color:0x2fa860}),P('car',5.6,-11.5,1.3,2.4,1,{color:0xffc61a}),
+  P('busshelter',19,-4.8,3.4,1.2,2.6),P('signpost',22.8,-4.7,.5,.5,2.8,{label:'B'}),
+  // A: Fire Station. The ladder truck in the engine bay under the Hose Loft (its ladder is the ramp up), the hose tower at
+  // the top of the ladder, the pole down from the loft, hydrants and cones on the apron.
+  P('firetruck',-30.3,-29.85,2.4,3.7,2.4),P('hosetower',-34.2,-20.85,2,1.7,8),P('firepole',-31.65,-23.6,.3,.3,5.6),
+  P('hydrant',-25,-20.6,.6,.6,.9),P('hydrant',-37,-7,.6,.6,.9),P('cone',-24.9,-17.6,.6,2,.9),
+  P('car',-14,-38.6,2.4,1.3,1,{color:0xd8241c}),P('hydrant',-23,-38.8,.6,.6,.9),
+  // B: Car Park. Cars in bays on the court, on the ground floor and on the roof; a P sign at the tunnel mouth.
+  P('bays',38.9,-17,2.2,9,.02),P('car',38.7,-19.6,2.4,1.3,1,{color:0xffc61a}),P('car',38.7,-14.4,2.4,1.3,1,{color:0x1f8be0}),
+  P('bays',32,-35.2,12,1.6,.02,{flip:true}),P('car',28.5,-34.6,1.3,2.4,1,{color:0xe8402f}),P('car',34.4,-34.6,1.3,2.4,1,{color:0x2fa860}),
+  P('car',30,-35.2,2.4,1.3,1,{y:UP,color:0x9a52d0}),P('car',27,-35.2,2.4,1.3,1,{y:UP,color:0xff7d1f}),
+  P('signpost',38.9,-8.8,.5,.5,2.8,{label:'P'}),
+  P('car',13,-42.6,2.4,1.3,1,{color:0x62dbff}),P('paintcan',22.9,-43,1.2,1.2,1.2,{color:0xe8402f}),P('cone',11,-31,.6,.6,.9),
+  P('bench',0,-45.5,3.2,.5,.45),
+ ]}
+
+export const maps=[{id:'toybox',name:'Toy Box',graph:toybox},{id:'yard',name:'Backyard',graph:yard},{id:'bunk',name:'Bunk Room',graph:bunk},{id:'park',name:'Playground',graph:park},{id:'factory',name:'Toy Factory',graph:factory},{id:'town',name:'Playset Town',graph:town}]

@@ -104,6 +104,27 @@ Landmarks are made of several pieces so there is room to fight around and betwee
 | `gangplank` | decor-yard | walkable plank (h <= .2) | 6×1×.15 |
 | `chest` | decor-yard | treasure chest with gold spilling out | 2.4×1.6×1.2 |
 | `barrel` | decor-yard | barrel | 1.2×1.2×1.4 |
+| `firetruck` | decor-town | ladder fire truck: red body, cab, lockers, ladder rack, six wheels (cover); `flip` | 2.4×3.7×2.4 |
+| `hosetower` | decor-town | brick hose-drying tower with a bell cupola and a red roof | 2×2×8 |
+| `firepole` | decor-town | brass fire pole on a red landing mat | .3×.3×5.6 |
+| `hydrant` | decor-town | fire hydrant | .6×.6×.9 |
+| `tollbooth` | decor-town | toll booth with a raised red-and-white barrier arm | 1.4×3.6×2.8 |
+| `abutment` | decor-town | concrete pier/parapet with a hazard band (keeps walkers on a ramp's upper half) | .5×4×4.4 |
+| `trafficlight` | decor-town | traffic light on a pole | .5×.5×4 |
+| `lamppost` | decor-town | street lamp | .5×.5×4.2 |
+| `island` | decor-town | low roundabout island: kerb ring, grass, flowers (walkable) | 5×5×.4 |
+| `dashes` | decor-town | flat dashed lane line (h .02, walkable); the road colour is the area's `deco.floor` | .25×20×.02 |
+| `zebra` | decor-town | flat zebra crossing (h .02, walkable) | 5×1.4×.02 |
+| `bays` | decor-town | flat parking-bay lines with a P per bay (h .02, walkable) | 5.2×1.2×.02 |
+| `bus` | decor-town | toy city bus (cover); `flip` | 2.2×5.6×2.4 |
+| `busshelter` | decor-town | bus shelter: glass back, roof, bench | 3.4×1.2×2.6 |
+| `signpost` | decor-town | square street sign with the prop's `label` letter (default P) | .5×.5×2.8 |
+| `mountain` | decor-town | play mountain with peaks, snow caps, firs and tunnel-mouth arches; a ghost on a tunnel roof | 8×28×9 |
+
+decor-town also exports `looks`, drawn instead of the default: a ramp link with `look:'ladder'` (fire-truck ladder), an area
+with `deco.roof:'tunnel'` (rock ceiling with lamps) and a raised area with `deco.slab:'slab'` (concrete deck, road-grey
+top, `deco.accent` fascia). `deco.track:false` on the mid area turns off the toy box's train track across it.
+Playset Town also uses `deco.wall:'brick'` (the yard shed's red board courses) on the toybox theme for its fire-station zone.
 
 The existing kinds stay (block, crayon, book, cup, bucket, pot, ball, train, track (no map uses it now; mesh.js draws it as a crate), plank, table, bench, sandbox,
 hose, post, shed, basket, bottle). A builder may add other kinds if the maps agent asks for them; record them here.

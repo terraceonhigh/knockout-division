@@ -131,6 +131,12 @@ export const cues={
  bombBeep:[['square',1760,1760,.07,.05,0,{decay:1.5}],['sine',3520,3520,.06,.04]],
  bombPickup:[...clicks([0,.045,.09,.13],1500,.07),['noise',3000,5000,.14,.06],['triangle',660,990,.16,.12,.16,{decay:3}]],
  bombDrop:[['sine',150,60,.2,.17,0,{decay:5}],['noise',900,400,.05,.11,0,{q:.2}],...clicks([.08,.13,.17],1100,.03),['triangle',300,200,.08,.045,.1]],
+ // Car lift stopping: a heavy plastic 'KLUNK', a latch tick and a short spring settle.
+ clunk:[['sine',120,52,.24,.2,0,{decay:5}],['noise',700,260,.09,.12,0,{q:.15,decay:5}],...clicks([.05],1500,.06),
+  ['triangle',240,170,.18,.04,.06,{vib:[16,.1],decay:4}]],
+ // Factory press / QC stamp landing: a deep hydraulic THOOMP, a metal clank and a hiss as it lifts.
+ thump:[['sine',95,38,.34,.26,0,{decay:4.5}],['noise',520,180,.12,.16,0,{q:.12,decay:5}],['triangle',310,240,.09,.06,.005,{decay:6}],
+  ...clicks([.012],900,.07),['noise',5200,3800,.32,.025,.16,{q:1.1,attack:.05,decay:2.5}]],
  defuseStart:[...[0,1,2,3,4].flatMap(i=>clicks([i*.05],1900-i*120,.08)),['noise',2000,800,.22,.08],['sine',1320,1320,.2,.08,.24,{decay:4}]],
 
  // Round flow and menus.
@@ -176,5 +182,15 @@ export const loops={
   ...chirp(7.3,3600,3,.02,.7),...chirp(7.8,3100,2,.025),
   ...chirp(10.9,2700,5,.018),
   ...chirp(13.4,3400,3,.025,1.4),...chirp(15.6,2900,2,.02)
+ ]}
+}
+// Machine hums for movers, kept apart from the theme ambience (same {len, fade, layers} shape, played by play.loop).
+// Belt: a soft rolling rumble with roller clicks; quiet on its own, main.js scales it by distance.
+export const hums={
+ belt:{len:2.4,fade:.6,layers:[
+  // Tremolo at 10 cycles per loop (rollers passing) so the wrap stays seamless.
+  ['noise',140,140,0,.11,0,{bed:true,q:1.1,trem:[10/2.4,.35]}],
+  ['noise',520,520,0,.03,0,{bed:true,q:.9,trem:[10/2.4,.5]}],
+  ...[0,.3,.6,.9,1.2,1.5,1.8,2.1].map((t,i)=>['noise',i%2?1500:1300,900,.018,.025,t,{q:.15,decay:6}])
  ]}
 }

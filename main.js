@@ -251,6 +251,8 @@ const siteAt=p=>level.sites.find(s=>Math.hypot(p.x-s.x,p.z-s.z)<s.r&&Math.abs(p.
 function bombTick(dt){
  const B=bomb
  if(B.carrier!=null){const c=players[B.carrier];Object.assign(B,{x:c.x,y:c.y,z:c.z})}
+ // A dropped bomb rides belts and lifts; carried off an edge it lands on the floor below.
+ if(B.dropped&&!B.planted&&level.carry?.(B,dt)){const g=level.groundAt(B.x,B.z,B.y,.05);if(g>-Infinity)B.y=g}
  for(const p of players){
   if(!p.alive)continue
   if(p.team===attack&&B.dropped&&!B.planted&&Math.hypot(p.x-B.x,p.z-B.z)<1.3&&Math.abs(p.y-B.y)<1.2){
@@ -451,6 +453,7 @@ function playerInput(dt){
 }
 function tick(dt){
  world.now+=dt
+ for(const e of level.setTime?.(world.now)||[])sound('clunk',e,{range:30})
  world.heard=world.heard.filter(e=>world.now-e.t<1.2)
  world.smokes=world.smokes.filter(s=>s.until>world.now)
  for(const v of [...feed,...chat,...arcs])v.age+=dt
@@ -623,7 +626,17 @@ function lerped(a,fn){
  }
  try{fn()}finally{players.forEach((p,i)=>[p.x,p.y,p.z]=saved[i])}
 }
+// Belt rumble: one quiet loop whose level follows the watched robot's distance to the nearest belt.
+let beltHum=null,humGain=0
+function hum(){
+ if(!(state==='play'&&!muted&&level?.belts?.length&&playSound?.loop&&watch)){beltHum?.stop();beltHum=null;humGain=0;return}
+ beltHum||=playSound.loop('belt',0)
+ const d=Math.min(...level.belts.map(b=>Math.hypot(watch.x-clamp(watch.x,b.x0,b.x1),(watch.y-b.y)*2,watch.z-clamp(watch.z,b.z0,b.z1))))
+ const g=.35*Math.max(0,1-d/18)**2
+ if(Math.abs(g-humGain)>.01){humGain=g;beltHum.set(g,.3)}
+}
 function draw(t,dt=0,alpha=1){
+ hum()
  if(state==='menu'||!level){ctx.clearRect(0,0,hudCanvas.width,hudCanvas.height);return drawMenu(t,dt)}
  lerped(state==='play'?alpha:1,()=>scene3d(t,dt))
 }
@@ -632,6 +645,8 @@ function scene3d(t,dt){
  ctx.clearRect(0,0,w,h)
  const live=state==='play'?dt:0
  fx.update(live)
+ // Animated scenery (belts, lifts, the factory press and stamp); impacts come back as sound events.
+ for(const e of levelGroup.userData.update?.(live)||[])sound(e.cue,e,{range:e.range,gain:e.gain??1})
  for(const p of players){
   const m=p.model
   m.g.visible=p===watch?!p.alive&&p===me&&p.dead>.6:p.alive||p.dead<6

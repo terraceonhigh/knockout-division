@@ -210,8 +210,8 @@ for(const mode of ['flags','hill','teddy'])for(const map of MAPS){
   if(mode==='hill')for(const r of runs)assert.ok(r.st.inZone/r.st.samples>.15,`only ${(100*r.st.inZone/r.st.samples).toFixed(0)}% of robots with the band`)
   if(mode==='teddy')for(const r of runs)assert.ok((r.st.events.take0||0)+(r.st.events.take1||0)>=2,JSON.stringify(r.st.events))
   // Pooled over both sides and seeds, side 0's share of the points. Single hill and fort games snowball, so the
-  // bound is wide; over 8 seeds every map sits between 42% and 58% (blue spawned 13 m farther from the band on the
-  // Toy Box and the Backyard before the spawn rooms and routes were evened out: 28% and 27%).
+  // bound is wide; over seeds 1-16 from both sides every map sits between 44% and 57% (Band Hill on the Toy Box and
+  // the Backyard gave blue 30% and 20% of the points on seeds 9-16 before the spawn rooms and routes were evened out).
   if(mode!=='teddy'){
    const s0=runs.reduce((a,r)=>a+r.side[0],0),s1=runs.reduce((a,r)=>a+r.side[1],0),share=s0/(s0+s1)
    assert.ok(share>.3&&share<.7,`side 0 took ${(100*share).toFixed(0)}% of the points: ${games}`)

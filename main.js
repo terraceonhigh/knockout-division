@@ -160,7 +160,7 @@ function start(){
   [0xffb923,'tube',0,.5,0,.12,.18,.12],[0x162037,'ring',0,.66,0,.35,.35,.35]])
  bombMesh.visible=false
  ai=createAI({level,mode,skill,rng})
- bomb={carrier:null,x:0,y:0,z:0,dropped:false,planted:false,site:null,fuse:0,defuser:null,state:'carried',beep:0,lock:null,planter:null}
+ bomb={carrier:null,x:0,y:0,z:0,dropped:false,planted:false,site:null,fuse:0,defuser:null,state:'carried',beep:0,planter:null}
  world={level,mode,players,me,now:0,attack:0,bomb,round:0,roundTime:0,buyTime:0,heard:[],smokes:[],buy,throwNade:toss,say:teamSay}
  scores=[0,0];round=0;feed=[];chat=[];arcs=[];nades=[];traps=[];banner=hitMark=null;radar=hurtFlash=aimT=0;matchOver=false
  state='play';cam.fov=BASE_FOV
@@ -196,7 +196,7 @@ function newRound(){
  }
  const atk=players.filter(p=>p.team===attack),carrier=atk[Math.floor(rng()*atk.length)]
  carrier.hasBomb=true
- Object.assign(bomb,{carrier:carrier.id,x:carrier.x,y:carrier.y,z:carrier.z,dropped:false,planted:false,site:null,fuse:0,defuser:null,state:'carried',beep:0,lock:null,planter:null})
+ Object.assign(bomb,{carrier:carrier.id,x:carrier.x,y:carrier.y,z:carrier.z,dropped:false,planted:false,site:null,fuse:0,defuser:null,state:'carried',beep:0,planter:null})
  for(const o of [...nades,...traps])drop(o.mesh)
  nades=[];traps=[];world.smokes=[];world.heard=[];fx.clear()
  phase='buy';post=0;world.buyTime=BUY_TIME;world.roundTime=TIME.de;buyOpen=me.alive
@@ -240,17 +240,14 @@ function checkGoals(){
 }
 
 // ---------- bomb ----------
-function dropBomb(p,thrown=false){
+// The bomb only drops when its carrier is K.O.'d; attackers pick it up by walking over it.
+function dropBomb(p){
  if(!p.hasBomb)return
  p.hasBomb=false
- let x=p.x,z=p.z
- if(thrown){
-  const s=Math.sin(p.yaw),c=Math.cos(p.yaw),tx=p.x+s*1.3,tz=p.z-c*1.3,g=level.groundAt(tx,tz,p.y+.3)
-  if(g>-Infinity&&level.ray({x:p.x,y:p.y+1,z:p.z},{x:tx,y:g+.3,z:tz})>=1){x=tx;z=tz}
- }
+ const x=p.x,z=p.z
  // Always lands on the floor below, even when the carrier is K.O.'d mid-air.
  const g=level.groundAt(x,z,p.y+.1,.05)
- Object.assign(bomb,{carrier:null,x,y:g>-Infinity?g:level.areaAt(x,p.y,z)?.y??p.y,z,dropped:true,state:'dropped',lock:thrown?{id:p.id,until:world.now+1.2}:null})
+ Object.assign(bomb,{carrier:null,x,y:g>-Infinity?g:level.areaAt(x,p.y,z)?.y??p.y,z,dropped:true,state:'dropped'})
  sound('bombDrop',bomb,{range:16})
 }
 const siteAt=p=>level.sites.find(s=>Math.hypot(p.x-s.x,p.z-s.z)<s.r&&Math.abs(p.y-s.y)<1.5)
@@ -259,8 +256,8 @@ function bombTick(dt){
  if(B.carrier!=null){const c=players[B.carrier];Object.assign(B,{x:c.x,y:c.y,z:c.z})}
  for(const p of players){
   if(!p.alive)continue
-  if(p.team===attack&&B.dropped&&!B.planted&&Math.hypot(p.x-B.x,p.z-B.z)<1.3&&Math.abs(p.y-B.y)<1.2&&!(B.lock?.id===p.id&&world.now<B.lock.until)){
-   p.hasBomb=true;Object.assign(B,{dropped:false,carrier:p.id,state:'carried',lock:null})
+  if(p.team===attack&&B.dropped&&!B.planted&&Math.hypot(p.x-B.x,p.z-B.z)<1.3&&Math.abs(p.y-B.y)<1.2){
+   p.hasBomb=true;Object.assign(B,{dropped:false,carrier:p.id,state:'carried'})
    sound('bombPickup',p,{range:12});if(p===me)say('BOMB PICKED UP','',0xffb000,1.2)
   }
   if(p.team===attack&&p.hasBomb&&!B.planted){
@@ -684,7 +681,7 @@ function pause(){
  keys={};mouse.fire=mouse.aim=mouse.punch=false
  $('pause').hidden=false;$('headline').textContent='PAUSED';$('resume').textContent='Resume'
  $('stats').textContent='WASD Move  ·  Shift / C Crouch  ·  Space Jump\nLeft Fire  ·  Right Aim  ·  Middle / T Punch  ·  R Reload  ·  1 Primary  2 Pistol  Q Last  ·  G Throw nade\nTab Scores  ·  M Sound  ·  Esc Pause\n'+
-  (mode==='de'?'E Plant / defuse  ·  H Drop bomb  ·  B Buy menu (1–9)':'Z Radar  ·  X Jack trap  ·  V Mega glove  ·  1–4 while K.O. pick loadout')
+  (mode==='de'?'E Interact (plant / defuse)  ·  B Buy menu (1–9)':'Z Radar  ·  X Jack trap  ·  V Mega glove  ·  1–4 while K.O. pick loadout')
 }
 $('play').onclick=start
 $('home').onclick=()=>{
@@ -756,7 +753,6 @@ window.onkeydown=e=>{
  if(k==='KeyQ')equip(me,me.lastSlot)
  if(k==='KeyB'&&mode==='de'&&phase==='buy')buyOpen=!buyOpen
  if(k==='KeyG'&&me.weapons.nades.length&&me.cd<=0&&!(me.punchT>0)){toss(me,me.weapons.nades[0]);me.cd=.6}
- if(k==='KeyH'&&mode==='de')dropBomb(me,true)
  const streak={KeyZ:3,KeyX:5,KeyV:7}[k]
  if(streak)deploy(streak)
 }

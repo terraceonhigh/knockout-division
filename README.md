@@ -7,7 +7,7 @@ Wind-up robot boxers shoot it out in comic-book toy scenes. Open **Knockout.html
 - **Brawl (DM)**: free-for-all against nine bots. First to 30 knockouts, or the leader after eight minutes (a tie at the bell is a draw). You fight in red; every bot has its own colour.
 - **Team KO (TDM)**: 5 v 5, blue against red. The first team to 50 knockouts wins, or the leader after ten minutes.
 - **Defusal (DE)**: 5 v 5 with a real bomb, first to 7 rounds. Your team attacks for rounds 1–6, then the sides swap. Each round has a 10-second buy phase and 1:45 of play.
-  - One attacker carries the bomb. If the carrier is knocked out, the bomb drops where they fell, and any attacker can walk over it to pick it up. Press H to drop it yourself.
+  - One attacker carries the bomb. If the carrier is knocked out, the bomb drops where they fell, and any attacker can walk over it to pick it up.
   - Hold E inside site A or B for 3.2 seconds to plant. The fuse runs 40 seconds and beeps faster as it gets close. The explosion knocks out everyone nearby.
   - Defenders hold E at the bomb for 7 seconds to defuse, or 3.5 seconds with a kit. Releasing E resets the progress.
   - Economy: everyone starts with $800. The economy is brutal: a round win pays $2,400 and a loss $800, but anyone still standing on the losing side gets nothing, so saving costs you. A plant adds $300 for the attackers. Each knockout pays half the weapon's listed reward. Cash caps at $9,000 and resets at the side swap.
@@ -38,7 +38,7 @@ While you are knocked out in DM or TDM, press 1–4 to pick your next primary.
 | Primary, pistol, last weapon | 1, 2, Q, or the mouse wheel |
 | Punch (glove uppercut, from any weapon) | Middle click or T |
 | Throw your nade (you carry one at a time) | G |
-| Plant or defuse, drop the bomb | E, H |
+| Interact: plant or defuse the bomb | E |
 | Buy menu (DE buy phase) | B to toggle, then 1–9 |
 | Scores, sound, pause | Tab, M, Esc |
 

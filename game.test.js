@@ -165,8 +165,8 @@ test('DE: the bomb drops where the carrier dies and an attacker picks it up',()=
  assert.equal(def2.hasBomb,false,'defenders cannot pick it up')
  Object.assign(def2,{x:spot.x+8});Object.assign(mate,{x:spot.x+.5,z:spot.z});tick(DT)
  assert.equal(mate.hasBomb,true);assert.equal(bomb.state,'carried');assert.equal(bomb.carrier,mate.id)
- hudView(0);mate.x+=20;me.hasBomb=true;mate.hasBomb=false;bomb.carrier=me.id;dropBomb(me,true)
- assert.equal(bomb.state,'dropped');tick(DT);assert.equal(me.hasBomb,false,'no instant re-pickup after G')
+ hudView(0);mate.x+=20;me.hasBomb=true;mate.hasBomb=false;bomb.carrier=me.id;window.onkeydown({code:'KeyH'});window.onkeydown({code:'KeyG'})
+ assert.equal(me.hasBomb,true,'no key drops the bomb')
 `))
 
 test('weapon damage, headshot multiplier, armor and the KO banner',()=>simulate(`

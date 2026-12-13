@@ -55,6 +55,7 @@ test('DM: streak rewards, respawn, killstreak payloads and match end',()=>simula
  ${FREEZE}
  deploy(3);assert.ok(radar>0);assert.deepEqual(me.rewards,[5,7])
  deploy(5);const jack=traps[0];assert.equal(jack.kind,'jack')
+ assert.deepEqual(jack.mesh.position.toArray(),[me.x,me.y,me.z],'the model stands at my feet')
  const v=players[2];Object.assign(v,{x:jack.x+1,y:jack.y,z:jack.z,shield:0});tick(DT)
  assert.equal(v.alive,false);assert.equal(traps.length,0)
  deploy(7);const mega=traps[0];assert.equal(mega.kind,'mega')
@@ -445,4 +446,60 @@ test('DM: the killstreak ladder loops after the top reward',()=>simulate(`
  assert.equal(me.streak,14)
  assert.deepEqual(me.rewards,[3,5,7,3,5,7],'10, 12 and 14 earn the ladder again')
  assert.equal(streakStep(8),1);assert.equal(streakStep(7),7);assert.equal(streakStep(0),0)
+`))
+
+test('bots earn killstreaks and use all three; every jack model stands at its owner\'s feet',()=>simulate(`
+ els.tdm.onclick();start();const kinds=new Set(),placed=[],orig=world.deploy
+ world.deploy=(p,at,aim)=>{const ok=orig(p,at,aim);if(ok&&p!==me){kinds.add(at);if(at===5)placed.push([p,traps.at(-1)])};return ok}
+ // a bot earns its rewards the normal way: kills
+ const bot=players[5],foe=players[1];foe.shield=0;hurt(foe,999,bot,'ratchet');assert.equal(bot.streak,1);assert.deepEqual(bot.rewards,[],'1 kill earns nothing yet')
+ for(let i=0;i<6;i++){spawn(foe,spawnPoint(foe));foe.shield=0;hurt(foe,999,bot,'ratchet')}
+ assert.deepEqual(bot.rewards,[3,5,7],'7 kills earn the whole ladder, got '+bot.rewards+' streak '+bot.streak)
+ for(const p of players)if(p.bot)p.rewards=[3,5,7,3,5,7]
+ for(let n=0;n<60*100&&state==='play';n++){tick(DT);if(n%600===0)draw(n/60,.016)}
+ assert.deepEqual([...kinds].sort(),[3,5,7],'bots deployed a plane, a trap and a glove')
+ assert.ok(placed.length>0)
+ for(const [p,t] of placed){assert.equal(t.mesh.position.x,t.x);assert.equal(t.mesh.position.z,t.z);assert.equal(t.mesh.position.y,t.y);assert.ok(Math.abs(t.y-level.groundAt(t.x,t.z,t.y+.5))<.05,'on the floor')}
+ assert.ok(bad.length===0,bad.join())
+`))
+
+test('Paper Plane for a bot: its team sees the enemy (me included), the other team\'s plane flies for me but pings nothing',()=>simulate(`
+ els.tdm.onclick();start();${FREEZE}${RECORD}
+ const mate=players[1],foe=players[5],dots=()=>hudView(0).dots.filter(d=>d.kind==='enemy').length
+ // keep every enemy out of sight so only a radar can show them
+ for(const p of players)if(p.team===1)Object.assign(p,{x:me.x+60,z:me.z+60})
+ mate.rewards=[3];foe.rewards=[3]
+ const before=dots()
+ assert.ok(deploy(foe,3));assert.equal(radar,0,'their plane gives me no radar');assert.equal(banner.text,'ENEMY PAPER PLANE')
+ assert.equal(planes.length,1);assert.equal(planes[0].team,1);assert.equal(dots(),before,'no enemy dots from their plane')
+ draw(1,.016);const theirs=planeModels.get(1);assert.ok(theirs.group.visible,'I can see their plane');assert.ok(!plane.group.visible,'mine is not up')
+ assert.ok(deploy(mate,3));assert.ok(radar>0);assert.equal(banner.text,'PAPER PLANE UP');assert.equal(dots(),5,'my team\\'s plane pings all five')
+ draw(2,.016);assert.ok(plane.group.visible&&theirs.group.visible,'one plane per team')
+ mate.rewards=[3];assert.ok(deploy(mate,3));assert.equal(planes.length,2,'a second plane for the same team just restarts the first')
+ for(let i=0;i<60*15;i++)tick(DT)
+ draw(20,.016);assert.equal(planes.length,0);assert.ok(!theirs.group.visible&&!plane.group.visible)
+ // DE has no streaks
+ mode='de';mate.rewards=[3];assert.ok(!deploy(mate,3))
+`))
+
+test('Jack Trap: a spent one pops its jester and then goes; one nobody trips fizzles quietly',()=>simulate(`
+ els.tdm.onclick();start();${FREEZE}${RECORD}
+ const bot=players[1],v=players[5],hp0=players.map(p=>p.hp)
+ bot.rewards=[5];assert.ok(deploy(bot,5));const j=traps[0]
+ assert.equal(j.mesh.position.x,bot.x);assert.equal(j.mesh.position.y,bot.y);assert.equal(j.mesh.position.z,bot.z)
+ assert.ok(j.mesh.parent,'in the scene')
+ // nobody near: 60 s later it just lets go
+ for(let i=0;i<60*61;i++)tick(DT)
+ assert.equal(traps.length,0);assert.equal(pops.length,0);assert.ok(!heard.includes('smash'),'no bang');assert.ok(!j.mesh.parent)
+ assert.deepEqual(players.map(p=>p.hp),hp0,'no damage')
+ // tripped: the foe is hit at once and the jester wobbles for a while before the model is removed
+ bot.rewards=[5];deploy(bot,5);const k=traps[0];Object.assign(v,{x:k.x+1,y:k.y,z:k.z,shield:0});tick(DT)
+ assert.equal(v.alive,false);assert.equal(traps.length,0);assert.equal(pops.length,1);assert.ok(!heard.includes('smash'),'the bang waits for the wobble')
+ for(let i=0;i<60*.5;i++)tick(DT)
+ draw(0,.5);assert.ok(k.mesh.parent,'still springing');assert.ok(!heard.includes('smash'))
+ for(let i=0;i<60*.5;i++)tick(DT)
+ assert.ok(heard.includes('smash'),'burst');assert.equal(pops.length,1)
+ for(let i=0;i<60*.6;i++)tick(DT)
+ draw(3,.5);assert.equal(pops.length,0);assert.ok(!k.mesh.parent)
+ assert.ok(bad.length===0,bad.join())
 `))

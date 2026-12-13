@@ -105,7 +105,7 @@ const builders={
   // Bubble wand: aqua collar, orange safety rim, cream disc with holes.
   B.add(A,0,.03,-.33,.1,.06,.1,'tube',along)
   B.add(CREAM,0,.03,-.375,.19,.03,.19,'cyl8',along,{line:.006})
-  B.add(ORANGE,0,.03,-.39,.22,.22,.08,'ring',null,{hull:'ringInk',line:.004})
+  B.add(ORANGE,0,.03,-.39,.2,.2,.08,'ring',null,{hull:'ringInk',line:.004})
   for(let i=0;i<5;i++){const a=i*2*PI/5+.3;B.add(NAVY,Math.cos(a)*.045,.03+Math.sin(a)*.045,-.392,.03,.005,.03,'cyl8',along,{line:0})}
   B.add(NAVY,0,.03,-.392,.03,.005,.03,'cyl8',along,{line:0})
   // Fan porthole on each side; the left (player's) one spins.
@@ -114,7 +114,7 @@ const builders={
   const F=sub('fan',-.07,.03,-.09)
   F.add(CREAM,0,0,0,.012,.03,.03,'cyl8',[0,0,PI/2],{line:.004})
   for(let i=0;i<3;i++)F.add(CREAM,0,0,0,.012,.085,.026,'box',[i*PI/3,0,0],{line:.005})
-  return {muzzle:-.41,ads:-.095}
+  return {muzzle:-.41,ads:-.11}
  },
  // Crank-gear suction-dart rifle: an assault-rifle outline (carry handle, banana magazine, vented handguard, A-frame
  // front sight, skeleton stock) with a music-box crank on the right and a rack bolt on the left.
@@ -164,7 +164,7 @@ const builders={
   B.add(grip(c),0,-.095,.36,.04,.19,.095,'box',[.1,0,0],{line:.008})
   B.add(c,0,.012,-.36,.075,.34,.075,'tube',along)
   B.add(CREAM,0,-.06,-.32,.05,.26,.05,'tube',along)
-  // Trumpet valves: three cream pistons, the highest point (ads).
+  // Trumpet valves: three cream pistons, the rear sight. The bell's rim is the front sight, just under the ADS line.
   for(let j=0;j<3;j++){B.add(c,0,.07,-.06-j*.05,.035,.05,.035,'tube');B.add(CREAM,0,.1,-.06-j*.05,.04,.018,.04,'tube',null,{line:.005})}
   // Brass-bell flare in fuchsia, orange rim, confetti inside.
   lathe(T,B,P,[[.036,-.5],[.042,-.56],[.057,-.62],[.088,-.68],[.15,-.74],[.162,-.752]],[[.026,-.5],[.031,-.56],[.045,-.62],[.075,-.68],[.137,-.74],[.148,-.75]],{y:.012})
@@ -174,7 +174,7 @@ const builders={
   const S=sub('pump',0,-.06,-.32)
   S.add(P,0,0,0,.1,.17,.1,'tube',along)
   for(let j=0;j<4;j++)S.add(P,0,0,-.066+j*.044,.118,.018,.118,'tube',along,{line:.006})
-  return {muzzle:-.77,ads:-.1}
+  return {muzzle:-.77,ads:-.155}
  },
  // Slinky sniper: a bolt-action outline with a thumbhole stock, a brass-style draw-tube telescope, a slinky coiled
  // along the barrel and one big suction dart in the muzzle.

@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import * as T from './vendor/three.js'
 import {makeGun,GUNS,ACCENTS} from './robots.js'
 // Gun-model contract: what makeViewModel and animateRobot rely on, plus the one-accent-per-gun palette.
-const verts=(g,f)=>{g.updateMatrixWorld(true);const v=new T.Vector3();g.traverse(o=>{if(!o.isMesh)return;const p=o.geometry.attributes.position;for(let i=0;i<p.count;i++)f(v.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld))})}
 for(const color of [0x197cff,0xf23222])test('gun models keep their contract, colour '+color.toString(16),()=>{
  for(const id of GUNS){
   const gun=makeGun(T,id,color)
@@ -12,8 +11,8 @@ for(const color of [0x197cff,0xf23222])test('gun models keep their contract, col
   const box=new T.Box3().setFromObject(gun.group)
   assert.ok(Math.abs(box.min.z-gun.muzzle)<.03,`${id}: muzzle ${gun.muzzle} vs front ${box.min.z.toFixed(3)}`)
   assert.ok(box.max.z<.5&&box.min.y>-.3,`${id}: stock and grip stay near the hand`)
-  // Aiming down sights puts the crosshair at gun-local y = .055 - ads: nothing on the rear half may rise above it.
-  if(!gun.scope){let top=-1;verts(gun.group,v=>{if(v.z>gun.muzzle/2)top=Math.max(top,v.y)});assert.ok(top<.055-gun.ads,`${id}: sights ${top.toFixed(3)} above the ADS line ${(.055-gun.ads).toFixed(3)}`)}
+  // Aiming down sights puts the crosshair on gun-local y = .055 - ads at every depth: nothing may rise into it.
+  if(!gun.scope){const top=new T.Box3().setFromObject(gun.group).max.y;assert.ok(top<.055-gun.ads,`${id}: top ${top.toFixed(3)} reaches the ADS line ${(.055-gun.ads).toFixed(3)}`)}
  }
  assert.deepEqual(Object.keys(makeGun(T,'buzzer',color).parts),['fan'])
  assert.deepEqual(Object.keys(makeGun(T,'ratchet',color).parts),['slider'])

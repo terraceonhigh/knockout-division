@@ -62,8 +62,9 @@ function car(f,c,u,yb,v,ulen,vlen,ht,dir=1){
   f.add(RED,u-dir*(bl+.005),yb+ht*.45,v+s*vlen*.32,.04,ht*.1,vlen*.12,'box',null,{line:0})
  }
  for(const a of [-1,1])for(const s of [-1,1]){
-  f.add(INK,u+a*ulen*.3,yb+wr/2,v+s*(vlen/2-vlen*.09),wr,vlen*.18,wr,'cyl8',[PI/2,0,0],{line:.015})
-  f.add(STEEL,u+a*ulen*.3,yb+wr/2,v+s*(vlen/2-.005),wr*.45,.02,wr*.45,'cyl8',[PI/2,0,0],{line:0})
+  // hub cap a standoff (1 cm) proud of the tyre's face; the tyre sits in from the box face to make room
+  f.add(INK,u+a*ulen*.3,yb+wr/2,v+s*(vlen/2-vlen*.09-.02),wr,vlen*.18,wr,'cyl8',[PI/2,0,0],{line:.015})
+  f.add(STEEL,u+a*ulen*.3,yb+wr/2,v+s*(vlen/2-.02),wr*.45,.02,wr*.45,'cyl8',[PI/2,0,0],{line:0})
  }
 }
 // Domino slab standing across v: broad faces on ±v carry atlas pip cells.
@@ -93,7 +94,7 @@ export const decor={
    f.box(0xcfd7e4,u-pc/2,u+pc/2,y0,top+mh*.35,v-pc/2,v+pc/2)
    f.box(acc,u-pc/2,u+pc/2,top+mh*.35,y1,v-pc/2,v+pc/2,{line:.03})
   }
-  crenels(f,0xcfd7e4,hu,hv,top,y1,Math.min(.5,W*.1))
+  crenels(f,0xcfd7e4,hu,hv,top,y1-.02,Math.min(.5,W*.1))// tops 2 cm under the pier caps they cross
   // cross slits: two rows on the back and the ends, one above the door
   const sz=Math.min(.9,h*.11)
   for(const fy of [.45,.72]){
@@ -105,7 +106,7 @@ export const decor={
   }
   // arched door on the +v face, banners either side
   const dh=Math.min(2.4,h*.32),dw=Math.min(2,L*.26,dh)
-  f.box(acc,-dw/2-.15,dw/2+.15,y0,y0+dh+.15,hv-.02,hv+.05,{line:.025})
+  f.box(acc,-dw/2-.15,dw/2+.15,y0,y0+dh+.15,hv-.07,hv+.05,{line:.025})// back buried behind the set-back courses
   f.box(NAVY,-dw/2,dw/2,y0,y0+dh-dw/2,hv,hv+.09,{line:0})
   f.add(NAVY,0,y0+dh-dw/2,hv+.045,dw,.09,dw,'cyl8',[PI/2,0,0],{line:0})
   for(const s of [-1,1]){
@@ -145,10 +146,12 @@ export const decor={
  // Raised gate grille: a timber head beam, iron bars, cross rails, spikes at the bottom.
  portcullis(ctx,b,p){
   const f=frame(ctx,b),{L,W,h,y0,y1}=f,c=p.color??0x4a4f5c,sp=Math.min(.3,h*.22)
-  f.box(WOOD,-L/2,L/2,y1-Math.min(.25,h*.2),y1,-W/2,W/2)
-  const n=Math.max(3,Math.round(L/.42)),s=L/n,bt=Math.min(.12,s*.4)
+  // the head beam runs into the walls either side: a standoff under their tops and inside their faces
+  f.box(WOOD,-L/2,L/2,y1-Math.min(.25,h*.2),y1-.01,-W/2+.01,W/2-.01)
+  // bars only across the opening: the box runs into the jambs, and a bar there would lie on a jamb's outline
+  const jl=L-2*Math.min(.3,L*.1),n=Math.max(3,Math.round(jl/.42)),s=jl/n,bt=Math.min(.12,s*.4)
   for(let j=0;j<n;j++){
-   const u=-L/2+s*(j+.5)
+   const u=-jl/2+s*(j+.5)
    f.box(c,u-bt/2,u+bt/2,y0+sp,y1-.05,-W/4,W/4,{line:.015})
    f.add(c,u,y0+sp/2,0,bt*1.4,sp,bt*1.4,'cone8',[PI,0,0],{line:.012})
   }
@@ -190,7 +193,7 @@ export const decor={
     for(let j=0;j<m;j++)for(const sv of [-1,1]){
      const u0=colU(j)+cs/2+.04,u1=colU(j+1)-cs/2-.04,ent=sv>0&&j===m-1,o=sv>0?hw:-hw
      f.box(ent?YEL:0xdfe3ea,u0,u1,fl,fl+shH,sv>0?hw-t:-hw,sv>0?hw:-hw+t,{line:.02})
-     for(let y=fl+.25;y<fl+shH-.1;y+=.3)f.box(ent?0xc98a10:0xa9b0bb,u0+.04,u1-.04,y-.02,y+.02,Math.min(o,o-sv*.002),Math.max(o,o+sv*.012),{line:0})
+     for(let y=fl+.25;y<fl+shH-.1;y+=.3)f.box(ent?0xc98a10:0xa9b0bb,u0+.04,u1-.04,y-.02,y+.02,sv>0?o-.002:o-.012,sv>0?o+.012:o+.002,{line:0})
      if(ent)for(let q=0,nq=Math.max(3,Math.round((u1-u0)/.4));q<nq;q++){
       const a=u0+(u1-u0)*q/nq,a2=a+(u1-u0)/nq
       f.box(q%2?INK:YEL,a,a2,fl+shH,Math.min(top-.02,fl+shH+.3),hw-t,hw+.012,{line:0})
@@ -211,7 +214,7 @@ export const decor={
    if(ht>.35)for(let j=0;j<m;j++)for(const sv of [-1,1])if(f.hash(j*7+k,sv*3+f.cx)<.65)parked(-hl+(j+.5)*bay,fl,sv,vn,len,wid,ht,k*10+j)
   }
   // P banner on the +u end, overhanging only when it hangs above head height
-  const pb=y0+s+.3,ps=Math.min(1.5,W*.4,s*.7),out=pb>=y0+HI?.1:0
+  const pb=y0+s+.32,ps=Math.min(1.5,W*.4,s*.7),out=pb>=y0+HI?.1:0
   f.box(0xffffff,hl-.12+out,hl-.04+out,pb,pb+ps,-ps/2,ps/2,{cells:[P,P,BL,BL,BL,BL],line:.04})
   f.box(BLUE,hl-.13+out,hl-.03+out,pb-.1,pb,-ps/2,ps/2,{line:.02})
   // roof: deck, low rim, bay lines, parked cars, a P sign on two legs (all inside the footprint)
@@ -259,13 +262,13 @@ export const decor={
  },
  // Car-wash lane (flat, walkable): wet grey strip, hazard edges, dashed centre line, soap puddles.
  washlane(ctx,b,p){
-  const f=frame(ctx,b),{L,W,y0,y1}=f,e=Math.min(.22,W*.15),tp=y1+.008
+  const f=frame(ctx,b),{L,W,y0,y1}=f,e=Math.min(.22,W*.15),tp=y1+.01// stripes stand a standoff (1 cm) proud
   f.box(p.color??0x8494a8,-L/2,L/2,y0,y1,-W/2,W/2,{line:.015})
   for(const sv of [-1,1])for(let u=-L/2,j=0;u<L/2-1e-6;u+=.6,j++)f.box(j%2?INK:YEL,u,Math.min(L/2,u+.6),y1,tp,sv>0?W/2-e:-W/2,sv>0?W/2:-W/2+e,{line:0})
   for(let u=-L/2+.5;u<L/2-.8;u+=1.4)f.box(WHITE,u,u+.7,y1,tp,-.06,.06,{line:0})
   for(let k=0;k<Math.max(2,Math.round(L/3));k++){
    const u=-L/2+L*(k+.5)/Math.max(2,Math.round(L/3)),v=(f.hash(f.cx,k)-.5)*(W-2*e-.5),r=Math.min(.9,W*.45)*(.6+.4*f.hash(k,f.cz))
-   f.add(0xcfeeff,u,tp+.002,v,r*1.4,.012,r,'cyl8',null,{line:0})
+   f.add(0xcfeeff,u,tp+.004,v,r*1.4,.012,r,'cyl8',null,{line:0})// top 1 cm above the stripes
   }
  },
  // Paint can with drips, a lid rim, a bail handle and a puddle.
@@ -274,13 +277,14 @@ export const decor={
   const D=r*.78,top=y0+h*.78
   f.add(c,0,y0+.02,0,r*.98,.04,r*.98,'cyl8',null,{line:0})
   f.add(0xd9dde4,0,(y0+top)/2,0,D,top-y0,D,'tube')
-  f.add(c,0,y0+(top-y0)*.45,0,D*1.02,(top-y0)*.5,D*1.02,'tube',null,{line:0})
+  f.add(c,0,y0+(top-y0)*.45,0,D+.02,(top-y0)*.5,D+.02,'tube',null,{line:0})
   f.add(0xb9bec8,0,top,0,D*1.04,.07,D*1.04,'cyl8',null,{line:.02})
   f.add(c,0,top+.04,0,D*.85,.02,D*.85,'cyl8',null,{line:0})
   for(let k=0;k<4;k++){
-   const a=k*1.6+.3,len=(top-y0)*(.25+f.hash(f.cx,k)*.5)
-   f.add(c,Math.cos(a)*D*.5,top-len/2,Math.sin(a)*D*.5,D*.13,len,D*.13,'cyl8',null,{line:0})
-   f.add(c,Math.cos(a)*D*.5,top-len,Math.sin(a)*D*.5,D*.15,D*.13,.06,'pip',[0,PI/2-a,0],{line:0})
+   // drips run down from under the lid rim (not up to the can's top, which they'd share)
+   const a=k*1.6+.3,len=(top-y0)*(.25+f.hash(f.cx,k)*.5),t0=top-.045
+   f.add(c,Math.cos(a)*D*.5,t0-len/2,Math.sin(a)*D*.5,D*.13,len,D*.13,'cyl8',null,{line:0})
+   f.add(c,Math.cos(a)*D*.5,t0-len,Math.sin(a)*D*.5,D*.15,D*.13,.06,'pip',[0,PI/2-a,0],{line:0})
   }
   // bail handle arcing over the lid, inside the footprint
   const hh=Math.min(y1-top,D*.5)
@@ -379,7 +383,7 @@ export const decor={
  teatable(ctx,b,p){
   const f=frame(ctx,b),{L,W,h,y0,y1}=f,c=p.color??0xfff4f7,PINK=0xff7fa6,tt=y1-Math.min(.32,h*.3),tk=.07
   f.add(c,0,(y0+tt)/2,0,L*.95,tt-y0,W*.95,'tube')
-  f.add(PINK,0,y0+(tt-y0)*.12,0,L*.958,(tt-y0)*.12,W*.958,'tube',null,{line:0})
+  f.add(PINK,0,y0+(tt-y0)*.12,0,L*.95+.04,(tt-y0)*.12,W*.95+.04,'tube',null,{line:0})// hem proud of the (oval) cloth
   f.add(c,0,tt+tk/2,0,L,tk,W,'tube',null,{line:.03})
   const ne=Math.max(10,Math.round((L+W)*2.2))
   for(let k=0;k<ne;k++){const a=k/ne*PI*2;f.add(PINK,Math.cos(a)*L*.485,tt-.02,Math.sin(a)*W*.485,.22,.14,.22,'ball8',null,{line:0})}
@@ -391,7 +395,7 @@ export const decor={
   }
   const cr=Math.min(.8,W*.28),chh=Math.min(.18,room*.7)
   f.add(0xffe0a8,0,top+chh/2,0,cr,chh,cr,'tube',null,{line:.015})
-  f.add(PINK,0,top+chh-.02,0,cr*1.04,.05,cr*1.04,'tube',null,{line:0})
+  f.add(PINK,0,top+chh-.015,0,cr+.02,.05,cr+.02,'tube',null,{line:0})// icing 1 cm proud of the cake, top and side
   f.add(RED,0,top+chh+.04,0,.12,.1,.12,'ball8',null,{line:0})
  },
  // Toy kitchen stove: mint body, oven window, knob row, black burners, a backsplash with a clock. The air between the
@@ -417,15 +421,16 @@ export const decor={
    const wx=f.X?f.cx+ku:f.cx-kv,wz=f.X?f.cz+kv:f.cz+ku,hx=(f.X?kl:kd)/2,hz=(f.X?kd:kl)/2
    decor.teapot(ctx,{x0:wx-hx,x1:wx+hx,z0:wz-hz,z1:wz+hz,y0:top,y1:top+kh},{color:0xff9ec8})
    const pr=Math.min(.5,L*.2,W*.3),pu=L*.24,pv=-s*.2*W
-   f.add(STEEL,pu,top+.08,pv,pr,.14,pr,'tube',null,{line:.015})
-   f.add(0x5b3a22,pu,top+.12,pv,pr*.86,.04,pr*.86,'tube',null,{line:0})
+   // the pan sits on its burner, its outline a standoff off the cooktop
+   f.add(STEEL,pu,top+.095,pv,pr,.14,pr,'tube',null,{line:.015})
+   f.add(0x5b3a22,pu,top+.135,pv,pr*.86,.04,pr*.86,'tube',null,{line:0})
   }
  },
  // Rocket on its launch table: a hazard-striped table fills the footprint, then a fat striped body with portholes on
  // all four sides, a nose cone and four chunky diagonal fins reaching for the table's corners (overhang only up high).
  rocket(ctx,b,p){
   const f=frame(ctx,b),{L,W,h,y0,y1}=f,c=p.color??0xf4f1e6,R=Math.min(L,W),tp=y0+Math.min(.8,h*.09),e=.04
-  f.box(0x8a93a6,-L/2+e,L/2-e,y0,tp,-W/2+e,W/2-e)
+  f.box(0x8a93a6,-L/2+e,L/2-e,y0,tp-.06,-W/2+e,W/2-e)// core: its top buried in the table slab
   f.box(0x6b7488,-L/2,L/2,tp-.12,tp,-W/2,W/2,{line:.025})
   // hazard band round the table sides: yellow/black blocks flush with the box faces
   for(const [len,onU] of [[L,true],[W,false]])for(const sd of [-1,1]){
@@ -459,10 +464,11 @@ export const decor={
  console(ctx,b,p){
   const f=frame(ctx,b),{L,W,h,y0,y1}=f,c=p.color??0x4f6488,dk=y0+h*.58,s=p.flip?-1:1
   const bx=(col,u0,u1,ya,yb,v0,v1,o)=>f.box(col,u0,u1,ya,yb,s>0?v0:-v1,s>0?v1:-v0,o)
-  bx(c,-L/2,L/2,y0,dk,-W/2,W/2*.8)
+  // body a standoff inside the kick strip (which wraps it 1 cm proud), the deck a standoff inside the body's ends
+  bx(c,-L/2+.01,L/2-.01,y0,dk,-W/2+.01,W/2*.8)
   bx(0x2b3a8f,-L/2,L/2,y0,y0+.14,-W/2,W/2*.8+.01,{line:0})
   const a=.35,deckD=W*.62,dc=s*(W/2-deckD/2-.07),dy=dk+deckD*Math.sin(a)/2
-  f.add(0x6f86b0,0,dy,dc,L,.12,deckD*.95,'box',[s*a,0,0],{line:.025})
+  f.add(0x6f86b0,0,dy,dc,L-.04,.12,deckD*.95,'box',[s*a,0,0],{line:.025})
   const last=L/2-.55
   for(let k=0;k<Math.max(3,Math.round(L/.4));k++){
    const u=-L/2+.25+k*.4
@@ -473,7 +479,7 @@ export const decor={
   const mw=Math.min(1.6,L*.42)
   for(const q of [-1,1]){
    const u=q*L*.24
-   bx(0x2a3550,u-mw/2,u+mw/2,dk,y1,-W/2,-W/2+.18)
+   bx(0x2a3550,u-mw/2,u+mw/2,dk,y1,-W/2+.02,-W/2+.18)
    bx(0x7ef2c4,u-mw/2+.08,u+mw/2-.08,dk+.1,y1-.1,-W/2+.18,-W/2+.21,{line:0})
    for(let k=0;k<3;k++)bx(0x2f8a6c,u-mw/2+.16,u-mw/2+.16+(mw-.32)*(.4+.25*f.hash(u,k)),dk+.18+k*(y1-dk-.3)/3,dk+.22+k*(y1-dk-.3)/3,-W/2+.21,-W/2+.22,{line:0})
   }

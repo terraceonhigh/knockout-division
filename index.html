@@ -26,6 +26,7 @@ label{flex:1}select,input{display:block;width:100%;margin-top:.45em;padding:.7em
 #pause{background:radial-gradient(#10131c55 1.2px,transparent 1.7px) 0 0/7px 7px,#10131ccc;display:grid;place-content:center;text-align:center;gap:14px}
 #pause>div{background:var(--paper);border:4px solid var(--ink);box-shadow:8px 8px 0 var(--ink);padding:26px 34px;display:grid;gap:14px;transform:rotate(-1deg)}
 h2{font-size:58px;color:var(--gold);margin:0;-webkit-text-stroke:2px var(--ink);paint-order:stroke fill;text-shadow:4px 4px 0 var(--ink);transform:skew(-8deg)}
+#endbar{position:absolute;display:flex;gap:14px;padding:0 20px}#endbar button{flex:1;min-width:0}#rematch{background:var(--gold)}
 #pause button{min-width:300px}#resume{background:var(--gold)}#stats{white-space:pre-line;line-height:1.65}
 [hidden]{display:none!important}#hud{pointer-events:none}
 </style>
@@ -52,6 +53,7 @@ h2{font-size:58px;color:var(--gold);margin:0;-webkit-text-stroke:2px var(--ink);
 <button id="play" class="go">Ring the bell <span>➜</span></button>
 <div id="hint"><div>WASD move<br>Shift crouch · Space jump<br>Mouse aim &amp; fire · R reload</div><div>1 primary · 2 pistol · Q last<br>G nade · Middle/T punch<br>E interact · B buy<br>Tab scores · M sound · Esc</div></div>
 </section>
+<div id="endbar" hidden><button id="rematch">Rematch</button><button id="endhome">Main menu</button></div>
 <section id="pause" hidden><div><h2 id="headline"></h2><div id="stats"></div><button id="resume">Resume</button><button id="home">Main menu</button></div></section>
 <script>
 if(location.protocol==='file:')location.replace('Knockout.html')

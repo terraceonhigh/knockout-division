@@ -154,7 +154,7 @@ export const decor={
  },
  egg(ctx,b,prop){
   const F=frame(ctx,b),{L,W,H}=F,c=prop.color??0xf2ecd2
-  F.put(0xd9b15a,0,H*.06,0,L,W,H*.6,'ring',[PI/2,0,0],{line:.02})
+  F.put(0xd9b15a,0,H*.06-.03,0,L,W,H*.6,'ring',[PI/2,0,0],{line:.02})// the nest's flat underside sunk into the ground
   F.put(c,0,H*.53,0,L*.82,H*.94,W*.82,'ball')
   spots(F,ctx.pick([0x8fb36a,0xc98b52,0x9a7ad0],b.x0,b.z0),0,H*.53,[L*.41,H*.47,W*.41],7,b.x0+b.z0,ctx)
  },
@@ -170,7 +170,11 @@ export const decor={
   const wallH=H*.62,ins=.08
   // world boxes
   const bx=(c,x0,x1,yy0,yy1,z0,z1,o)=>B.add(c,(x0+x1)/2,y0+(yy0+yy1)/2,(z0+z1)/2,x1-x0,yy1-yy0,z1-z0,'box',null,o)
-  bx(0xa9a49a,b.x0,b.x1,0,min(.2,H*.05),b.z0,b.z1,{line:.02})
+  // Every face of the box is built in layers so no two share a plane (docs/RENO.md, standoff): corner posts, door and
+  // window trims, letter tiles and the top band on the box face; boards (between the base and the band) on it too
+  // but never touching those; the concrete base .03 in, so its outline stays a standoff behind the box face.
+  const bh=min(.2,H*.05)
+  bx(0xa9a49a,b.x0+.03,b.x1-.03,0,bh,b.z0+.03,b.z1-.03,{line:.02})
   bx(wall,b.x0+ins,b.x1-ins,0,wallH,b.z0+ins,b.z1-ins)
   // faces: axis, sign, plane coordinate, tangent range
   const faces=[['x',1],['x',-1],['z',1],['z',-1]].map(([a,s])=>({a,s,id:a+(s>0?'+':'-'),P:a==='x'?(s>0?b.x1:b.x0):(s>0?b.z1:b.z0),
@@ -182,17 +186,20 @@ export const decor={
   const dw0=f=>min((f.t1-f.t0)*.55,5.2),dh=min(wallH*.82,2.2)
   for(const f of faces){
    const len=f.t1-f.t0,isDoor=f.id===door,dw=isDoor?dw0(f):0,mid=(f.t0+f.t1)/2
-   // vertical boards (every other one proud of the wall), skipping the door opening
-   const n=max(2,round(len/.7)),s=len/n
-   for(let i=1;i<n-1;i+=2){const t=f.t0+(i+.5)*s;if(abs(t-mid)<dw/2+.35)continue;fb(f,wall2,t,wallH/2,s*.8,wallH,ins,0,{line:.015})}
+   const k=max(1,Math.floor(len/4)),ws=len/k,ww=t=>min(1.2,ws*.5),win=!isDoor&&wallH>2.2
+   // vertical boards (every other one proud of the wall) from the base to the top band, clear of the door and windows
+   const n=max(2,round(len/.7)),s=len/n,bt=wallH-.26-.06
+   for(let i=1;i<n-1;i+=2){const t=f.t0+(i+.5)*s;if(abs(t-mid)<dw/2+.35)continue
+    if(win&&Array.from({length:k},(_,j)=>f.t0+(j+.5)*ws).some(w=>abs(t-w)<ww()/2+.1+s*.4+.04))continue
+    fb(f,wall2,t,(bh+bt)/2,s*.8,bt-bh,ins,0,{line:.015})}
    if(isDoor){
     fb(f,STEEL,mid,dh/2,dw,dh,.08,.03,{line:.015})
-    for(let y=.25;y<dh-.1;y+=.3)fb(f,0x7d8b9c,mid,y,dw*.98,.07,.04,0,{line:.01})
+    for(let y=.3;y<dh-.1;y+=.3)fb(f,0x7d8b9c,mid,y,dw*.98,.07,.04,.01,{line:.01})
     fb(f,DARK,mid,.35,dw*.18,.1,.05,0,{line:.01})
     for(const sd of [-1,1])fb(f,trim,mid+sd*(dw/2+.12),dh/2,.24,dh,ins)
     fb(f,trim,mid,dh+.12,dw+.48,.24,ins)
     // hazard kerb under the door
-    for(let i=0;i<8;i++)fb(f,i%2?DARK:0xffd23c,mid-dw/2+(i+.5)*dw/8,.06,dw/8,.12,ins+.04,0,{line:0})
+    for(let i=0;i<8;i++)fb(f,i%2?DARK:0xffd23c,mid-dw/2+(i+.5)*dw/8,(bh+.01)/2,dw/8,bh+.01,ins+.04,0,{line:0})
     // sign above the door: letter tiles facing out, readable from outside
     const room=wallH-.24-(dh+.24),st=min(room*.7,.8,dw/7) // gap between door header and top trim band
     if(st>=.2){
@@ -208,7 +215,6 @@ export const decor={
     D.add(0x2b2d36,ox+(f.a==='x'?f.s*.9:.8),g+.015,oz+(f.a==='x'?.8:f.s*.9),.5,.004,.4,'ball',null,{line:0})
    }else if(wallH>2.2){
     // windows: frame, glass, cross bars
-    const k=max(1,Math.floor(len/4)),ws=len/k
     for(let i=0;i<k;i++){
      const t=f.t0+(i+.5)*ws,wy=min(wallH-.7,1.9),ww=min(1.2,ws*.5)
      for(const sd of [-1,1]){fb(f,trim,t+sd*(ww/2+.05),wy,.1,.95,.1);fb(f,trim,t,wy+sd*.425,ww,.1,.1)}
@@ -217,28 +223,29 @@ export const decor={
     }
    }
   }
-  // corner posts and the top trim band
-  for(const x of [b.x0+.15,b.x1-.15])for(const z of [b.z0+.15,b.z1-.15])B.add(trim,x,y0+wallH/2,z,.3,wallH,.3)
-  for(const f of faces)fb(f,trim,(f.t0+f.t1)/2,wallH-.12,f.t1-f.t0-.6,.24,ins+.03)
+  // corner posts and the top trim band, their tops and outlines a standoff under the gable
+  for(const x of [b.x0+.15,b.x1-.15])for(const z of [b.z0+.15,b.z1-.15])B.add(trim,x,y0+(wallH-.06)/2,z,.3,wallH-.06,.3)
+  for(const f of faces)fb(f,trim,(f.t0+f.t1)/2,wallH-.16,f.t1-f.t0-.6,.2,ins+.03)
   // gable roof: wall-coloured gable prism, red skin slabs (eaves overhang only when clear of 2.6 m), ridge cap
   const span=X?b.z1-b.z0:b.x1-b.x0,rl=X?b.x1-b.x0:b.z1-b.z0,tk=.14,rh=H-wallH-tk*1.2,al=atan2(rh,span/2)
-  const e=max(0,min(.45,(wallH-2.6-tk)/Math.tan(al)))
+  // eaves overhang the gables a little less than the sides, clear of a fence the garage backs onto
+  const e=max(0,min(.45,(wallH-2.6-tk)/Math.tan(al))),ee=e*.8
   for(const sd of [-1,1]){
    const half=sd<0?(X?(b.z0+cz)/2:(b.x0+cx)/2):(X?(cz+b.z1)/2:(cx+b.x1)/2),ry=X?(sd<0?0:PI):(sd<0?PI/2:-PI/2)
    if(X)B.add(wall,cx,y0+wallH,half,rl-2*ins,rh*.97,span/2-ins,'wedge',[0,ry,0])
    else B.add(wall,half,y0+wallH,cz,rl-2*ins,rh*.97,span/2-ins,'wedge',[0,ry,0])
    // skin slab from the eave (outer, low) to the ridge, lifted by half its thickness along the slope normal
    const e2=e>0?e:-.1,ln=(span/2+e2)/cos(al)+tk*.5,m=sd*(span/2+e2)/2,my=wallH+(rh-e2*Math.tan(al))/2+cos(al)*tk/2,mn=sd*sin(al)*tk/2
-   if(X)B.add(roof,cx,y0+my,cz+m+mn,rl+2*e,tk,ln,'box',[sd*al,0,0])
-   else B.add(roof,cx+m+mn,y0+my,cz,ln,tk,rl+2*e,'box',[0,0,-sd*al])
+   if(X)B.add(roof,cx,y0+my,cz+m+mn,rl+2*ee,tk,ln,'box',[sd*al,0,0])
+   else B.add(roof,cx+m+mn,y0+my,cz,ln,tk,rl+2*ee,'box',[0,0,-sd*al])
   }
-  if(X)B.add(roof2,cx,y0+H-.15,cz,.3,rl+2*e,.3,'tube',[0,0,PI/2]);else B.add(roof2,cx,y0+H-.15,cz,.3,rl+2*e,.3,'tube',[PI/2,0,0])
+  if(X)B.add(roof2,cx,y0+H-.15,cz,.3,rl+2*ee+.04,.3,'tube',[0,0,PI/2]);else B.add(roof2,cx,y0+H-.15,cz,.3,rl+2*ee+.04,.3,'tube',[PI/2,0,0])
  },
  pedalcar(ctx,b,prop){
   const X=longX(b),F=frame(ctx,b,axisDir(b,X,null,prop.flip)),{L,W,H}=F,c=prop.color??RED
   const wd=min(H*.5,L*.3),wt=W*.2
   for(const a of [-1,1])for(const sd of [-1,1]){
-   F.rodV(0x22252e,a*.3*L,wd/2,sd*(W/2-wt/2),wt,wd,wd)
+   F.rodV(0x22252e,a*.3*L,wd/2,sd*(W/2-wt/2-.006),wt-.012,wd,wd)// hub 1.2 cm proud of the tyre
    F.rodV(0xdfe6ee,a*.3*L,wd/2,sd*(W/2-wt*.45),wt*.9,wd*.45,wd*.45,{line:.012})
    F.put(c,a*.3*L,wd+.04,sd*(W/2-wt/2),wd*1.05,.08,wt*1.05,'box',null,{line:.015})
   }
@@ -300,13 +307,13 @@ export const decor={
   }
   tier(0,H*.48,1,3)
   F.put(SAND2,0,H*.49,0,L*.78,H*.02,W*.78,'tube',null,{line:.015})
-  for(let i=0;i<8;i++){const a=i*PI/4+PI/8;F.put(c,cos(a)*L*.34,H*.53,sin(a)*W*.34,L*.12,H*.07,W*.12,'box',[0,a,0])}
+  for(let i=0;i<8;i++){const a=i*PI/4+PI/8;F.put(c,cos(a)*L*.34,H*.53,sin(a)*W*.34,L*.12,H*.06,W*.12,'box',[0,a,0])}// on the ledge
   tier(H*.48,H*.34,.6,2)
   for(let i=0;i<6;i++){const a=i*PI/3;F.put(c,cos(a)*L*.22,H*.85,sin(a)*W*.22,L*.1,H*.06,W*.1,'box',[0,a,0])}
   F.put(SOCKET,0,H*.1,W*.43,L*.2,H*.2,W*.08,'box',null,{line:.02})
   F.put(SOCKET,0,H*.2,W*.43,L*.2,H*.08,W*.08,'ball',null,{line:0})
   for(const a of [-1,1]){
-   F.put(SOCKET,a*L*.38,H*.3,0,L*.06,H*.08,W*.1,'box',null,{line:.015})
+   F.put(SOCKET,a*L*.38,H*.3,0,L*.06,H*.05,W*.1,'box',null,{line:.015})// clear of the ridges above and below
    F.put(SOCKET,0,H*.65,a*W*.26,L*.08,H*.07,W*.06,'box',null,{line:.015})
   }
   for(let i=0;i<4;i++){const a=i*1.7+ctx.hash(b.x0,b.z0)*6,y=H*(.12+.08*i),r=(.5-.12*y/(H*.48))*.94
@@ -317,28 +324,32 @@ export const decor={
  // Sandcastle wall: ridged body, walkway cap, merlons, arrow slits and a couple of shells.
  castlewall(ctx,b,prop){
   const F=frame(ctx,b),{L,W,H}=F,c=prop.color??SAND
+  // Layers stand clear of each other (docs/RENO.md, standoff): the body 2 cm short of the base's and cap's ends, the
+  // ridges 3 cm proud of the body, slits and gate 7 cm proud (sunk 3 cm, their outlines buried) and starting on the
+  // base's top.
+  const Wb=W*.43
   F.put(SAND2,0,H*.05,0,L,H*.1,W)
-  F.put(c,0,H*.38,0,L,H*.58,W*.86)
-  for(const y of [.26,.48])F.put(SAND2,0,H*y,0,L*.995,H*.04,W*.92,'box',null,{line:.015})
+  F.put(c,0,H*.38,0,L-.04,H*.58,Wb*2)
+  for(const y of [.26,.48])F.put(SAND2,0,H*y,0,L-.02,H*.04,Wb*2+.06,'box',null,{line:.015})
   F.put(SAND2,0,H*.69,0,L,H*.06,W)
   const n=max(2,round(L/.9)),s=L/n,gw=L>=3?min(1.1,L*.14):0
   for(let i=0;i<n;i++){
    const u=-L/2+(i+.5)*s
-   F.put(c,u,H*.86,0,s*.55,H*.28,W*.86)
-   if(i%2&&abs(u)>gw/2+s*.2)for(const sd of [-1,1])F.put(SOCKET,u,H*.42,sd*W*.42,s*.12,H*.22,W*.06,'box',null,{line:.012})
+   F.put(c,u,H*.86-.01,0,s*.55,H*.28-.02,Wb*2)// merlon tops 2 cm under the box top, clear of a tower's ledge
+   if(i%2&&abs(u)>gw/2+s*.2)for(const sd of [-1,1])F.put(SOCKET,u,H*.42,sd*(Wb+.02),s*.12,H*.22,.1,'box',null,{line:.012})
   }
   // Arched gate in the middle of a long wall, on both faces.
   if(gw)for(const sd of [-1,1]){
-   F.put(SOCKET,0,H*.24,sd*W*.43,gw,H*.36,W*.06,'box',null,{line:.02})
-   F.put(SOCKET,0,H*.42,sd*W*.43,gw,W*.06,gw*.6,'tube',[PI/2,0,0],{line:0})
+   F.put(SOCKET,0,H*.26,sd*(Wb+.02),gw,H*.32,.1,'box',null,{line:.02})
+   F.put(SOCKET,0,H*.42,sd*(Wb+.02),gw,.1,gw*.6,'tube',[PI/2,0,0],{line:0})
   }
   for(let i=0;i<2;i++){const u=(ctx.hash(b.x0,b.z0,i)-.5)*L*.7,sd=i?1:-1
-   F.put(i?0xff9ac8:WHITE,u,H*.16,sd*W*.46,min(.25,L*.05),H*.1,W*.06,'star',null,{line:.01})}
+   F.put(i?0xff9ac8:WHITE,u,H*.16,sd*(Wb+.04),min(.25,L*.05),H*.1,.08,'star',null,{line:.01})}
  },
  // Flat moat strip: water with sandy banks and ripple marks. Walkable.
  moat(ctx,b,prop){
   const F=frame(ctx,b),{L,W,H}=F,c=prop.color??0x3f9ae0
-  F.put(c,0,H*.3,0,L,H*.6,W*.84,'box',null,{line:.015})
+  F.put(c,0,H*.3,0,L-.05,H*.6,W*.84,'box',null,{line:.015})// water ends (and outline) short of the banks' ends
   for(const sd of [-1,1])F.put(SAND2,0,H/2,sd*W*.44,L,H,W*.12,'box',null,{line:.015})
   // Ripples: staggered pairs of flat ellipses (a light one and a small foam one), off-centre on alternate sides and
   // lifted clear of the water top, so the strip reads as water rather than a road.
@@ -463,7 +474,7 @@ export const decor={
   const hs=(W/2+1.4)/ca-.05,sw=hs*2,y0s=max(2.8,H*.38),y1s=H*.76,sail=prop.sail??0xf6ecd2,sH=y1s-y0s
   for(const y of [y0s,y1s])put(c,0,y,0,.16,sw,.16,'tube',PI/2)
   put(sail,.12,(y0s+y1s)/2,0,.12,sH-.12,sw-.3)
-  for(const t of [.28,.72])put(RED,.12,y0s+sH*t,0,.14,sH*.12,sw-.3,'box',0,{line:0})
+  for(const t of [.28,.72])put(RED,.12,y0s+sH*t,0,.14,sH*.12,sw-.28,'box',0,{line:0})
   const sy=(y0s+y1s)/2,sz=min(1.1,sH*.45)
   for(const sd of [-1,1]){
    const du=.12+sd*.09
@@ -491,13 +502,14 @@ export const decor={
   const X=longX(b),F=frame(ctx,b,axisDir(b,X,null,prop.flip)),{L,W,H}=F,c=prop.color??0x8a5a33,iron=0x3a3f4a
   const bv=-.15*W,bd=.62*W,bh=H*.55
   F.put(c,0,bh/2,bv,L*.86,bh,bd)
-  for(const u of [-.4,-.13,.13,.4])F.put(iron,u*L,bh/2,bv,L*.06,bh*1.01,bd*1.03,'box',null,{line:.015})
+  // iron bands 1 cm proud of the body all round, the end ones inside its ends
+  for(const u of [-.37,-.13,.13,.37])F.put(iron,u*L,bh/2,bv,L*.06,bh+.02,bd+.02,'box',null,{line:.015})
   F.put(GOLD,0,bh*.72,bv+bd/2,L*.1,bh*.26,.06,'box',null,{line:.015})
   const a=-.35,lt=min(.2,W*.12),hl=(H-bh)/cos(a)*.88
   const ext=hl/2*abs(sin(a))+lt/2*cos(a)
   const lv=max(bv-bd/2+hl/2*sin(a),-W/2+ext+.01)
   F.put(c,0,bh+hl/2*cos(a),lv,L*.86,hl,lt,'box',[a,0,0])
-  F.put(iron,0,bh+hl/2*cos(a),lv,L*.06,hl*1.01,lt*1.05,'box',[a,0,0],{line:.012})
+  F.put(iron,0,bh+hl/2*cos(a),lv,L*.06,hl+.02,lt+.02,'box',[a,0,0],{line:.012})
   // a lumpy heap of gold heaped over the rim, then a cascade of smaller lumps pouring over the front lip to the floor
   const COIN=0xffd23c
   for(const [u,s] of [[-.3,.3],[-.1,.38],[.12,.36],[.31,.28]])F.put(GOLD,u*L,bh+H*.02,bv+bd*.05*(u>0?1:-1),L*s,H*.5*s/.38,bd*.78,'ball',null,{line:.02})
@@ -506,7 +518,7 @@ export const decor={
    const sz=min(L,W)*s,vv=min(lip+v*W,W/2-sz*.55)
    F.put(GOLD,u*L,max(bh*y,sz*.4),vv,sz*1.3,sz*.8,sz,'ball',null,{line:.02})}
   for(let i=0;i<9;i++){const u=(ctx.hash(b.x0,b.z0,i)-.5)*L*.8,v=min(W/2-.13,lip+W*(.08+ctx.hash(b.z0,b.x0,i)*.4)),r=min(.24,L*.09)
-   F.put(COIN,u,H*.02,v,r,H*.03,r,'tube',null,{line:.01})}
+   F.put(COIN,u,H*.015-.005,v,r,H*.03,r,'tube',null,{line:.01})}// sunk 5 mm, so its outline's underside is under the ground
   for(let i=0;i<5;i++){const u=(i/4-.5)*L*.6,t=ctx.hash(b.x0,i,9)-.5
    F.put(COIN,u,bh+H*.2+t*H*.05,bv+t*bd*.3,min(.24,L*.09),.04,min(.24,L*.09),'tube',[.5+t,t*2,0],{line:.01})}
   for(let i=0;i<3;i++)F.put([RED,0x2f7fe0,0x2fa860][i],(i-1)*L*.2,bh+H*(i===1?.27:.24),bv+W*.05*(i-1),H*.14,H*.14,H*.14,'star',null,{line:.012})
@@ -516,11 +528,12 @@ export const decor={
  barrel(ctx,b,prop){
   const F=frame(ctx,b),{L,W,H}=F,c=prop.color??0xb5793f,hoop=0x4a4f5c
   F.put(c,0,H*.25,0,L,H*.5,W,'taper')
-  F.put(c,0,H*.75,0,L,H*.5,W,'taper',[PI,0,0])
+  F.put(c,0,H*.75-.035,0,L,H*.5-.07,W,'taper',[PI,0,0])// top 7 cm down: the lid and bung stand on it
   for(const y of [.12,.88]){const r=.38+.12*(y<.5?y:1-y)/.5
    F.put(hoop,0,H*y,0,L*min(1,2*r+.03),H*.06,W*min(1,2*r+.03),'tube',null,{line:.012})}
   for(const y of [.4,.6])F.put(hoop,0,H*y,0,L,H*.05,W,'tube',null,{line:.012})
-  F.put(0xd69a5c,0,H*.995,0,L*.74,H*.01,W*.74,'tube',null,{line:.012})
-  F.put(0x5b3a22,L*.18,H*.995,W*.1,L*.12,H*.01,W*.12,'tube',null,{line:.008})
+  // lid and bung tops a standoff under the outline of a barrel stacked on this one (3.5 cm under the box top)
+  F.put(0xd69a5c,0,H-.065,0,L*.74,.02,W*.74,'tube',null,{line:.012})
+  F.put(0x5b3a22,L*.18,H-.055,W*.1,L*.12,.02,W*.12,'tube',null,{line:0})
  }
 }

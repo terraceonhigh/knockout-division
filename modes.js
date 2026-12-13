@@ -30,14 +30,15 @@ const DY=1.6
 const d2=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
 const inZone=(p,c,r)=>p.alive!==false&&d2(p,c)<r&&Math.abs(p.y-c.y)<DY
 
-// A spot with a clear disc of radius r around it at body height, on one floor (no ramps, void or props).
+// A spot with a clear disc of radius r around it at body height, on one floor (no ramps, void, props, conveyor belts or
+// car lift shafts).
 function clearDisc(level,x,y,z,r){
  for(let k=0;k<=8;k++){
   const a=k*Math.PI/4,px=k===8?x:x+Math.cos(a)*r,pz=k===8?z:z+Math.sin(a)*r
   if(Math.abs(level.groundAt(px,pz,y+.3,.05)-y)>.05)return false
  }
  return !level.boxes.some(o=>o.kind!=='floor'&&o.y1>y+.3&&o.y0<y+1.8&&x>o.x0-r&&x<o.x1+r&&z>o.z0-r&&z<o.z1+r)
-  &&!level.ramps.some(m=>x>m.x0-r&&x<m.x1+r&&z>m.z0-r&&z<m.z1+r)
+  &&![...level.ramps,...level.belts||[],...level.lifts||[]].some(m=>x>m.x0-r&&x<m.x1+r&&z>m.z0-r&&z<m.z1+r)
 }
 const centre=a=>({x:(a.x0+a.x1)/2,y:a.y,z:(a.z0+a.z1)/2})
 // A team's base: its tagged spawn area's centre, else the middle of its spawn points.
@@ -55,9 +56,12 @@ export function base(level,t){
 // farther room counts most). Fort Flags and the Backyard's teddies play fairer with every room: there each side room
 // covers one raid lane. `stolen`: the side rooms a robbed team respawns in (see objSpawns), where the teddy list's
 // side rooms don't suit: on the Playground a robbed team uses one side room each (blue's Scooter Park, red's Treasure
-// Cave); with both, red's Moat and Sandcastle exits cut off blue's carriers by the Climbing Frame.
+// Cave); with both, red's Moat and Sandcastle exits cut off blue's carriers by the Climbing Frame. In Playset Town
+// robbed blue uses only the Petrol Station. Band Hill on the Toy Factory and Playset Town keeps
+// each spawn room and one side room per team, picked by measured matches like the rest.
 const TB=['lid','hingeW','case','glue']
-export const OBJ_SPAWNS={toybox:{hill:TB,teddy:TB},yard:{hill:['drive','gateS','porch','gutter']},park:{stolen:['bikeE','benchE']}}
+export const OBJ_SPAWNS={toybox:{hill:TB,teddy:TB},yard:{hill:['drive','gateS','porch','gutter']},park:{stolen:['bikeE','benchE']},
+ factory:{hill:['dock','bayW','line','tape']},town:{hill:['depot','lotE','hall','garage'],stolen:['lotE','dispatch','garage']}}
 // Steal the Teddy: while a team's teddy is away from its stand (carried or dropped), that team respawns in its side
 // rooms only, never beside the empty stand, so the thief's getaway isn't cut off by defenders fresh out of respawn.
 export function objSpawns(level,t,mapId,mode,obj=null){
@@ -85,6 +89,8 @@ export function fortSpots(level){
     if(level.areaAt(x,y0+.5,z)!==a||!clearDisc(level,x,a.y,z,r))continue
     // Nothing overhead within a robot's reach (decks over a lane).
     if(level.boxes.some(o=>o.kind==='floor'&&o.y0>a.y+.5&&o.y0<a.y+3&&x>o.x0&&x<o.x1&&z>o.z0&&z<o.z1))continue
+    // Nor a shelf inside the zone ring: its bottom board sits at the ring's height and would show through it.
+    if(level.props.some(o=>o.kind==='shelf'&&Math.hypot(Math.max(o.x-o.w/2-x,0,x-o.x-o.w/2),Math.max(o.z-o.d/2-z,0,z-o.z-o.d/2))<FORT_R+.1))continue
     const p={x,y:a.y,z,area:a},d0=level.pathLength(b0,p),d1=level.pathLength(b1,p)
     if(Number.isFinite(d0)&&Number.isFinite(d1))pts.push({...p,d0,d1,r:d0/(d0+d1)})
    }
@@ -118,9 +124,11 @@ export const HILL_ROUTES={
  toybox:[[-2.5,-7.8],[2,-7.8],[2,2.7],[-2.5,2.7]],
  yard:[[-5.1,-4.9],[2.1,-4.9],[2.1,3.9],[-5.1,3.9]],
  bunk:[[-6.9,-6.8],[1.9,-6.8],[1.9,2.8],[-6.9,2.8]],
- park:[[-7,-9.5],[6,-9.5],[6,6.5],[-7,6.5]]
+ park:[[-7,-9.5],[6,-9.5],[6,6.5],[-7,6.5]],
+ factory:[[-9,-5],[2.5,-5],[2.5,1],[-9,1]],
+ town:[[-3,-9],[7,-9],[7,3],[-3,3]]
 }
-export const HILL_START={toybox:21,yard:14,bunk:26,park:10}
+export const HILL_START={toybox:21,yard:14,bunk:26,park:10,factory:29,town:31}
 // Every point along a route stands on the same floor, clear of walls and props by `r`.
 export function routeClear(level,pts,r=.6){
  const P=path(pts),at={x:0,z:0},y=level.groundAt(pts[0][0],pts[0][1],50,.05)
@@ -141,8 +149,10 @@ export function hillRoute(level,mapId){
 // at TEDDY_HOMES[map][spawn room]. On the Bunk Room blue's stand sits at the back of its room and red's at the front:
 // from the centres red's raid ran 5 m shorter, and red won most captures. On the Playground blue's sits at the back
 // and red's 3 m forward of the Kitchen Door's centre: blue's run home passes the Climbing Frame, between red's side
-// rooms, and blue brought home only half as many of its grabs as red until its raids got shorter.
-export const TEDDY_HOMES={bunk:{rug:[0,39],closet:[0,-36]},park:{gate:[0,43],kitchen:[0,-40]}}
+// rooms, and blue brought home only half as many of its grabs as red until its raids got shorter. On the Toy Factory
+// and in Playset Town the stands are set so both raids run as far from the spawns (within about a metre).
+export const TEDDY_HOMES={bunk:{rug:[0,39],closet:[0,-36]},park:{gate:[0,43],kitchen:[0,-40]},factory:{dock:[0,39],line:[0,-37]},
+ town:{depot:[0,38.5],hall:[0,-39]}}
 function home(level,t,mapId){
  const b=base(level,t),o=TEDDY_HOMES[mapId]?.[level.areas.find(a=>a.tag==='spawn'+t)?.id]
  if(o)return {x:o[0],y:level.groundAt(o[0],o[1],b.y+.3,.05),z:o[1]}

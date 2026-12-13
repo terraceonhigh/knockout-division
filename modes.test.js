@@ -7,7 +7,7 @@ import {maps} from './maps.js'
 import {step,separate,WALK} from './physics.js'
 import {WEAPONS,tickWeapon,fire,punch,absorb,throwNade,stepNade,blastDamage} from './weapons.js'
 import {createAI} from './bots.js'
-import {createMode,fortSpots,hillRoute,routeClear,base,MODES,FORT_R,HILL_R,CAP,RETURN,MARCH,GRAB,carrySlow,objSpawns} from './modes.js'
+import {createMode,fortSpots,hillRoute,routeClear,base,MODES,FORT_R,HILL_R,CAP,RETURN,MARCH,GRAB,TOUCH,HOME_R,carrySlow,objSpawns} from './modes.js'
 import {path} from './toys.js'
 
 const DEBUG=process.env.MODES_DEBUG
@@ -199,7 +199,7 @@ export function play(map,mode,{seed=1,secs=120,dt=1/30,skill='contender',level=l
  return {scores,st,obj,players,t:world.now}
 }
 
-const MAPS=['toybox','yard','bunk','park']
+const MAPS=['toybox','yard','bunk','park','factory','town']
 // The same map with the spawn sides exchanged (spawn0 <-> spawn1, tdm 0 <-> 1): each seed plays from both sides, so the
 // scores measure the map's sides rather than seed luck. Objective data keyed by room or position follows the rooms.
 const swapped=new Map()
@@ -210,7 +210,7 @@ const lvlSwap=id=>{
  }
  return swapped.get(id)
 }
-const SECS={flags:100,hill:100,teddy:240},SEEDS={flags:[3,8],hill:[3,8],teddy:[3,8,13,18,23,28]}
+const SECS={flags:100,hill:100,teddy:240},SEEDS={flags:[3,8,13],hill:[3,8,13],teddy:[3,8,13,18,23,28]}
 for(const mode of ['flags','hill','teddy'])for(const map of MAPS){
  test(`${MODES[mode].short} ${map}: bots play the objective from both sides, both score, neither side runs away with it`,()=>{
   const runs=SEEDS[mode].flatMap(seed=>[false,true].map(swap=>{
@@ -263,6 +263,17 @@ test('objective parity: band start reached together, teddy raids as long, even s
    for(const t of [0,1])assert.ok(n[t].some(p=>L.areaAt(p.x,p.y+.5,p.z)?.tag==='spawn'+t),`${m.id} ${mode} keeps spawn room ${t}`)
   }
  }
+})
+
+test('objectives keep off conveyor belts and car lift shafts',()=>{
+ const off=(L,p,r)=>![...L.belts,...L.lifts].some(m=>Math.hypot(Math.max(m.x0-p.x,0,p.x-m.x1),Math.max(m.z0-p.z,0,p.z-m.z1))<r)
+ for(const m of maps){
+  const L=lvl(m.id)
+  for(const f of fortSpots(L))assert.ok(off(L,f,FORT_R),`${m.id} fort ${f.name}`)
+  for(const T of createMode('teddy',L,{mapId:m.id}).teddies)assert.ok(off(L,T.home,HOME_R+TOUCH),`${m.id} teddy ${T.team}`)
+  const P=path(hillRoute(L,m.id)),at={};for(let s=0;s<P.total;s+=.5){P.at(s,at);assert.ok(off(L,at,1),`${m.id} band at ${at.x},${at.z}`)}
+ }
+ assert.ok(maps.some(m=>lvl(m.id).belts.length)&&maps.some(m=>lvl(m.id).lifts.length),'some map has a belt and a lift')
 })
 
 test('objective modes run on a seeded random arena',()=>{

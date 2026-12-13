@@ -215,7 +215,15 @@ export const PLACES={
  park:{band:[[7,36],[7,42],[-7,42],[-7,36]],toys:[
   ['pirate',36.2,-19.5,W,{at:1.5,s:1.4}],['pirate',37.6,-28.8,W,{at:1.5,s:1.4}],['lookout',36.55,-24,W,{at:5.85,s:1.4}],
   ['digger',-36.3,-26.6,N,{s:1.3}],['digger',-27.6,-29.6,N,{s:1.3}],['carrier',-13,-32.4,W,{path:[[-13,-32.4],[-21,-32],[-25.8,-30]],pingpong:true,speed:.8,s:1.3}],
-  ['duck',25,-33.2,E,{zone:[25,-33.2,.5],s:1.8}],['duck',27.5,-32.5,W,{zone:[27.5,-32.5,.5],s:1.8}]]}
+  ['duck',25,-33.2,E,{zone:[25,-33.2,.5],s:1.8}],['duck',27.5,-32.5,W,{zone:[27.5,-32.5,.5],s:1.8}]]},
+ // Off the conveyor line and the car lift.
+ factory:{band:[[8,32],[8,36.5],[-8,36.5],[-8,32]],toys:[
+  ['carRed',-20,34.5,E],['carBlue',20,34.5,W],['top',-3,20,0,{zone:[-3,20,.5],s:1.5}],
+  ['astronaut',4.5,-30,N,{s:1.3}],['dog',16,-8,E,{zone:[16,-8,1.4],s:1.5}],['knight',-15,-9,S,{y:3.3}],['digger',-18,-4,N,{s:1.3}]]},
+ town:{band:[[7,34],[7,39],[-7,39],[-7,34]],toys:[
+  ['carRed',-35.5,28,N],['carYellow',-32.5,16,S],['carBlue',34,30,S],
+  ['racer',-36,-4,N,{path:[[-36,-4],[-36,8],[-34,9.5],[-32,8],[-32,-4],[-34,-5.5]],speed:3,s:1.2}],
+  ['dog',4,18,E,{zone:[4,18,1.2],s:1.5}],['astronaut',14,-6,S,{s:1.3}],['knight',-6,-12,S,{y:3.3}]]}
 }
 
 // Closed (or ping-pong) polyline: length and point/heading at a distance along it.

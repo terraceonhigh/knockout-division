@@ -477,6 +477,7 @@ function deploy(at){
  }
  if(at===5){
   traps.push({kind:'jack',owner:me,x:me.x,y:me.y,z:me.z,t:60,mesh:toy([[0xffb923,'box',0,.25,0,.65,.5,.65],[me.color,'ball',0,.75,0,.5,.45,.45]])})
+  traps.at(-1).mesh.position.set(me.x,me.y,me.z)
   sound('jack',me);say('JACK TRAP SET','',0xffb923,1.4)
  }else{
   const s=Math.sin(me.yaw),c=Math.cos(me.yaw),eye={x:me.x,y:me.y+1.2,z:me.z},end={x:me.x+s*24,y:me.y+1.2,z:me.z-c*24}

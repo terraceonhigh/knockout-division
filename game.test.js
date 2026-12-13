@@ -55,6 +55,7 @@ test('DM: streak rewards, respawn, killstreak payloads and match end',()=>simula
  ${FREEZE}
  deploy(3);assert.ok(radar>0);assert.deepEqual(me.rewards,[5,7])
  deploy(5);const jack=traps[0];assert.equal(jack.kind,'jack')
+ assert.deepEqual([jack.mesh.position.x,jack.mesh.position.z],[me.x,me.z],'the trap is drawn at my feet')
  const v=players[2];Object.assign(v,{x:jack.x+1,y:jack.y,z:jack.z,shield:0});tick(DT)
  assert.equal(v.alive,false);assert.equal(traps.length,0)
  deploy(7);const mega=traps[0];assert.equal(mega.kind,'mega')

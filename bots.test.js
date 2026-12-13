@@ -218,7 +218,7 @@ function playFFA(map,mode,{seed=1,secs=120,dt=1/30,skill='contender',skill1=skil
 const de={}
 const deRun=map=>de[map]||=[playDE(map,{seed:11}),playDE(map,{seed:29})]
 
-for(const map of ['toybox','yard','bunk','park']){
+for(const map of ['toybox','yard','bunk','park','factory','town']){
  test(`DE ${map}: attackers plant in a healthy share of 5v5 rounds`,()=>{
   const r=deRun(map),plants=r.reduce((s,o)=>s+o.plants,0),rounds=r.reduce((s,o)=>s+o.rounds.length,0)
   assert.ok(plants/rounds>=.4,`${plants}/${rounds} plants`)
@@ -243,7 +243,7 @@ for(const map of ['toybox','yard','bunk','park']){
  })
 }
 
-for(const map of ['toybox','yard','bunk','park']){
+for(const map of ['toybox','yard','bunk','park','factory','town']){
  test(`TDM ${map}: bots move in groups and trade`,()=>{
   const {mean,st,players}=playFFA(map,'tdm',{seed:5,secs:90})
   assert.ok(mean<11,`mean nearest-teammate distance ${mean.toFixed(1)} m`)
@@ -335,7 +335,7 @@ test('per-tick AI cost stays low for 10 bots at 60 Hz',()=>{
 const doubled=fire=>fire.filter((a,i)=>fire.some((b,j)=>j<i&&b.team===a.team&&a.t-b.t<2&&Math.hypot(a.x-b.x,a.z-b.z)<10&&Math.abs(Math.atan2(Math.sin(a.yaw-b.yaw),Math.cos(a.yaw-b.yaw)))<.5)).length
 test('teammates call their firecrackers instead of stacking them on one contact',()=>{
  let n=0,d=0
- for(const map of ['toybox','yard','bunk','park']){
+ for(const map of ['toybox','yard','bunk','park','factory','town']){
   const {st}=playFFA(map,'tdm',{seed:5,secs:90,skill:'champion'});n+=st.fire.length;d+=doubled(st.fire)
   const de=playDE(map,{seed:2,rounds:6,skill:"champion"}).st;n+=de.fire.length;d+=doubled(de.fire)
  }

@@ -2,6 +2,9 @@
 // and the toy-box / backyard level dressing. Three is always passed in as T.
 import {decor as toyDecor} from './decor-toy.js'
 import {decor as yardDecor} from './decor-yard.js'
+import {decor as townDecor,looks as townLooks} from './decor-town.js'
+import {decor as factoryDecor,looks as factoryLooks,rigs} from './decor-factory.js'
+import {movers} from './decor-movers.js'
 export const INK=0x10131f,NAVY=0x162037,CREAM=0xffedbe,GOLD=0xffb923,STEEL=0x94abc1,WOOD=0xc98b52
 export const TEAM_COLORS=[0x197cff,0xf23222]
 const kits=new WeakMap()
@@ -203,7 +206,8 @@ const THEMES={
 const rampEnds=r=>r.sign>0?[r.y0,r.y1]:[r.y1,r.y0]
 const ref=(v,list)=>v==null?null:typeof v==='object'?v:list?.[v]??list?.find?.(a=>a.id===v)??null
 
-const DECOR={...toyDecor,...yardDecor}
+const LOOKS={...townLooks,...factoryLooks}
+const DECOR={...toyDecor,...yardDecor,...townDecor,...factoryDecor}
 // Two rooms can each emit a wall in the same space (under a ledge, beside stairs). Drawn whole, their materials
 // z-fight; so where walls of different areas overlap with the same thin span, each draws only the half facing its room.
 export function wallFaces(bx,areas,under=.1){
@@ -234,7 +238,8 @@ export function wallFaces(bx,areas,under=.1){
   const [a,b]=thinX(v)?['z0','z1']:['x0','x1']
   if(v[a]>=o[a]-.01&&v[b]>o[b]+.01)return {...v,[a]:o[b],cut0:true}
   if(v[b]<=o[b]+.01&&v[a]<o[a]-.01)return {...v,[b]:o[a],cut1:true}
-  if(v[a]>=o[a]-.01&&v[b]<=o[b]+.01&&thinX(v)===thinX(o)&&v.x0>=o.x0-.01&&v.x1<=o.x1+.01&&v.z0>=o.z0-.01&&v.z1<=o.z1+.01)return 'gone'
+  // (whole inside the other, whichever way each runs: a square jamb stub inside a long wall)
+  if(v.x0>=o.x0-.01&&v.x1<=o.x1+.01&&v.z0>=o.z0-.01&&v.z1<=o.z1+.01)return 'gone'
   return null
  }
  for(let i=0;i<W.length;i++)for(let j=i+1;j<W.length;j++){
@@ -353,6 +358,9 @@ export function buildLevel(T,level,theme='toybox'){
  }
  // Trims along a run stop this far short of its ends: clear of a butting wall's outline (.035) by a standoff.
  const TRIM=.035+STANDOFF
+ // Corrugated kick plate and cap ends: clear of a butting corrugated wall's kick plate outline (.092 proud) by a standoff
+ // and their own outline, and of a paint layer's end (.05-.06 in).
+ const CORR_END=.115
  const sides=(b,area)=>{const s=inward(b,area);return s?[s]:[1,-1]}
  const rowsOf=b=>{const h=b.y1-b.y0,n=Math.max(1,Math.round(h/(level.wall||3.6)));return [n,h/n]}
  const WALLS={
@@ -406,10 +414,50 @@ export function buildLevel(T,level,theme='toybox'){
     for(let j=0;j<n;j++)for(const [du,y] of [[.22,b.y0+.5],[p-.22,b.y0+.5],[.22,b.y1-.25],[p-.22,b.y1-.25]])dot(b,s,STEEL,j*p+du,y,.12)
    }
   },
+  // Factory corrugated steel: sheet panels (deco.accent tints them) with raised ribs, a dark kick plate and a cap.
+  corrugated(b,area,deco){
+   const len=Math.max(b.x1-b.x0,b.z1-b.z0),h=b.y1-b.y0,t=thin(b),c=deco.accent??0x5b84b8,n=Math.max(1,Math.round(len/3))
+   // sheets .03 apart with .02 outlines, like panel(): the seam stays inked shut and no outline lies on a sheet's end
+   slices(b,n,s=>box(c,s,{line:.02}),.03)
+   const rib=new T.Color(c).multiplyScalar(1.18).getHex(),dark=new T.Color(c).multiplyScalar(.6).getHex()
+   // kick plate and cap stop CORR_END short of the run's ends and the cap's outline a standoff under the wall's top; ribs
+   // run between them, a standoff clear of their outlines
+   const kick=b.y0+.44,cap=b.y1-.012-STANDOFF,r0=kick+.012+STANDOFF,r1=cap-.18-.012-STANDOFF
+   for(const s of sides(b,area)){
+    const F=v=>s*(t/2+v)
+    for(let u=.25;u<len-.24;u+=.5)onRun(b,rib,u,(r0+r1)/2,F(.03),.16,r1-r0,.06,'box',{line:0})
+    onRun(b,0x3d4a5c,len/2,(b.y0+kick)/2,F(.04),len-2*CORR_END,kick-b.y0,.08,'box',{line:.012})
+    onRun(b,dark,len/2,cap-.09,F(.03),len-2*CORR_END,.18,.06,'box',{line:.012})
+   }
+  },
+  // Packing-room cardboard: carton panels with a corrugated top edge, tape over each seam and the plain shipping
+  // handling marks (this way up, keep dry, fragile). Layers from the face out, each a standoff clear of the one below:
+  // the panels' outline (.02), the marks (.03-.04) and the edge band (to .04, above the marks), the tape (.03-.05).
+  // Nothing's back lies on the outline either: from the front of the wall that face counts as drawn.
+  cardboard(b,area,deco){
+   const len=Math.max(b.x1-b.x0,b.z1-b.z0),h=b.y1-b.y0,t=thin(b),n=Math.max(1,Math.round(len/2.4)),p=len/n,X=along(b)
+   slices(b,n,(s,j)=>box(j%2?0xbf8b50:0xc8955a,s,{line:.02}),.03)// seams as in corrugated()
+   for(const s of sides(b,area)){
+    const F=v=>s*(t/2+v),ry=X?(s>0?0:Math.PI):(s>0?Math.PI/2:-Math.PI/2),mark=(c,u,y,lu,ly)=>onRun(b,c,u,y,F(.035),lu,ly,.01,'box',{line:0})
+    const tri=(c,u,y,r,rz)=>{const mx=(b.x0+b.x1)/2,mz=(b.z0+b.z1)/2,f=s*(t/2+.04);B.add(c,X?b.x0+u:mx+f,y,X?mz+f:b.z0+u,r,r,1,'tri',[0,ry,rz],{line:0})}
+    onRun(b,0xa8763f,len/2,b.y1-.085,F(.02),len-2*TRIM,.15,.04,'box',{line:0})// its top a standoff under the wall's
+    // tape stops two standoffs under the wall's top, a standoff under the band's
+    for(let j=1;j<n;j++)onRun(b,0xe8c27e,j*p,(b.y0+b.y1-2*STANDOFF)/2,F(.04),.32,h-2*STANDOFF,.02,'box',{line:0})
+    for(let j=0;j<n;j++){
+     const u=(j+.5)*p,k=Math.floor(hash(b.x0,b.z0,j,s)*4),y=b.y0+h*.6
+     if(k===0)for(const du of [-.3,.3]){tri(INK,u+du,y+.28,.42,Math.PI/2);mark(INK,u+du,y-.05,.1,.5)}
+     // (handling marks print in one ink colour, like a plain shipping carton's: no coloured printing on the packaging)
+     else if(k===1){ // keep dry: an umbrella (canopy, stem, hook) under three drops
+      tri(INK,u,y+.2,.8,Math.PI/2);mark(INK,u,y-.2,.06,.6);mark(INK,u+.08,y-.48,.2,.06)
+      for(const du of [-.3,0,.3])dot(b,s,INK,u+du,y+.72+(du?0:.1),.1,.04)}
+     else if(k===2){tri(INK,u,y+.15,.5,-Math.PI/2);mark(INK,u,y-.2,.06,.45);mark(INK,u,y-.42,.32,.06)}
+    }
+   }
+  },
   // yard shed: red board courses
   brick(b){
    const h=b.y1-b.y0,rows=Math.max(1,Math.round(h/.3)),s=h/rows
-   for(let r=0;r<rows;r++)box(r%2?0xc8402f:0xb53627,{...b,y0:b.y0+r*s,y1:b.y0+(r+1)*s},{line:.015})
+   for(let r=0;r<rows;r++)box(r%2?0xc8402f:0xb53627,{...b,y0:b.y0+r*s,y1:b.y0+(r+1)*s},{line:.03})// (.03: its outline clear of a rail's eraser end where a rail meets the wall)
   },
   // pickets with pointed tops: thin per-board lines (overlapping fat hulls broke into spikes), one bold run silhouette.
   // A painted run dips the lower part of each picket (ragged top) instead of laying a slab over the gaps.
@@ -458,34 +506,54 @@ export function buildLevel(T,level,theme='toybox'){
  }
  // Partial paint: the lower `frac` of the wall over from..to of this run, dipped look with a ragged, tongued top edge;
  // optional hazard stripes (diagonal black bands, framed) over the painted part. Each wall box is one run.
+ // Walls with dressing standing proud (PAINT_OVER) get their paint over it: corrugated ribs, kick plate and cap. (Cardboard's
+ // tape and marks stand in front of the paint instead: they start .03 out.)
+ const PAINT_OVER={corrugated:.1}
  function paint(b,area,deco,mat){
-  const P=deco.paint||{color:0x8a8f99,frac:.4},len=Math.max(b.x1-b.x0,b.z1-b.z0),h=b.y1-b.y0,t=thin(b)
+  const P=deco.paint||{color:0x8a8f99,frac:.4},len=Math.max(b.x1-b.x0,b.z1-b.z0),h=b.y1-b.y0,t=thin(b),P0=PAINT_OVER[mat]||0
   // Layers, each a standoff (STANDOFF) further out and further in from the span's ends than the one below, so no two
   // share a face plane: paint .02 proud, hazard band .03, ink frame and diagonals .04.
-  // On dominoes and panels a span that starts or ends mid-run does so mid-slice, never on the outlined gap between two.
-  const [,rh]=rowsOf(b),sl=mat==='domino'?len/Math.max(1,Math.round(len/(rh/2))):mat==='panel'?len/Math.max(1,Math.round(len/2.4)):0
+  // On dominoes, panels, corrugated sheets and cardboard a span that starts or ends mid-run does so mid-slice, never on
+  // the outlined gap between two.
+  const [,rh]=rowsOf(b),sl=mat==='domino'?len/Math.max(1,Math.round(len/(rh/2))):mat==='panel'||mat==='cardboard'?len/Math.max(1,Math.round(len/2.4)):mat==='corrugated'?len/Math.max(1,Math.round(len/3)):0
   const snap=(f,d)=>f>0&&f<1&&sl?Math.min(len,Math.max(0,(Math.round(f*len/sl-.5)+.5)*sl)):len*Math.min(1,Math.max(0,f??d))
   // At a run's end the paint starts .05 in, clear of a domino's or panel's end, and of the outline of the next
-  // wall's first block where the run carries straight on.
-  const e=STANDOFF,u0=snap(P.from??0,0)+((P.from??0)>0?e:.05),u1=snap(P.to??1,1)-((P.to??1)<1?e:.05),top=h*Math.min(1,P.frac??.55)
+  // wall's first block where the run carries straight on. Two short walls set back to back (door jambs of two rooms)
+  // both reach through their shared face: the one facing -x/-z ends a standoff further in, so their ends never meet.
+  const e=STANDOFF,in0=.05+(inward(b,area)<0?e:0)
+  let u0=snap(P.from??0,0)+((P.from??0)>0?e:in0),u1=snap(P.to??1,1)-((P.to??1)<1?e:in0)
+  const top=h*Math.min(1,P.frac??.55)
   if(u1-u0<.2||top<.1)return
   if(P.side&&wallSide(b,area)!==P.side)return
-  // a layer p proud of the faces: centred on the wall, or on a half wall (wallFaces) only on its room side, its back a
-  // standoff inside the shared middle so it never meets the other half's paint
-  const s1=b.half?inward(b,area):0,lay=p=>s1?[s1*(p+e)/2,t+p-e]:[0,t+2*p]
+  // a layer p proud of the faces: centred on the wall, or on a half wall (wallFaces) only on its room side, its back
+  // p-1 cm inside the shared middle (a standoff or more) so it never meets the other half's paint, nor (where there is
+  // no other half to hide them) the back of the layer below
+  // (paint over dressing goes, like the dressing, only on the room side when that is known)
+  const s1=b.half||P0?inward(b,area):0,lay=p=>(p+=P0,s1?[s1*(p-e/2),t+e]:[0,t+2*p])
+  // Under corrugated paint, the paint's ends and steps (and the stripes' and frame's ends, offs) keep 1.2 cm clear of
+  // the ribs' sides and the kick plate's and cap's ends and outlines (corrugated()), so no end face lies on one of theirs.
+  const edges=mat==='corrugated'?[CORR_END-.012,CORR_END,len-CORR_END,len-CORR_END+.012]:null
+  if(edges)for(let u=.25;u<len-.24;u+=.5)edges.push(u-.08,u+.08)
+  const nudge=(u,offs=[0])=>{
+   if(!edges)return u
+   for(let i=0;i<60;i++){const d=(i%2?1:-1)*Math.ceil(i/2)*.004;if(offs.every(o=>edges.every(x=>Math.abs(u+d+o-x)>=.012)))return u+d}
+   return u
+  }
   const run=(c,u,y,lu,h,p,o={line:0})=>{const [f,lf]=lay(p);onRun(b,c,u,y,f,lu,h,lf,'box',o)}
+  u0=nudge(u0,[0,e,2*e,2*e+.1]);u1=nudge(u1,[0,-e,-2*e,-2*e-.1])
   if(deco.paint&&P.style==='scribble')scribble(b,area,P,u0,u1,top)
   else if(deco.paint&&mat!=='fence'&&top>=h*.95)run(P.color,(u0+u1)/2,b.y0+(h+e)/2,u1-u0,h+e,.02)
   else if(deco.paint&&mat!=='fence'){
    // a step in the ragged edge, or a tongue, keeps clear of the outlined gaps between dominoes or panels
    const clear=(u,m)=>{if(!sl)return u;const k=Math.round(u/sl),d=u-k*sl;return Math.abs(d)<m?k*sl+(d<0?-m:m):u}
    for(let u=u0,k=0;u<u1-.01;k++){
-    let w=Math.min(u1-u,.7+hash(b.x0,b.z0,k)*.8);if(u+w<u1-.2)w=clear(u+w,.06)-u
-    const y=Math.min(h-e,top*(.92+hash(b.z0,b.x0,k,1)*.16))
+    let w=Math.min(u1-u,.7+hash(b.x0,b.z0,k)*.8);if(u+w<u1-.2)w=clear(u+w,.06)-u;if(u+w<u1-.01)w=Math.min(u1,nudge(u+w))-u
+    let y=Math.min(h-e,top*(.92+hash(b.z0,b.x0,k,1)*.16))
+    if(edges)while([.44,.452,.462].some(a=>Math.abs(y-a)<.012))y+=.004// clear of the kick plate's top, its outline, the ribs' feet
     run(P.color,u+w/2,b.y0+y/2,w,y,.02)
     // a rounded tongue now and then
     if(hash(k,b.x0,b.z0,2)<.3&&w>.3&&y+.5<h){
-     const tu=clear(u+w*(.3+hash(k,3)*.4),.13),th=.18+hash(k,b.x0,4)*.3
+     const tu=nudge(clear(u+w*(.3+hash(k,3)*.4),.13),[-.08,.08]),th=.18+hash(k,b.x0,4)*.3
      run(P.color,tu,b.y0+y+th/2,.16,th,.02)
      const X=along(b),[f,lf]=lay(.02),mx=(b.x0+b.x1)/2+(X?0:f),mz=(b.z0+b.z1)/2+(X?f:0)
      B.add(P.color,X?b.x0+tu:mx,b.y0+y+th,X?mz:b.z0+tu,.16,lf,.16,'cyl8',X?[Math.PI/2,0,0]:[0,0,Math.PI/2],{line:0})
@@ -496,7 +564,12 @@ export function buildLevel(T,level,theme='toybox'){
   if(deco.stripes==null)return
   // framed hazard band in the lower part of the paint
   // the frame's top bar (y1+.05) stays 2 cm under the lowest the ragged paint edge dips (top*.92)
-  const y0=b.y0+Math.min(.25,top*.15),y1=b.y0+Math.max(top*.15+.3,Math.min(top*.92-.07,1.25)),bh=y1-y0,X=along(b)
+  // (on corrugated walls the band's top and the frame bar's edges keep clear of the kick plate's top, its outline and
+  // the ribs' feet: corrugated())
+  const y0=b.y0+Math.min(.25,top*.15),X=along(b)
+  let y1=b.y0+Math.max(top*.15+.3,Math.min(top*.92-.07,1.25))
+  if(edges){const K=b.y0+.44,avoid=[K,K+.012,K+.012+STANDOFF];for(let i=0;i<40&&[-.05,0,.05].some(o=>avoid.some(a=>Math.abs(y1+o-a)<.012));i++)y1+=.005}
+  const bh=y1-y0
   if(bh<.2)return
   const v0=u0+e,v1=u1-e,w0=v0+e,w1=v1-e
   run(deco.stripes,(v0+v1)/2,(y0+y1)/2,v1-v0,bh,.03)
@@ -567,7 +640,8 @@ export function buildLevel(T,level,theme='toybox'){
   const area=ref(b.area,level.areas),i=area?areaIndex(area):Math.floor(hash(b.x0,b.z0)*4)
   if(b.kind==='floor'){
    const up=b.y1>.6
-   if(!yard&&up)bridge(b,i,area?.deco?.floor)
+   if(up&&LOOKS[area?.deco?.slab])LOOKS[area.deco.slab]({B,D,hash},b,area)
+   else if(!yard&&up)bridge(b,i,area?.deco?.floor)
    else if(yard&&up){
     // slats 2 cm in from the deck's edges, so they and their outlines never share a face with a wall or a step
     const e=.02,s0={...b,x0:b.x0+e,x1:b.x1-e,z0:b.z0+e,z1:b.z1-e}
@@ -578,7 +652,7 @@ export function buildLevel(T,level,theme='toybox'){
     const sand=yard&&/sand/i.test(area?.label||''),top=area?.deco?.floor??(sand?0xf1d08a:S.floors[i%S.floors.length])
     box([S.side,S.side,top,S.side,S.side,S.side],b)
    }
-   if(up)for(const [x,z] of [[b.x0+.16,b.z0+.16],[b.x1-.16,b.z0+.16],[b.x0+.16,b.z1-.16],[b.x1-.16,b.z1-.16]])post(x,z,b.y0,i)
+   if(up&&area?.deco?.posts!==false)for(const [x,z] of [[b.x0+.16,b.z0+.16],[b.x1-.16,b.z0+.16],[b.x0+.16,b.z1-.16],[b.x1-.16,b.z1-.16]])post(x,z,b.y0,i)
   }else if(b.kind==='wall'){
    const w=faceIn.has(b)?faceIn.get(b):b,deco=area?.deco||{},mat=deco.wall||(yard?(area?.roof?'brick':'fence'):'letters')
    if(w){
@@ -589,7 +663,8 @@ export function buildLevel(T,level,theme='toybox'){
    const X=along(b),len=X?b.x1-b.x0:b.z1-b.z0,cx=(b.x0+b.x1)/2,cz=(b.z0+b.z1)/2,r=yard?.11:.17
    // local +y of tubes/cones points toward the axis-min end
    const rot=X?[0,0,Math.PI/2]:[-Math.PI/2,0,0],ax=(t,l,c,shape)=>B.add(c,X?cx+t:cx,b.y1-r/2,X?cz:cz+t,r,l,r,shape,rot)
-   if(yard){
+   if(LOOKS[area?.deco?.rail])LOOKS[area.deco.rail]({B,D,hash},b,area)
+   else if(yard){
     B.add(WOOD,cx,b.y1-.06,cz,X?len:.14,.12,X?.14:len)
     // thin spindles with thin outlines, their feet 2.5 cm over the deck: an outline reaching into the deck would lie on
     // some slat's end, and one resting on it would lie on the slats' tops
@@ -603,16 +678,18 @@ export function buildLevel(T,level,theme='toybox'){
    }
   }else if(b.kind==='roof'){
    if(area?.deco?.roof==='gable'||area?.deco?.roof==='canvas')roof(b,area.deco)
+   else if(LOOKS[area?.deco?.roof])LOOKS[area.deco.roof]({B,D,hash},b,area)
    else if(yard)slices(b,Math.max(1,Math.round(Math.max(b.x1-b.x0,b.z1-b.z0)/.4)),(s,j)=>box(j%2?0xd2463a:0xbd3b30,s,{line:.02}))
    else book(b,S.books[(i+2)%S.books.length],i)
   }else if(b.kind==='prop'){const pr=ref(b.prop,level.props),g=level.ghosts?.includes(b);prop(g?b:offWalls(b),pr?.kind||b.kind,pr,g?b:offWalls(b,Infinity,1))}
  }
- // How far a wall's dressing stands proud of its face (paint and its frame, panel bands, wallpaper trims, tent poles).
+ // How far a wall's dressing stands proud of its face (paint and its frame, panel bands, wallpaper trims, tent poles,
+ // the corrugated kick plate and its outline, cardboard tape).
  // A rail's posts and outline reach .055 past its box.
  function proud(w){
   if(w.kind==='rail')return .055
   const d=ref(w.area,level.areas)?.deco||{},m=d.wall
-  return Math.max(d.paint||d.stripes!=null?.04:0,m==='panel'?.04:m==='wallpaper'?.08:m==='canvas'?.1:0)
+  return Math.max(d.paint||d.stripes!=null?.04+(PAINT_OVER[m]||0):0,m==='panel'?.04:m==='wallpaper'?.08:m==='canvas'?.1:m==='corrugated'?.092:m==='cardboard'?.05:0)
  }
  // A landmark's side set flush against (or just short of) a wall or rail stands off it, and off its paint, trims or
  // posts, by an outline and a standoff, so the piece's ink never lies on the wall's face. A piece set into a wall
@@ -687,8 +764,9 @@ export function buildLevel(T,level,theme='toybox'){
   }
  }
  for(const r0 of level.ramps||[]){
-  // steps and ramps beside (or ending at) a wall stand off it like a landmark does (offWalls)
-  const [lo,hi]=rampEnds(r0),r={...r0,...offWalls({x0:r0.x0,x1:r0.x1,z0:r0.z0,z1:r0.z1,y0:Math.min(lo,hi),y1:Math.max(lo,hi)},Infinity)}
+  // steps and ramps beside (or ending at) a wall stand off it like a landmark does (offWalls); so do themed ones (LOOKS)
+  const [lo,hi]=rampEnds(r0),{x0,x1,z0,z1}=offWalls({x0:r0.x0,x1:r0.x1,z0:r0.z0,z1:r0.z1,y0:Math.min(lo,hi),y1:Math.max(lo,hi)},Infinity),r={...r0,x0,x1,z0,z1}
+  if(LOOKS[r0.link?.look]){LOOKS[r0.link.look]({B,D,hash},r);continue}
   const X=r.axis==='x',L=X?r.x1-r.x0:r.z1-r.z0,W=X?r.z1-r.z0:r.x1-r.x0
   const cx=(r.x0+r.x1)/2,cz=(r.z0+r.z1)/2,base=Math.min(lo,hi)-.35,H=hi-lo,up=H>=0
   if(r.kind==='stairs'){
@@ -719,17 +797,25 @@ export function buildLevel(T,level,theme='toybox'){
   D.add(TEAM_COLORS[+t[1]],(a.x0+a.x1)/2,(a.y||0)+.012,(a.z0+a.z1)/2,s,.004,s,'box',null,{cells:SPAWN})
  }
  dress(T,B,level,bounds,yard,ground)
+ // Belts and lifts: frames bake into B; their moving parts are separate meshes animated by userData.update(dt).
+ const mv=movers(T,B,level,{baker,canvas,toon,geo,inkMat,INK,NAVY,GOLD,STEEL})
  const g=B.mesh(toon(T,0xffffff,{vc:true,map}))
  if(D.fill.length)g.add(D.mesh(toon(T,0xffffff,{vc:true,map,alphaTest:map?.5:0}),false))
  if(yard)g.add(skyProps(T,bounds))
- g.name='level';g.userData.bounds=bounds
+ if(mv.meshes.length)g.add(...mv.meshes)
+ // Press rams and stamp heads (decor-factory.js): update returns their 'thump' sound events.
+ const rg=rigs(T,level,{baker,hash})
+ if(rg.meshes.length)g.add(...rg.meshes)
+ g.name='level';g.userData.bounds=bounds;g.userData.update=dt=>{mv.update(dt);return rg.update(dt)}
  return g
 }
 // Out-of-bounds backdrop and decorations (no collision, so only outside play space or flat on floors).
 function dress(T,B,level,b,yard,ground){
  const m=3,X0=b.x0-m,X1=b.x1+m,Z0=b.z0-m,Z1=b.z1+m,W=X1-X0,D=Z1-Z0,cx=(X0+X1)/2,cz=(Z0+Z1)/2
  const mid=(level.areas||[]).find(a=>a.tag==='mid')
- if(!yard){
+ // A map may bring its own surroundings (graph.backdrop names a LOOKS entry, e.g. the factory shed).
+ if(LOOKS[level.graph?.backdrop])LOOKS[level.graph.backdrop]({B,hash},{X0,X1,Z0,Z1,cx,cz,W,D},level)
+ else if(!yard){
   B.add(0x7a4a2e,cx,-.6,cz,W+40,.5,D+40,'box',null,{line:0})
   const H=11,c=0xd9a066
   for(const [x,z,w,d] of [[cx,Z0-1,W+2,1],[cx,Z1+1,W+2,1],[X0-1,cz,1,D+2],[X1+1,cz,1,D+2]]){
@@ -741,7 +827,7 @@ function dress(T,B,level,b,yard,ground){
    B.add(col,x,h*.42-.4,z,r,h*.84,r,'tube');B.add(0xfff1d2,x,h*.42-.4,z,r*1.02,h*.35,r*1.02,'tube');B.add(col,x,h*.92-.4,z,r,h*.16,r,'cone')
   }
   B.add(0xe8402f,X1-4,1,Z0+1.4,2.8,2.8,2.8,'ball')
-  if(mid){
+  if(mid&&mid.deco?.track!==false){
    const ax=mid.x1-mid.x0>=mid.z1-mid.z0,y=(mid.y||0)+.035,len=(ax?mid.x1-mid.x0:mid.z1-mid.z0)-1.2,ox=(mid.x0+mid.x1)/2,oz=(mid.z0+mid.z1)/2
    for(const s of [-.3,.3])B.add(0x9aa6b8,ax?ox:ox+s,y+.04,ax?oz+s:oz,ax?len:.06,.05,ax?.06:len,'box',null,{line:.012})
    for(let t=-len/2;t<=len/2;t+=.5)B.add(0x8c4a2f,ax?ox+t:ox,y,ax?oz:oz+t,ax?.16:.86,.03,ax?.86:.16,'box',null,{line:.01})

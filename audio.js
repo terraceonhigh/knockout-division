@@ -1,4 +1,4 @@
-import {cues,loops,varied} from './cues.js'
+import {cues,loops,hums,varied} from './cues.js'
 import {samples as bundled} from './sounds.js'
 
 // Seeded noise: the same cue always renders the same, in the game and in tools/render-cues.js.
@@ -69,7 +69,7 @@ export function renderCue(name,rate=44100){
 // Render one pass plus spill, then fold the spill back over the start: notes ring across the
 // seam and beds (len+fade long, equal-power edges) crossfade into themselves. Sub-40 Hz rumble is cut.
 export function renderLoop(name,rate=44100){
- const {len,fade,layers}=typeof name==='string'?loops[name]:name,random=rng(hash(String(name)))
+ const {len,fade,layers}=typeof name==='string'?loops[name]??hums[name]:name,random=rng(hash(String(name)))
  const full=layers.map(l=>l[6]?.bed?[l[0],l[1],l[2],len+fade,l[4],0,{...l[6],bed:fade}]:l)
  const n=Math.round(rate*len),tmp=new Float32Array(Math.ceil(rate*Math.max(len+fade,...full.map(l=>(l[5]||0)+l[3])))+1)
  for(const l of full)mix(tmp,rate,l,random)
@@ -146,7 +146,7 @@ export function createSound(ctx,samples=bundled){
  }
  // Loops live outside the 24-voice pool so gunfire never steals the room. They hold nothing above ~6 kHz,
  // so they render at half rate (about 150 ms each) and the buffer resamples on playback.
- const loopBuffer=name=>pick(name)??(Object.hasOwn(loops,name)?baked('loop:'+name,rate=>renderLoop(name,rate),Math.max(22050,ctx.sampleRate/2)):null)
+ const loopBuffer=name=>pick(name)??(Object.hasOwn(loops,name)||Object.hasOwn(hums,name)?baked('loop:'+name,rate=>renderLoop(name,rate),Math.max(22050,ctx.sampleRate/2)):null)
  play.loop=(name,gain=1)=>{
   const buffer=loopBuffer(name)
   if(!buffer||ctx.state==='closed')return {set(){},stop(){}}
@@ -208,7 +208,7 @@ export function createSound(ctx,samples=bundled){
  // Bake the synth loops one per idle slot once samples are known, so a match start doesn't hitch.
  // play.loop still bakes on the spot if it gets there first.
  const idle=f=>globalThis.requestIdleCallback?requestIdleCallback(f,{timeout:2000}):setTimeout(f,50).unref?.()
- play.ready.then(()=>{for(const name of Object.keys(loops))if(!decoded.has(name))idle(()=>ctx.state!=='closed'&&loopBuffer(name))})
+ play.ready.then(()=>{for(const name of [...Object.keys(loops),...Object.keys(hums)])if(!decoded.has(name))idle(()=>ctx.state!=='closed'&&loopBuffer(name))})
  // Pre-bake tracks the same way (a few hundred ms each), so the first one is ready before a match starts.
  play.bake=(key,make)=>play.ready.then(()=>idle(()=>ctx.state!=='closed'&&trackBuffer(key,make)))
  return play

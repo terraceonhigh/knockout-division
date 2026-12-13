@@ -8,9 +8,12 @@
 //  optional heard[].id lets a bot ignore its own noise; a 'plant' sound should fire when planting starts.
 //  bomb.fuse = seconds left, bomb.site = site name or object. world.buy(p,id) takes weapon ids, 'armor', 'kit'
 //  and must refuse what p can't afford; world.throwNade(p,kind) throws along p.yaw/pitch and removes the nade.
+// Movers: think() and team() call level.setTime(world.now) when the level has it (lifts are a function of time).
+//  Bots wait at a lift's stop for the platform (liftStep) and steer against belts so they keep their line (beltSteer).
 // Plant/defuse: bots hold input.use (+crouch) within site.r-.5 of a site, or within 1.4 m of the bomb (and only one
 //  defender: the one in bomb.defuser, if set).
 import {WEAPONS,weaponId,spreadOf} from './weapons.js'
+import {WALK,CROUCH} from './physics.js'
 
 // react: s before the first shot. err: initial aim error (rad), track: its decay rate, lag: drag from target motion,
 // wob: the hand-shake floor the error never tracks below (rad), head: chance to go for the head.
@@ -32,12 +35,39 @@ const IDEAL={glove:1,clapper:8,buzzer:12,popper:14,ratchet:24,longspring:32}
 // Beyond this a bot reports the contact but doesn't stop to duel (no 60 m pistol trades down a corridor).
 const REACH={glove:25,clapper:28,buzzer:45,popper:45,ratchet:90,longspring:140}
 
+// route() tags lift legs {lift, end, board, wait}. Returns where to walk now, or null to stand still: board only if the
+// platform will be waiting at that end when we get there, ride until it reaches the far end.
+export function liftStep(level,p,w,now){
+ const t=w.lift
+ if(!t)return w
+ if(t.board){
+  const s=level.liftPhase(t.lift,now+d2(p,w)/4.5+.2)
+  if(s.end===t.end&&s.left>.5)return w
+  return t.wait&&d2(p,t.wait)>.4?t.wait:null
+ }
+ return level.liftPhase(t.lift,now).end===t.end?w:null
+}
+// On a belt, turn the wished world direction into the input that actually travels that way (with the belt adding
+// its velocity in physics), keeping the input's length. Too fast to beat (against it while crouched): unchanged.
+export function beltSteer(level,p){
+ const inp=p.input,b=p.onGround!==false&&level.beltAt?.(p.x,p.y,p.z)
+ if(!b||!inp?.move)return
+ const l=Math.hypot(inp.move.x,inp.move.z)
+ if(l<.3)return
+ const V=inp.crouch?CROUCH:WALK,ux=inp.move.x/l,uz=inp.move.z/l,ub=ux*b.vx+uz*b.vz,disc=V*V-b.speed*b.speed+ub*ub
+ if(disc<=0)return
+ const w=ub+Math.sqrt(disc)
+ if(w<=.1)return
+ inp.move={x:(w*ux-b.vx)/V*l,z:(w*uz-b.vz)/V*l}
+}
+
 export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
  mode=String(mode).toLowerCase()
  const S=SKILLS[skill]||SKILLS.contender,R=rng
  const center=a=>({x:(a.x0+a.x1)/2,y:a.y,z:(a.z0+a.z1)/2})
  const solid=level.boxes.filter(o=>o.kind!=='floor')
- const onRamp=(x,z)=>level.ramps.some(m=>x>m.x0-.5&&x<m.x1+.5&&z>m.z0-.5&&z<m.z1+.5)
+ const keepOff=[...level.ramps,...level.lifts||[],...level.belts||[]]
+ const onRamp=(x,z)=>keepOff.some(m=>x>m.x0-.5&&x<m.x1+.5&&z>m.z0-.5&&z<m.z1+.5)
  // A standing spot with room around it (no props, walls or ramps within ~.6 m).
  function free(x,y,z){
   const b=level.bounds
@@ -202,6 +232,7 @@ export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
 
  function team(t,world,dt){
   const sq=squad(t),now=world.now
+  level.setTime?.(now)
   if(sq.round!==world.round){
    // Attackers remember where defenders showed up last round when picking the next site.
    if(sq.plan?.seen)sq.mem=(sq.mem||[0,0]).map((m,i)=>m*.5+sq.plan.seen[i])
@@ -745,6 +776,7 @@ export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
 
  function think(p,world,dt){
   const b=p.brain||=brain(),inp=p.input||={},now=world.now
+  level.setTime?.(now)
   if(b.round!==world.round){Object.assign(b,brain(),{round:world.round});b.heardT=now}
   Object.assign(inp,{fire:false,punch:false,jump:false,use:false,reload:false,throw:false,crouch:false,aim:false,move:{x:0,z:0}})
   if(p.alive===false){b.dead=true;b.target=null;return}
@@ -772,6 +804,7 @@ export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
    else roam(p,b,world,inp,dt,o)
   }
   unstick(p,b,inp,now,dt)
+  beltSteer(level,p)
  }
 
  function throwing(p,world,b,inp,dt){
@@ -847,7 +880,7 @@ export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
   const post=o?.hold&&o.goal&&d2(p,o.goal)<3
   if(post){fwd=0;side*=.45;const k=d2(p,o.goal);if(k>1.2){fwd=0;side=0;move(inp,(o.goal.x-p.x)/k,(o.goal.z-p.z)/k)}}
   // Falling back, or long-range contact on the way somewhere: keep going (shooting on the move).
-  if(o?.retreat||d>30&&o?.goal&&d2(p,o.goal)>2){const w=level.route(p,o.goal);go(inp,w.x-p.x,w.z-p.z);return}
+  if(o?.retreat||d>30&&o?.goal&&d2(p,o.goal)>2){const w=liftStep(level,p,level.route(p,o.goal),world.now);if(w)go(inp,w.x-p.x,w.z-p.z);return}
   if(o?.follow&&fwd>0)fwd*=.5
   const low=p.hp<35&&(b.nVis>1||(q.hp??100)>p.hp+25)
   if(low)fwd=-1
@@ -912,8 +945,8 @@ export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
    if(!(p.reload>0))reloadIfLow(p,inp,b,now)
    return
   }
-  const w=level.route(p,goal)
-  go(inp,w.x-p.x,w.z-p.z)
+  const w=level.route(p,goal),s=liftStep(level,p,w,now)
+  if(s)go(inp,s.x-p.x,s.z-p.z)
   const ahead=lookAt||{x:w.x,y:(w.y??p.y)+1.55,z:w.z}
   if(d2(p,ahead)>.3)face(p,inp,ahead,dt)
   reloadIfLow(p,inp,b,now)

@@ -234,7 +234,7 @@ export function stepNade(n,dt,level){
     if(sp>1.5&&n.t-(n.bounceT??-1)>.06){n.bounceT=n.t;ev.push({type:'bounce',x:n.x,y:n.y,z:n.z,speed:sp})}
     if(Math.hypot(n.vx,n.vy,n.vz)<.6&&n.vy>=-1e-9&&level.ray({x:n.x,y:n.y,z:n.z},{x:n.x,y:n.y-.05,z:n.z},true)<1){n.rest=true;n.vx=n.vy=n.vz=0}
    }else{n.x=b.x;n.y=b.y;n.z=b.z}
-  }
+  }else if(level.carry?.(n,h,.02))n.rest=false // settled on a belt or lift: ride it, fall if it runs out
   n.t+=h
   if(n.t>=n.fuse){
    n.done=true

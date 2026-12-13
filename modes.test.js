@@ -7,7 +7,7 @@ import {maps} from './maps.js'
 import {step,separate,WALK} from './physics.js'
 import {WEAPONS,tickWeapon,fire,punch,absorb,throwNade,stepNade,blastDamage} from './weapons.js'
 import {createAI} from './bots.js'
-import {createMode,fortSpots,hillRoute,routeClear,base,MODES,FORT_R,HILL_R,CAP,RETURN,MARCH,carrySlow,objSpawns} from './modes.js'
+import {createMode,fortSpots,hillRoute,routeClear,base,MODES,FORT_R,HILL_R,CAP,RETURN,MARCH,GRAB,carrySlow,objSpawns} from './modes.js'
 import {path} from './toys.js'
 
 const DEBUG=process.env.MODES_DEBUG
@@ -109,6 +109,21 @@ test('teddy: grab, carry, K.O. drops it, a teammate returns it, auto-return afte
  assert.equal(MODES.teddy.goal,3)
 })
 
+test('teddy: grabbing shields the thief; a robbed team respawns in its side rooms until its teddy is home',()=>{
+ for(const id of ['bunk','toybox','park']){
+  const L=lvl(id),o=createMode('teddy',L,{mapId:id}),[T0]=o.teddies,sc=[0,0],room=p=>L.areaAt(p.x,p.y+.5,p.z)?.tag
+  const red=bot(5,1,T0.home);red.shield=0
+  assert.ok(objSpawns(L,0,id,'teddy',o).some(p=>room(p)==='spawn0'),`${id}: blue spawns at its stand while the teddy is home`)
+  o.tick(1/30,[red],sc);assert.equal(red.shield,GRAB)
+  for(const state of ['carried','dropped']){
+   if(state==='dropped'){Object.assign(red,{x:0,y:0,z:0});o.tick(1/30,[red],sc);o.drop(red)}
+   assert.equal(T0.state,state)
+   const S=objSpawns(L,0,id,'teddy',o);assert.ok(S.length>=6&&S.every(p=>room(p)!=='spawn0'),`${id} ${state}: side rooms only`)
+   assert.ok(objSpawns(L,1,id,'teddy',o).some(p=>room(p)==='spawn1'),`${id}: red's own teddy is home`)
+  }
+ }
+})
+
 // ---------------- headless matches ----------------
 function robot(id,team,rng){
  const gun=['buzzer','ratchet','clapper'][Math.floor(rng()*3)],w=WEAPONS[gun]
@@ -126,9 +141,10 @@ export function play(map,mode,{seed=1,secs=120,dt=1/30,skill='contender',level=l
   throwNade(p,kind){const i=p.weapons.nades.indexOf(kind);if(i<0)return null;p.weapons.nades.splice(i,1);const n=throwNade(p,kind,level);nades.push(n);return n}}
  const live=()=>players.filter(p=>p.alive)
  // main.js spawnPoint, same rules: never on a robot, out of sight of foes within 45 m, then far from foes (each point
- // scored once; the top six refined by path). Robots start knocked out, so the opening pass places one by one.
+ // scored once; the top six refined by path). Robots start knocked out, so the opening pass places one by one. The
+ // same shields too: 3 s at the start, 2 s per respawn, ended by firing after the opening (not a teddy carrier's).
  function spawn(p){
-  const pts=objSpawns(level,p.team,map,mode),others=live().filter(q=>q!==p),foes=others.filter(q=>q.team!==p.team)
+  const pts=objSpawns(level,p.team,map,mode,obj),others=live().filter(q=>q!==p),foes=others.filter(q=>q.team!==p.team)
   const score=s=>{
    if(others.some(q=>d2(q,s)<2&&Math.abs(q.y-s.y)<1.5))return -2e3+rng()
    return (foes.some(q=>dist(q,s)<45&&level.clear(q,{...s,crouch:0}))?-1e3:0)+Math.min(60,...foes.map(q=>dist(q,s)))+rng()*6
@@ -136,12 +152,12 @@ export function play(map,mode,{seed=1,secs=120,dt=1/30,skill='contender',level=l
   const byPath=([v,s])=>v<0?v:Math.min(60,...foes.filter(q=>dist(q,s)<60).sort((a,b)=>dist(a,s)-dist(b,s)).slice(0,3).map(q=>level.pathLength(q,s)))+rng()*6
   const pt=pts.map(s=>[score(s),s]).sort((a,b)=>b[0]-a[0]).slice(0,6).map(e=>[byPath(e),e[1]]).sort((a,b)=>b[0]-a[0])[0][1]
   Object.assign(p,{x:pt.x,y:pt.y,z:pt.z,vx:0,vy:0,vz:0,hp:100,alive:true,dead:0,onGround:true,crouch:0,height:1.8,cd:0,reload:0,
-   progress:0,blind:0,recoil:{pitch:0,yaw:0},yaw:pt.yaw??0,pitch:0,anchor:null,input:{move:{x:0,z:0},yaw:pt.yaw??0,pitch:0}})
+   progress:0,blind:0,shield:world.now?2:3,recoil:{pitch:0,yaw:0},yaw:pt.yaw??0,pitch:0,anchor:null,input:{move:{x:0,z:0},yaw:pt.yaw??0,pitch:0}})
   // A fresh random primary every life, like main.js arm().
   const g=p.weapons.primary=['buzzer','ratchet','clapper'][Math.floor(rng()*3)];p.ammo={popper:{mag:12,reserve:36},[g]:{mag:WEAPONS[g].mag,reserve:WEAPONS[g].reserve}};p.weapons.nades=['firecracker'];p.slot='primary'
  }
  function hurt(q,dmg,by,weapon){
-  if(!q.alive)return
+  if(!q.alive||q.shield>0&&by!==q)return
   q.hp-=absorb(q,dmg,weapon);q.lastHurtBy=by.id;q.hurtT=0
   if(q.hp<=0){q.alive=false;q.hp=0;q.dead=0;q.deaths++;st.kills++;if(by!==q)by.kills++;if(q.teddy!=null)obj.drop(q)}
  }
@@ -155,7 +171,7 @@ export function play(map,mode,{seed=1,secs=120,dt=1/30,skill='contender',level=l
   for(const p of live()){
    if(p.input.slot&&p.input.slot!==p.slot){p.slot=p.input.slot;p.reload=0;p.cycle=0;p.cd=Math.max(p.cd,.3)}
    carrySlow(p)
-   p.blind=Math.max(0,(p.blind||0)-dt);p.hurtT+=dt;if(p.hurtT>4)p.hp=Math.min(100,p.hp+dt*20)
+   p.blind=Math.max(0,(p.blind||0)-dt);p.shield=Math.max(0,p.shield-dt);p.hurtT+=dt;if(p.hurtT>4)p.hp=Math.min(100,p.hp+dt*20)
    for(const e of step(p,dt,level))if(e.type==='step'&&!e.soft||e.type==='land')hear(e.x,e.y,e.z,e.type,p.team,p.id)
   }
   separate(players,level)
@@ -163,6 +179,7 @@ export function play(map,mode,{seed=1,secs=120,dt=1/30,skill='contender',level=l
    tickWeapon(p,dt)
    const r=p.input.punch?punch(p,level,players,rng):p.input.fire?fire(p,level,players,rng):null
    if(!r?.fired)continue
+  if(world.now>=3&&p.teddy==null)p.shield=0
    st.shots++;hear(p.x,p.y+1.5,p.z,r.sound,p.team,p.id)
    for(const h of r.hits)hurt(h.target,h.dmg,p,r.weapon)
   }
@@ -193,7 +210,7 @@ const lvlSwap=id=>{
  }
  return swapped.get(id)
 }
-const SECS={flags:100,hill:100,teddy:240},SEEDS={flags:[3,8],hill:[3,8],teddy:[3,8,13]}
+const SECS={flags:100,hill:100,teddy:240},SEEDS={flags:[3,8],hill:[3,8],teddy:[3,8,13,18,23,28]}
 for(const mode of ['flags','hill','teddy'])for(const map of MAPS){
  test(`${MODES[mode].short} ${map}: bots play the objective from both sides, both score, neither side runs away with it`,()=>{
   const runs=SEEDS[mode].flatMap(seed=>[false,true].map(swap=>{
@@ -208,14 +225,20 @@ for(const mode of ['flags','hill','teddy'])for(const map of MAPS){
   }
   if(mode==='flags')for(const r of runs)assert.ok((r.st.events.capture0||0)+(r.st.events.capture1||0)>=2,JSON.stringify(r.st.events))
   if(mode==='hill')for(const r of runs)assert.ok(r.st.inZone/r.st.samples>.15,`only ${(100*r.st.inZone/r.st.samples).toFixed(0)}% of robots with the band`)
-  if(mode==='teddy')for(const r of runs)assert.ok((r.st.events.take0||0)+(r.st.events.take1||0)>=2,JSON.stringify(r.st.events))
-  // Pooled over both sides and seeds, side 0's share of the points. Single hill and fort games snowball, so the
-  // bound is wide; over seeds 1-16 from both sides every map sits between 44% and 57% (Band Hill on the Toy Box and
-  // the Backyard gave blue 30% and 20% of the points on seeds 9-16 before the spawn rooms and routes were evened out).
-  if(mode!=='teddy'){
-   const s0=runs.reduce((a,r)=>a+r.side[0],0),s1=runs.reduce((a,r)=>a+r.side[1],0),share=s0/(s0+s1)
-   assert.ok(share>.3&&share<.7,`side 0 took ${(100*share).toFixed(0)}% of the points: ${games}`)
+  if(mode==='teddy'){
+   for(const r of runs)assert.ok((r.st.events.take0||0)+(r.st.events.take1||0)>=2,JSON.stringify(r.st.events))
+   // Teddy games are few-point, so twelve of them. Captures happen: pooled, at least 1.5 a game (hold-out seeds
+   // average about 3 in 4 minutes; before the grab shield and side-room respawns it was 1.4, most carriers K.O.'d
+   // by the stand).
+   const caps=runs.reduce((a,r)=>a+r.side[0]+r.side[1],0)
+   assert.ok(caps>=1.5*runs.length,`only ${caps} captures in ${runs.length} games: ${games}`)
   }
+  // Pooled over both sides and seeds, side 0's share of the points. Single games snowball, so the bound is wide; on
+  // hold-out seeds from both sides every map and mode sits between 40% and 60% (Band Hill on the Toy Box and the
+  // Backyard gave blue 30% and 20% of the points on seeds 9-16 before the spawn rooms and routes were evened out, and
+  // Steal the Teddy on the Toy Box and the Playground 17% and 22%).
+  const s0=runs.reduce((a,r)=>a+r.side[0],0),s1=runs.reduce((a,r)=>a+r.side[1],0),share=s0/(s0+s1)
+  assert.ok(share>.3&&share<.7,`side 0 took ${(100*share).toFixed(0)}% of the points: ${games}`)
  })
 }
 

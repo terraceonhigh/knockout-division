@@ -111,7 +111,7 @@ function spawnPoint(p){
   return list[i%list.length]
  }
  // DM: the area centres alone leave only ~9 points out of each other's sight, so add random floor points.
- const list=mode==='dm'?[...level.spawnPoints('dm'),...Array.from({length:24},()=>level.randomPoint(rng))]:obj?objSpawns(level,p.team,mapId,mode):level.spawnPoints(p.team),live=players.filter(q=>q.alive&&q!==p),foes=live.filter(q=>q.team!==p.team)
+ const list=mode==='dm'?[...level.spawnPoints('dm'),...Array.from({length:24},()=>level.randomPoint(rng))]:obj?objSpawns(level,p.team,mapId,mode,obj):level.spawnPoints(p.team),live=players.filter(q=>q.alive&&q!==p),foes=live.filter(q=>q.team!==p.team)
  // Cheap pass (overlap, sight, straight-line distance) ranks everything; path length only refines the best six.
  const score=s=>{
   if(live.some(q=>Math.hypot(q.x-s.x,q.z-s.z)<2&&Math.abs(q.y-s.y)<1.5))return -2e3+rng()
@@ -394,7 +394,7 @@ function kill(q,by,wid,head){
 function shoot(p,r=fire(p,level,players,rng)){
  if(r.dry){if(p===watch)sound('clack',null,{gain:.6});return}
  if(!r.fired)return
- if(world.now>=OPENING)p.shield=0
+ if(world.now>=OPENING&&p.teddy==null)p.shield=0 // a teddy carrier's grab shield holds while firing
  const w=WEAPONS[r.weapon],feet={x:p.x,y:p.y,z:p.z}
  // spatial() and world.heard take feet y, like every other source.
  sound(r.sound,p===watch?null:feet,{range:w.melee?14:w.range>80?90:60,gain:(p===watch?.8:1)*(w.melee?1:1.25)})

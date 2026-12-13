@@ -20,7 +20,10 @@ export const HILL_R=5,MARCH=.9,HILL_TICK=1
 export const TOUCH=1.3,HOME_R=1.8,RETURN=20
 // A teddy carrier runs at this share of the one run speed (there is no sprint to take away): slow enough to be chased
 // down, fast enough that a clean run still reaches home.
-export const CARRY=.85
+export const CARRY=.93
+// Grabbing a teddy shields the thief for this many seconds, like a fresh respawn, and firing doesn't end it: without it
+// most carriers were K.O.'d within two seconds and a few metres of the stand, before the run home began.
+export const GRAB=3
 // Scales a carrier's wish direction (inputs are rebuilt every tick, so this never compounds).
 export const carrySlow=p=>{if(p.teddy!=null&&p.input?.move)p.input.move={x:p.input.move.x*CARRY,z:p.input.move.z*CARRY}}
 const DY=1.6
@@ -50,12 +53,21 @@ export function base(level,t){
 // than blue's. Where that tilts a mode (measured with modes.test.js play() on both spawn sides), each team keeps its
 // spawn room and one side room, picked so both run about as far to the objective (a respawn goes far from foes, so the
 // farther room counts most). Fort Flags and the Backyard's teddies play fairer with every room: there each side room
-// covers one raid lane.
+// covers one raid lane. `stolen`: the side rooms a robbed team respawns in (see objSpawns), where the teddy list's
+// side rooms don't suit: on the Playground a robbed team uses one side room each (blue's Scooter Park, red's Treasure
+// Cave); with both, red's Moat and Sandcastle exits cut off blue's carriers by the Climbing Frame.
 const TB=['lid','hingeW','case','glue']
-export const OBJ_SPAWNS={toybox:{hill:TB,teddy:TB},yard:{hill:['drive','gateS','porch','gutter']}}
-export function objSpawns(level,t,mapId,mode){
- const all=level.spawnPoints(t),keep=OBJ_SPAWNS[mapId]?.[mode]
- return keep?all.filter(p=>keep.includes(level.areaAt(p.x,p.y+.5,p.z)?.id)):all
+export const OBJ_SPAWNS={toybox:{hill:TB,teddy:TB},yard:{hill:['drive','gateS','porch','gutter']},park:{stolen:['bikeE','benchE']}}
+// Steal the Teddy: while a team's teddy is away from its stand (carried or dropped), that team respawns in its side
+// rooms only, never beside the empty stand, so the thief's getaway isn't cut off by defenders fresh out of respawn.
+export function objSpawns(level,t,mapId,mode,obj=null){
+ const all=level.spawnPoints(t),room=p=>level.areaAt(p.x,p.y+.5,p.z)
+ if(mode==='teddy'&&obj?.teddies&&obj.teddies[t].state!=='home'){
+  const only=OBJ_SPAWNS[mapId]?.stolen??OBJ_SPAWNS[mapId]?.teddy,side=all.filter(p=>room(p)?.tag!=='spawn'+t&&(!only||only.includes(room(p)?.id)))
+  if(side.length)return side
+ }
+ const keep=OBJ_SPAWNS[mapId]?.[mode]
+ return keep?all.filter(p=>keep.includes(room(p)?.id)):all
 }
 
 // Three forts, picked from the area graph so any map works: B in mid, A on team 0's half and C on team 1's, each at
@@ -106,9 +118,9 @@ export const HILL_ROUTES={
  toybox:[[-2.5,-7.8],[2,-7.8],[2,2.7],[-2.5,2.7]],
  yard:[[-5.1,-4.9],[2.1,-4.9],[2.1,3.9],[-5.1,3.9]],
  bunk:[[-6.9,-6.8],[1.9,-6.8],[1.9,2.8],[-6.9,2.8]],
- park:[[-6,-9],[7,-9],[7,7],[-6,7]]
+ park:[[-7,-9.5],[6,-9.5],[6,6.5],[-7,6.5]]
 }
-export const HILL_START={toybox:21,yard:14,bunk:26,park:9}
+export const HILL_START={toybox:21,yard:14,bunk:26,park:10}
 // Every point along a route stands on the same floor, clear of walls and props by `r`.
 export function routeClear(level,pts,r=.6){
  const P=path(pts),at={x:0,z:0},y=level.groundAt(pts[0][0],pts[0][1],50,.05)
@@ -126,9 +138,11 @@ export function hillRoute(level,mapId){
 }
 
 // Steal the Teddy: each teddy sits in the middle of its team's spawn room (the spawn grid leaves that spot empty), or
-// at TEDDY_HOMES[map][spawn room]. On the Bunk Room blue's stand sits at the back of its room and red's at the front,
-// on the Park blue's at the back: from the centres red's raid ran 5 m shorter, and red won most captures.
-export const TEDDY_HOMES={bunk:{rug:[0,39],closet:[0,-36]},park:{gate:[0,43]}}
+// at TEDDY_HOMES[map][spawn room]. On the Bunk Room blue's stand sits at the back of its room and red's at the front:
+// from the centres red's raid ran 5 m shorter, and red won most captures. On the Playground blue's sits at the back
+// and red's 3 m forward of the Kitchen Door's centre: blue's run home passes the Climbing Frame, between red's side
+// rooms, and blue brought home only half as many of its grabs as red until its raids got shorter.
+export const TEDDY_HOMES={bunk:{rug:[0,39],closet:[0,-36]},park:{gate:[0,43],kitchen:[0,-40]}}
 function home(level,t,mapId){
  const b=base(level,t),o=TEDDY_HOMES[mapId]?.[level.areas.find(a=>a.tag==='spawn'+t)?.id]
  if(o)return {x:o[0],y:level.groundAt(o[0],o[1],b.y+.3,.05),z:o[1]}
@@ -223,7 +237,7 @@ export function createMode(mode,level,{mapId=null}={}){
     for(const p of players){
      if(p.alive===false||d2(p,T)>=TOUCH||Math.abs(p.y-T.y)>=1.5)continue
      if(p.team!==T.team&&p.teddy==null){
-      T.state='carried';T.carrier=p.id;T.t=0;p.teddy=T.team
+      T.state='carried';T.carrier=p.id;T.t=0;p.teddy=T.team;p.shield=Math.max(p.shield||0,GRAB)
       ev.push({type:'take',teddy:T,p});break
      }
      if(p.team===T.team&&T.state==='dropped'){reset(T);ev.push({type:'return',teddy:T,p});break}

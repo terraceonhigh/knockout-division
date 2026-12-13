@@ -414,7 +414,8 @@ test('steal the teddy: grab, run slower, K.O. drops it, score at your stand',()=
  Object.assign(me,{x:theirs.x,y:theirs.y,z:theirs.z});tick(DT)
  assert.equal(me.teddy,1);assert.equal(theirs.state,'carried');assert.equal(banner.text,'YOU HAVE THEIR TEDDY');assert.ok(heard.includes('bombPickup'))
  assert.equal(hudView(0).prompt,'BRING IT HOME')
- keys.KeyW=true;playerInput(DT);tick(DT);assert.ok(Math.abs(Math.hypot(me.input.move.x,me.input.move.z)-.85)<1e-6,'carriers run slower');keys.KeyW=false
+ assert.ok(me.shield>2.5,'grabbing shields the thief')
+ keys.KeyW=true;playerInput(DT);tick(DT);assert.ok(Math.abs(Math.hypot(me.input.move.x,me.input.move.z)-.93)<1e-6,'carriers run slower');keys.KeyW=false
  window.onkeydown({code:'KeyH'});window.onkeydown({code:'KeyG'});assert.equal(me.teddy,1,'no key drops the teddy')
  me.shield=0;hurt(me,999,players[6],'buzzer');assert.equal(theirs.state,'dropped');assert.equal(banner.text,'THEIR TEDDY DROPPED')
  for(let i=0;i<60*3.2;i++)tick(DT)

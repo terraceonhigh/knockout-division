@@ -711,7 +711,11 @@ export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
   // counter-strafe make the shot? If not even that, close the distance instead of standing in the open.
   const body=.45+.9*(1-S.disc),tight=w.melee||w.pellets>1||spreadOf(p)*d<body
   const still=w.melee||w.pellets>1||(inp.aim?w.adsSpread:w.spread)*d<body
-  if(ok&&tight){
+  // Teammates block shots now, so hold fire while one stands in the line (within ~0.6 m of it, short of the target).
+  const ex=pt.x-p.x,ez=pt.z-p.z,el=Math.hypot(ex,ez)||1
+  const ally=world.players?.some(m=>m!==p&&m.team===p.team&&m.alive!==false&&(()=>{
+   const s=((m.x-p.x)*ex+(m.z-p.z)*ez)/el;return s>0&&s<el-.5&&Math.abs((m.x-p.x)*ez-(m.z-p.z)*ex)/el<.6})())
+  if(ok&&tight&&!ally){
    if(w.melee)inp.punch=d<2.1
    else if(!w.auto)inp.fire=!p.trig
    else if(d>14){b.burst-=dt;if(b.burst<-.25)b.burst=S.burst*(.7+.6*R());inp.fire=b.burst>0}

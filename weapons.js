@@ -164,7 +164,8 @@ function cast(p,id,level,targets,rng){
  const u={x:r.y*f.z-r.z*f.y,y:r.z*f.x-r.x*f.z,z:r.x*f.y-r.y*f.x} // up = right x forward
  const muzzle=w.melee?o:{x:o.x+r.x*.18-u.x*.12+f.x*.4,y:o.y+r.y*.18-u.y*.12+f.y*.4,z:o.z+r.z*.18-u.z*.12+f.z*.4}
  const out={hits:[],tracers:[],impacts:[],fired:true,weapon:id,sound:w.sound},byTarget=new Map()
- const foes=targets.filter(q=>q!==p&&q.alive!==false&&q.team!==p.team)
+ // Teammates block shots (the pellet stops on them) but take no damage.
+ const bodies=targets.filter(q=>q!==p&&q.alive!==false)
  // Pellet pattern: Clapper = centre + ring of 8, rotated randomly each shot; others one pellet in a random disk.
  const multi=w.pellets>1,ring=w.spread+(w.adsSpread-w.spread)*aimOf(p)
  const phase=rng()*Math.PI*2,ca=rng()*Math.PI*2,cr=(multi?Math.max(0,spread-ring):spread)*Math.sqrt(rng())
@@ -176,13 +177,14 @@ function cast(p,id,level,targets,rng){
   const end={x:o.x+d.x*w.range,y:o.y+d.y*w.range,z:o.z+d.z*w.range}
   const wall=level.ray(o,end)*w.range
   let best=wall,hit=null
-  for(const q of foes)for(const b of hitboxes(q,w.melee?.3:0)){
+  for(const q of bodies)for(const b of hitboxes(q,w.melee?.3:0)){
    const t=slab(o,d,w.range,b)
    if(t<best||(t===best&&hit&&b.head)){best=t;hit={q,head:b.head}}
   }
   const pt={x:o.x+d.x*best,y:o.y+d.y*best,z:o.z+d.z*best}
   if(!w.melee)out.tracers.push({a:muzzle,b:pt})
-  if(hit){
+  if(hit&&hit.q.team===p.team&&p.team!==undefined)out.impacts.push({point:pt,friendly:hit.q})
+  else if(hit){
    const dmg=w.dmg*falloff(w,best)*(hit.head?w.head:1),h=byTarget.get(hit.q)
    if(h){h.dmg+=dmg;h.head||=hit.head;h.pellets++}
    else{const n={target:hit.q,dmg,head:hit.head,point:pt,dist:best,pellets:1};byTarget.set(hit.q,n);out.hits.push(n)}

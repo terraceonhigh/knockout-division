@@ -61,13 +61,18 @@ test('walls block shots and leave an impact', ()=>{
  assert.ok(r.tracers[0].b.z>-7.01)
 })
 
-test('crouching shrinks the hitbox; teammates and the dead are skipped', ()=>{
+test('crouching shrinks the hitbox; teammates take no damage and the dead are skipped', ()=>{
  const L=open(),q=dummy(-12),p=shooter();aimAt(p,q,1.6)
  assert.equal(fire(p,L,[q],zero).hits.length,1)
  const c=dummy(-12,{crouch:1,height:1.25}),s=shooter();aimAt(s,c,1.6)
  assert.equal(fire(s,L,[c],zero).hits.length,0,'over the crouched head')
  const t=shooter();aimAt(t,q,1)
  assert.equal(fire(t,L,[dummy(-12,{team:0}),dummy(-12,{alive:false})],zero).hits.length,0)
+ // A teammate in the line soaks the shot (an impact on them, no damage) and the foe behind is safe.
+ const u=shooter();aimAt(u,q,1.2)
+ const r=fire(u,L,[dummy(-6,{team:0}),dummy(-12)],zero)
+ assert.equal(r.hits.length,0,'foe behind the ally is not hit')
+ assert.equal(r.impacts.length,1);assert.equal(r.impacts[0].friendly.team,0);assert.ok(Math.abs(r.impacts[0].point.z)<6.5)
 })
 
 test('rifle and SMG time-to-kill sit in the arcade window at mid range', ()=>{

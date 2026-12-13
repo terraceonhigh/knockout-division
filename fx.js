@@ -8,7 +8,8 @@ const rand=(a,b)=>a+Math.random()*(b-a)
 export const DARTS={popper:{body:ACCENTS.popper,tip:0xff8a1f,len:.2,r:.034,speed:70,cup:false},
  ratchet:{body:ACCENTS.ratchet,tip:0xff8a1f,len:.28,r:.027,speed:90,cup:true},
  longspring:{body:ACCENTS.longspring,tip:0xff8a1f,len:.5,r:.042,speed:110,cup:true}}
-export const DART_FLY=24,DART_STUCK=48
+// Stuck darts hang on the wall for DART_HOLD seconds, then drop off and vanish: nothing is left lying in the world.
+export const DART_FLY=24,DART_STUCK=48,DART_HOLD=1.5
 const FLIGHT=.3
 export function createFx(T,scene,camera=null){
  const root=new T.Group();root.name='fx';scene.add(root)
@@ -24,7 +25,7 @@ export function createFx(T,scene,camera=null){
  const bits=pool(geo(T,'box'),basic(0xffffff),480),pt=[]
  const puffs=pool(geo(T,'ball'),toon(T,0xffffff),120),puffInk=pool(geo(T,'ball'),inkMat(T),120),pf=[]
  const balls=pool(geo(T,'ball'),new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.9,depthWrite:false}),10),bl=[]
- // Darts: slots [0,DART_FLY) fly (and bounce off robots), [DART_FLY,+DART_STUCK) stay stuck in walls until clear().
+ // Darts: slots [0,DART_FLY) fly (and bounce off robots), [DART_FLY,+DART_STUCK) stick in walls for DART_HOLD s, then fall away.
  const dartBody=pool(geo(T,'cyl8'),toon(T,0xffffff),DART_FLY+DART_STUCK),dartTip=pool(geo(T,'ball8'),toon(T,0xffffff),DART_FLY+DART_STUCK)
  const slot=i=>({i,on:0,kind:null,a:new T.Vector3(),b:new T.Vector3(),d:new T.Vector3(),v:new T.Vector3(),t:0,dur:0,s:0,land:null})
  const ds=Array.from({length:DART_FLY+DART_STUCK},(_,i)=>slot(i))
@@ -94,7 +95,7 @@ export function createFx(T,scene,camera=null){
  }
  function stick(o){
   const s=ds[DART_FLY+dsq];dsq=(dsq+1)%DART_STUCK
-  s.on=3;s.kind=o.kind;s.d.copy(o.d);s.b.copy(o.b).addScaledVector(o.d,.02)
+  s.on=3;s.t=0;s.kind=o.kind;s.d.copy(o.d);s.b.copy(o.b).addScaledVector(o.d,.02)
   dartBody.setColorAt(s.i,C.set(DARTS[o.kind].body));dartTip.setColorAt(s.i,C.set(DARTS[o.kind].tip))
   dartBody.instanceColor.needsUpdate=dartTip.instanceColor.needsUpdate=true
   placeDart(s,s.b)
@@ -172,10 +173,10 @@ export function createFx(T,scene,camera=null){
    tracers.setMatrixAt(o.i,M.compose(P.lerpVectors(a,o.b,.5),Q,S.set(w,w,len)))
   }
   tracers.instanceMatrix.needsUpdate=true
-  for(let i=0;i<DART_FLY;i++){
-   const o=ds[i]
+  for(const o of ds){
    if(!o.on)continue
    o.t+=dt
+   if(o.on===3){if(o.t>DART_HOLD){o.on=2;o.t=.25;o.v.set(0,0,0).addScaledVector(o.d,-1.2)}else continue}
    if(o.on===1){
     const k=Math.min(1,o.t/o.dur)
     placeDart(o,D.lerpVectors(o.a,o.b,k))

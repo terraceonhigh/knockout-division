@@ -176,6 +176,6 @@ test('separate pushes overlapping robots apart on the same floor only', ()=>{
  const L=stub([floor(-20,-20,20,20),floor(-20,-20,20,20,3)])
  const a=bot({x:0,height:1.8}),b=bot({x:.2,height:1.8}),c=bot({x:.1,y:3,height:1.8})
  separate([a,b,c],L)
- assert.ok(b.x-a.x>=.69,'pushed apart '+(b.x-a.x))
+ assert.ok(b.x-a.x>=.89,'pushed apart to body width '+(b.x-a.x))
  assert.equal(c.x,.1)
 })

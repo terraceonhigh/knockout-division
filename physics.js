@@ -8,6 +8,8 @@ import {WEAPONS,weaponId} from './weapons.js'
 // No sprint (user, 2026-12): one run speed, 6.5 m/s (a little over the 6 m/s map timing bands, so routes without sprint still feel brisk). Shift crouches.
 export const WALK=6.5,CROUCH=2.6,ADS=3.0,JUMP=6.2,GRAVITY=19,COYOTE=.1,BUFFER=.12
 export const STAND=1.8,CROUCHED=1.25,RADIUS=.35
+// Robots push each other apart at their body width; RADIUS stays the narrower wall-collision radius.
+export const BODY=.45
 const SUB=1/120,ACCEL=13,FRICTION=15,AIR=2.4,TERMINAL=30
 const STEP_DOWN=.5,clamp=(x,l,h)=>Math.max(l,Math.min(h,x))
 export const eyeHeight=p=>1.55-.5*(p.crouch||0)
@@ -113,7 +115,7 @@ export function separate(players,level){
   const a=live[i],b=live[j],ha=a.height||STAND,hb=b.height||STAND
   if(a.y+ha<=b.y||b.y+hb<=a.y)continue
   let dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz)
-  const min=RADIUS*2
+  const min=BODY*2
   if(d>=min)continue
   if(d<1e-4){dx=1;dz=0;d=1e-4}else{dx/=d;dz/=d}
   const push=(min-d)/2

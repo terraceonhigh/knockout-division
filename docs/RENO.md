@@ -11,9 +11,9 @@ https://claude.ai/artifact/ADzjiJCLRPxPdmdLuEHvES, page "Every map". The generat
 | Map | Site A (landmark rooms) | Site B (landmark rooms) |
 |---|---|---|
 | Toy Box (`toybox`) | **Block Castle**: `fort` courtyard with an 8 m keep along its back wall, `glue` = Gatehouse (raised portcullis over the courtyard door), `bridge` = Rampart | **Toy Garage**: `pit` with a 7 m multi-storey car park tower filling its back half, `train` = Car Wash (brushes), `paint` = Spray Booth |
-| Bunk Room (`bunk`) | **Dollhouse Tea Party**: a giant open-fronted dollhouse spanning `hallA` (hallway) and `dolls` (parlour: tea table, 5 m teapot, cups); `binA` = its kitchen | **Space Camp**: `race` = Launch Pad with a 9 m rocket, `hallB` = Mission Control (consoles), `bunk` = Launch Gantry |
-| Backyard (`yard`) | **Dino Dig**: `sand`, a 16 m T-rex skeleton lying across it (ribs to fight between), `gutter` = Fossil Tent | **Pedal-Car Garage**: `shed` area, the shed grows into a 5 m garage filling about half of it, pedal car out front; `fence` = chalk Race Lane; `compost` = Petrol Pump |
-| Playground (`park`) | **Sandcastle**: `sand`, a 6 m sandcastle of towers and crenellated walls; `benchW` = Moat & Buckets | **Pirate Cove**: `pool`, a pirate ship hull filling the paddling pool, 7 m mast and sail, gangplank toward the frame drop; `benchE` = Treasure Cave |
+| Bunk Room (`bunk`) | **Dollhouse Tea Party**: a giant open-fronted dollhouse spanning `hallA` (hallway) and `dolls` (parlour: tea table, a squat 3 m teapot with giant teacups, plate dressers); `binA` = its kitchen (stove, dresser) | **Space Camp**: `race` = Launch Pad with a 9 m rocket on a hazard-striped launch table, `hallB` = Mission Control (consoles, globe), `bunk` = Launch Gantry (one desk) |
+| Backyard (`yard`) | **Dino Dig**: `sand`, a 16 m T-rex skeleton lying across it (ribs to fight between, skull at the east end), `gutter` = Fossil Tent (striped canvas walls) | **Pedal-Car Garage**: `shed` area, the shed grows into a 5 m garage filling about half of it, pedal car out front; `fence` = chalk Race Lane; `compost` = Petrol Pump |
+| Playground (`park`) | **Sandcastle**: `sand`, a 6 m sandcastle of towers and crenellated walls; `benchW` = Moat & Buckets | **Pirate Cove**: `pool`, a pirate ship hull filling the paddling pool plus a raised stern castle (`part:'stern'`), main and fore masts with sails, gangplank off the hull; `benchE` = Treasure Cave |
 
 Toy Box walls (the user's ask: swap letter blocks for dominoes in places, partial paint jobs for uniqueness):
 castle side keeps letter blocks with their lower ~55% dipped brick red; Domino Row, Marble Lane, Ink Well, Spinning
@@ -28,7 +28,8 @@ Bunk Room (toybox theme): the dollhouse rooms get wallpaper, the space side gets
 ```js
 deco:{
  floor:0xRRGGBB,            // floor top colour (otherwise the theme's floor palette)
- wall:'letters'|'domino'|'wallpaper'|'panel'|'fence',  // wall material; default: letters (toybox), fence (yard)
+ wall:'letters'|'domino'|'wallpaper'|'panel'|'fence'|'canvas',  // wall material; default: letters (toybox), fence (yard);
+                            // 'canvas' = striped tent walls with poles (Fossil Tent)
  paint:{color:0xRRGGBB, frac:.55, from:0, to:1},       // partial paint: lower `frac` of the wall height,
                                                      // over the fraction from..to of each wall run's length
  stripes:0xRRGGBB,           // optional hazard stripes (diagonal bands with black) over the painted part
@@ -44,6 +45,10 @@ Extra optional prop fields read by decor-yard: `door:'x+'|'x-'|'z+'|'z-'` (garag
 pump, chest, lone skull), `lean:'x+'|'x-'|'z+'|'z-'` (rib curve), `variant:'bones'` (fossil bone pile), `sail`/`flag`
 (colours). Without them, ribs lean toward the nearest spine, the skull points away from it, the sail spans the nearest
 ship and the garage door faces the nearest pedal car.
+Also: `flip` on `console` (screens face -z), `stove` and `dresser` (front faces -v); `flip` on `pennant` (flag flies toward -x);
+`door` on `castletower` (default `z+`); `variant:'finish'` on `chalk` (a chequer band); `part:'stern'` on `ship` (a separate,
+taller stern-castle piece that turns its back on the nearest hull). `color` is honoured by `cup`, `bucket` and `pot` too.
+A raised floor (book bridge) in an area with `deco.floor` uses that colour and a darker shade for its books (rampart, gantry).
 `roof:<metres>` on an area is an EXISTING level.js feature (a solid slab at that height over the area). Use it for an
 indoor landmark room (dollhouse, fossil tent) only where it helps, at >= 5 m so it never blocks jumps or grenades
 badly; then set `deco.roof` so it is drawn in theme.
@@ -66,21 +71,24 @@ Landmarks are made of several pieces so there is room to fight around and betwee
 | `battlement` | decor-toy | low crenellated castle wall (cover) | 4×.8×1.3 |
 | `portcullis` | decor-toy | raised gate grille; placed ABOVE a doorway with `y` >= 2.4, spanning it | 4×.3×1.2 |
 | `pennant` | decor-toy | flag pole with a triangular pennant | .2×.2×4 |
-| `carpark` | decor-toy | multi-storey toy car park: stacked decks, ramp stripes, cars peeking out | 6×20×7 |
+| `carpark` | decor-toy | multi-storey toy car park: shuttered ground storey, open upper decks with cars, roof P sign | 4×19.6×7 |
 | `car` | decor-toy | toy car (cover) | 1.3×2.4×1 |
 | `cone` | decor-toy | traffic cone | .6×.6×.9 |
 | `brush` | decor-toy | car-wash brush: tall fluffy cylinder on a frame | 1.4×1.4×3 |
 | `paintcan` | decor-toy | paint can with drips (cover) | 1.2×1.2×1.2 |
 | `domino` | decor-toy | free-standing giant domino (cover) | .6×2×3.6 |
-| `teapot` | decor-toy | giant teapot (landmark) | 3×3×5 |
+| `teapot` | decor-toy | giant squat teapot (landmark); proportions are clamped, not stretched: long axis = spout to handle | 3.3×5.6×3.3 |
+| `teacup` | decor-toy | giant teacup on a saucer; a long box makes a row of cups | 1.4×1.4×1 |
+| `dresser` | decor-toy | plate dresser (takes `flip`; front faces +v) | 3×.9×2.6 |
 | `teatable` | decor-toy | low round-ish tea table with cloth | 5×3×1 |
-| `stove` | decor-toy | toy kitchen stove | 2×1.2×1.4 |
+| `stove` | decor-toy | toy kitchen stove with a mini teapot kettle and a pan (takes `flip`) | 2×1.2×1.6 |
+| `washlane` | decor-toy | flat wet car-wash lane with hazard edges (walkable) | 13×2.4×.04 |
 | `rocket` | decor-toy | rocket on its pad: body, nose cone, fins (fins may overhang above 2.6 m) | 4×4×9 |
 | `console` | decor-toy | mission control desk with screens and buttons (cover) | 4×1.2×1.2 |
 | `planet` | decor-toy | planet/moon ball on a short stand | 2×2×2 |
 | `trex-rib` | decor-yard | one side of a rib: a tall bone curving inward at the top | .5×.5×5 |
-| `trex-spine` | decor-yard | horizontal backbone with vertebra bumps, placed high (`y` >= 4) | 14×1×.8 |
-| `trex-skull` | decor-yard | the skull, jaws and teeth (cover) | 3×2×2.2 |
+| `trex-spine` | decor-yard | horizontal backbone with vertebra bumps, placed high (`y` >= 4) | 14.6×1.4×1.2 |
+| `trex-skull` | decor-yard | the skull, jaws and teeth (cover); draws a neck up to a nearby spine | 3.1×2.2×2.6 |
 | `fossil` | decor-yard | slab with a fossil imprint, or a bone pile | 2×3×1 |
 | `egg` | decor-yard | dinosaur egg | 1×1×1.2 |
 | `garage` | decor-yard | the shed-turned-garage: walls, roll-up door, sign | 9×14×5 |
@@ -91,13 +99,13 @@ Landmarks are made of several pieces so there is room to fight around and betwee
 | `castlewall` | decor-yard | sandcastle wall with crenels | 6×1.2×2 |
 | `moat` | decor-yard | flat blue water strip (h .05, walkable) | 8×2.4×.05 |
 | `spade` | decor-yard | toy spade stuck in the sand | .6×.4×1.6 |
-| `ship` | decor-yard | pirate ship hull, deck rim, portholes (cover, too tall to climb) | 7×16×1.8 |
-| `mast` | decor-yard | mast with crow's nest and sail; the sail may overhang above 2.6 m | .8×.8×7 |
+| `ship` | decor-yard | pirate ship hull, deck rim, portholes, cannons (cover, too tall to climb); `part:'stern'` = stern castle (5×4.5×2.9) | 5×12.5×1.8 |
+| `mast` | decor-yard | mast with crow's nest and a sail turned 40° to the hull; the sail may overhang above 2.6 m | .8×.8×7 |
 | `gangplank` | decor-yard | walkable plank (h <= .2) | 6×1×.15 |
 | `chest` | decor-yard | treasure chest with gold spilling out | 2.4×1.6×1.2 |
 | `barrel` | decor-yard | barrel | 1.2×1.2×1.4 |
 
-The existing kinds stay (block, crayon, book, cup, bucket, pot, ball, train, track, plank, table, bench, sandbox,
+The existing kinds stay (block, crayon, book, cup, bucket, pot, ball, train, track (no map uses it now; mesh.js draws it as a crate), plank, table, bench, sandbox,
 hose, post, shed, basket, bottle). A builder may add other kinds if the maps agent asks for them; record them here.
 
 ## Rendering (owners: look agents)

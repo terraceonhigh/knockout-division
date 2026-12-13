@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Prop viewer</title>
+<style>html,body{margin:0;height:100%;background:#222}canvas{display:block;width:100%;height:100%}</style></head>
+<body><canvas id="c"></canvas>
+<script type="module">
+// Dev-only prop viewer (not shipped in Knockout.html). Renders props headlessly for review.
+//  ?map=bunk&area=dolls                 the room in context (full level), camera framing the area
+//  ?map=bunk&area=dolls&solo=1          only that area's props on a plain floor
+//  ?map=bunk&area=dolls&solo=1&prop=teapot   one kind only
+//  camera: &yaw=deg (0 = looking toward -z) &pitch=deg (down is positive) &dist=m &tx=&ty=&tz= (target override) &fov=
+// window.ready is true once a frame has rendered; window.info lists the props drawn with their boxes.
+import * as T from '../vendor/three.js'
+import {compile} from '../level.js'
+import {maps} from '../maps.js'
+import {buildLevel,setupScene} from '../mesh.js'
+const q=new URLSearchParams(location.search),n=(k,d)=>q.has(k)?+q.get(k):d
+const m=maps.find(x=>x.id===(q.get('map')||'toybox')),level=compile(m.graph)
+const area=level.areas.find(a=>a.id===q.get('area'))||level.areas[0]
+const inArea=p=>p.x>=area.x0-.01&&p.x<=area.x1+.01&&p.z>=area.z0-.01&&p.z<=area.z1+.01
+const want=p=>inArea(p)&&(!q.get('prop')||p.kind===q.get('prop'))
+let lv=level
+if(q.get('solo')){
+ const props=level.props.filter(want),ghosts=(level.ghosts||[]).filter(b=>want(b.prop))
+ const pb=level.boxes.filter(b=>b.kind==='prop'&&want(typeof b.prop==='object'?b.prop:level.props[b.prop]))
+ const pad=4,fl={kind:'floor',x0:area.x0-pad,x1:area.x1+pad,z0:area.z0-pad,z1:area.z1+pad,y0:(area.y||0)-.35,y1:area.y||0,area:{...area,deco:{floor:0xe9e2d4}}}
+ lv={...level,props,ghosts,boxes:[fl,...pb],ramps:[]}
+}
+const renderer=new T.WebGLRenderer({canvas:document.getElementById('c'),antialias:true,preserveDrawingBuffer:true})
+renderer.setPixelRatio(1);renderer.setSize(innerWidth,innerHeight,false)
+const scene=new T.Scene(),cam=new T.PerspectiveCamera(n('fov',55),innerWidth/innerHeight,.05,400)
+setupScene(T,scene,level.theme);scene.add(buildLevel(T,lv,level.theme))
+// With &prop=, frame the first matching prop (&i= picks another); otherwise the area.
+const P=q.get('prop')&&level.props.filter(want)[n('i',0)]
+const tx=n('tx',P?P.x:(area.x0+area.x1)/2),tz=n('tz',P?P.z:(area.z0+area.z1)/2),ty=n('ty',P?P.y+P.h/2:(area.y||0)+1.5)
+const yaw=n('yaw',30)*Math.PI/180,pitch=n('pitch',35)*Math.PI/180,dist=n('dist',P?Math.max(P.w,P.d,P.h)*1.6+3:Math.max(area.x1-area.x0,area.z1-area.z0)*1.3+6)
+cam.position.set(tx-Math.sin(yaw)*Math.cos(pitch)*dist,ty+Math.sin(pitch)*dist,tz+Math.cos(yaw)*Math.cos(pitch)*dist)
+cam.lookAt(tx,ty,tz)
+renderer.render(scene,cam)
+window.info={map:m.id,area:area.id,label:area.label,props:(q.get('solo')?lv.props:level.props.filter(inArea)).map(p=>({kind:p.kind,x:p.x,z:p.z,w:p.w,d:p.d,h:p.h,y:p.y,ghost:!!p.ghost}))}
+window.ready=true
+</script></body></html>

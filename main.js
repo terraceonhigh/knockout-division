@@ -852,6 +852,8 @@ function requestLook(){
 }
 function lock(){
  keys={};mouse.fire=mouse.aim=mouse.punch=dragLook=captured=false
+ // Capturing the mouse goes fullscreen too (only a click may ask: start, resume, rematch).
+ if(!document.fullscreenElement&&document.documentElement?.requestFullscreen)document.documentElement.requestFullscreen().catch(()=>{})
  requestLook()
 }
 function pause(){

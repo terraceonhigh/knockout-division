@@ -86,9 +86,9 @@ test('band hill: the zone rides the drum major on a tour of the map; alone score
  assert.ok(Math.abs(H.s-s0-10*MARCH)<1e-6,'marches at the band speed')
  const a=bot(0,0,{x:H.x+HILL_R-.5,y:H.y,z:H.z}),b=bot(5,1,{x:H.x-HILL_R+.5,y:H.y,z:H.z})
  const hold=(ps,s)=>{for(let i=0;i<s*30;i++){o.tick(1/30,ps,sc);for(const p of ps){p.x=H.x+(p.team?-1:1);p.z=H.z}}}
- hold([a],5.02);assert.equal(sc[0],5);assert.equal(H.owner,0)
+ hold([a],5*3+.02);assert.equal(sc[0],5,'a point every 3 s');assert.equal(H.owner,0)
  hold([a,b],4);assert.equal(sc[0],5);assert.equal(sc[1],0);assert.ok(H.contested);assert.equal(H.owner,null)
- hold([b],3.02);assert.equal(sc[1],3)
+ hold([b],3*3+.02);assert.equal(sc[1],3)
  // Out of the zone: nothing.
  const c=bot(1,0,{x:H.x+HILL_R+1,y:H.y,z:H.z});const n=sc[0];for(let i=0;i<60;i++){c.x=H.x+HILL_R+1;c.z=H.z;o.tick(1/30,[c],sc)}
  assert.equal(sc[0],n)

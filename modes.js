@@ -15,7 +15,7 @@ export const isObjective=m=>m in MODES
 // neutralise, then capture), seconds per point for each fort held.
 export const FORT_R=3.5,CAP=4,FORT_TICK=2
 // Band Hill: zone radius around the drum major, marching speed (m/s), seconds per point.
-export const HILL_R=5,MARCH=1.1,HILL_TICK=1
+export const HILL_R=5,MARCH=1.1,HILL_TICK=3
 // Steal the Teddy: touch radius, home stand radius, seconds before a dropped teddy goes home on its own.
 export const TOUCH=1.3,HOME_R=1.8,RETURN=20
 // A teddy carrier runs at this share of the one run speed (there is no sprint to take away): slow enough to be chased

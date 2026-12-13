@@ -10,6 +10,8 @@ import {createFx} from './fx.js'
 import {drawHud,relAngle} from './hud.js'
 import {createSound} from './audio.js'
 import {spatial} from './spatial.js'
+import {createToys} from './toys.js'
+import {createBand} from './band.js'
 // Integrator: menu, match state machine (DM/TDM/DE), bomb, economy, killstreaks, input, camera, audio and HUD wiring.
 // The simulation runs at a fixed 60 Hz; physics, weapons and bots are shared by the player and every robot.
 const $=id=>document.getElementById(id),view=$('view'),hudCanvas=$('hud'),ctx=hudCanvas.getContext('2d')
@@ -38,6 +40,7 @@ let level,levelGroup,players=[],me,world,ai,watch,vm,bombMesh
 let phase='live',clock=0,round=0,scores=[0,0],attack=0,post=0,matchOver=false,bomb={}
 let nades=[],traps=[],feed=[],chat=[],arcs=[],banner=null,hitMark=null,hurtFlash=0,radar=0,buyOpen=false,aimT=0
 let keys={},mouse={fire:false,aim:false,punch:false},audio,playSound,muted=false,ambience=null
+let toys=null,band=null // living scenery toys and their marching band's music (toys.js, band.js)
 
 // ---------- sound ----------
 const hearClear=(a,b)=>level.ray({x:a.x,y:(a.y??0)+1.5,z:a.z},{x:b.x,y:(b.y??0)+1,z:b.z})>=1
@@ -144,10 +147,13 @@ function start(){
  $('art').hidden=$('menu').hidden=$('pause').hidden=true
  const graph=mapId==='random'?fromGrid(seed,mode!=='dm'):maps.find(m=>m.id===mapId).graph
  level=compile(graph)
- const old=[levelGroup,vm?.group,...players.map(p=>p.model.g),...[...nades,...traps].map(o=>o.mesh)]
+ const old=[levelGroup,vm?.group,toys?.group,...players.map(p=>p.model.g),...[...nades,...traps].map(o=>o.mesh)]
  old.forEach(drop);fx.clear()
  setupScene(T,scene,level.theme)
  scene.add(levelGroup=buildLevel(T,level,level.theme))
+ toys=createToys(T,level,mapId,{sound:(n,at)=>sound(n,at,{range:14,gain:n==='boink'?.6:.3})})
+ if(toys)scene.add(toys.group)
+ band?.stop();band=toys?.bandAt?createBand(playSound):null
  players=NAMES.map((_,i)=>robot(i))
  for(const p of players)scene.add((p.model=makeRobot(T,p.color)).g)
  me=watch=players[0]
@@ -193,7 +199,7 @@ function newRound(){
  carrier.hasBomb=true
  Object.assign(bomb,{carrier:carrier.id,x:carrier.x,y:carrier.y,z:carrier.z,dropped:false,planted:false,site:null,fuse:0,defuser:null,state:'carried',beep:0,lock:null,planter:null})
  for(const o of [...nades,...traps])drop(o.mesh)
- nades=[];traps=[];world.smokes=[];world.heard=[];fx.clear()
+ nades=[];traps=[];world.smokes=[];world.heard=[];fx.clear();toys?.reset();band?.next()
  phase='buy';post=0;world.buyTime=BUY_TIME;world.roundTime=TIME.de;buyOpen=me.alive
  say(swap?'SWITCHING SIDES':'ROUND '+round,me.team===attack?(carrier===me?'YOU HAVE THE BOMB · PLANT AT A OR B':'ATTACK · PLANT AT A OR B'):'DEFEND A AND B',null,2.4)
  sound('bell')
@@ -213,7 +219,7 @@ function finish(title){
  state='end';document.exitPointerLock?.()
  mouse.fire=mouse.aim=mouse.punch=false;keys={}
  const won=/VICTORY/.test(title)
- ambience?.set(0,1.5)
+ ambience?.set(0,1.5);band?.stop()
  if(title!=='DRAW')sound(won?'cheer':'roundLose')
  sound('bell')
  $('pause').hidden=false;$('headline').textContent=title;$('resume').textContent='Rematch'
@@ -330,7 +336,7 @@ function kill(q,by,wid,head){
  feed.unshift({killer:by?.name??q.name,killerColor:(by??q).color,victim:q.name,victimColor:q.color,
   weapon:WEAPONS[wid]?.name||EXTRA[wid]||'',head:!!head,mine:by===me||q===me,age:0})
  feed.length=Math.min(feed.length,6)
- fx.ko({x:q.x,y:q.y+2,z:q.z},q.color);sound('ko',q,{range:28});sound('boing',q,{range:20,gain:.7})
+ fx.ko({x:q.x,y:q.y+2,z:q.z},q.color);toys?.event('ko',q);sound('ko',q,{range:28});sound('boing',q,{range:20,gain:.7})
  if(by===me&&q!==me){
   hitMark={age:0,kind:'kill'};sound('killConfirm')
   const s=STREAKS.find(s=>s.at===me.streak&&mode!=='de')
@@ -346,12 +352,12 @@ function shoot(p,r=fire(p,level,players,rng)){
  const w=WEAPONS[r.weapon],feet={x:p.x,y:p.y,z:p.z}
  // spatial() and world.heard take feet y, like every other source.
  sound(r.sound,p===watch?null:feet,{range:w.melee?14:w.range>80?90:60,gain:p===watch?.8:1})
- hear(feet,r.sound,p)
+ hear(feet,r.sound,p);toys?.event('shot',feet)
  // cast() shares the end point object between a tracer and its impact/hit, so that tells where a dart lands.
  // No dart on the watched robot: it would sit in the camera.
  for(const t of r.tracers){
   const land=r.impacts.some(i=>i.point===t.b)?'wall':r.hits.some(h=>h.point===t.b&&h.target!==watch)?'bot':null
-  fx.tracer(p===watch?muzzleOf(t.a,p):t.a,t.b,undefined,r.weapon,land)
+  fx.tracer(p===watch?muzzleOf(t.a,p):t.a,t.b,undefined,r.weapon,land);toys?.hit(t.a,t.b)
  }
  for(const i of r.impacts)fx.impact(i.point,r.weapon==='buzzer'||r.weapon==='clapper'?p.color:undefined,r.weapon)
  for(const h of r.hits)hurt(h.target,absorb(h.target,h.dmg,r.weapon),p,r.weapon,h.head,h.point)
@@ -377,7 +383,7 @@ function nadeTick(dt){
  for(const n of nades)for(const e of stepNade(n,dt,level)){
   if(e.type==='bounce')sound('nadeBounce',e,{range:16,gain:Math.min(1,e.speed/8)})
   else if(e.type==='boom'){
-   sound('firecracker',e,{range:70});hear(e,'boom',n.owner);fx.boom(e)
+   sound('firecracker',e,{range:70});hear(e,'boom',n.owner);fx.boom(e);toys?.event('shot',e)
    for(const q of players)if(q.alive&&(q.team!==n.team||q===n.owner)){const d=blastDamage(e,q,level);if(d>0)hurt(q,absorb(q,d,'firecracker'),n.owner,'firecracker')}
   }else if(e.type==='smoke'){
    sound('puff',e,{range:24});fx.smoke(e,e.radius,e.dur);world.smokes.push({x:e.x,y:e.y,z:e.z,r:e.radius,until:world.now+e.dur})
@@ -641,6 +647,10 @@ function scene3d(t,dt){
   animateRobot(m,p,t,live)
  }
  for(const n of nades)n.mesh.position.set(n.x,n.y,n.z),n.mesh.rotation.x+=live*8
+ toys?.update(live,band?.beat)
+ // The band plays from where it marches, well under gameplay, and ducks further in the bomb's last seconds.
+ if(band)band.update(live,state==='play'&&!muted?spatial({x:watch.x,y:watch.y,z:watch.z,yaw:watch.yaw},toys.bandAt,hearClear,110):null,
+  mode==='de'&&bomb.state==='planted'&&bomb.fuse<10?.25:1)
  bombMesh.visible=mode==='de'&&(bomb.state==='dropped'||bomb.state==='planted')
  bombMesh.position.set(bomb.x,bomb.y,bomb.z)
  camera(t,dt)
@@ -687,7 +697,7 @@ function pause(){
 }
 $('play').onclick=start
 $('home').onclick=()=>{
- state='menu';ambience?.stop();ambience=null
+ state='menu';ambience?.stop();ambience=null;band?.stop()
  $('menu').hidden=false;$('pause').hidden=true;$('art').hidden=false
 }
 $('resume').onclick=()=>{
@@ -761,7 +771,7 @@ window.onkeydown=e=>{
 window.onkeyup=e=>keys[e.code]=false
 // ?debug in the URL exposes live state for browser checks (screenshots, teleporting the camera); off by default.
 if(/[?&]debug\b/.test(globalThis.location?.search??""))window.KD={get me(){return me},get level(){return level},get players(){return players},
- get mode(){return mode},set mode(m){mode=m},get state(){return state},set state(s){state=s},cam,renderer,scene,mouse,keys:()=>keys,get vm(){return vm}}
+ get mode(){return mode},set mode(m){mode=m},get toys(){return toys},get band(){return band},get bomb(){return bomb},get state(){return state},set state(s){state=s},cam,renderer,scene,mouse,keys:()=>keys,get vm(){return vm}}
 let last=performance.now(),acc=0
 function loop(now){
  const dt=Math.min(.1,(now-last)/1000);last=now

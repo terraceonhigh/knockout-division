@@ -32,13 +32,13 @@ function sim({level,mode,seed=1,skill='contender',skill1=skill,n=10}){
  const players=[...Array(n)].map((_,i)=>robot(i,mode==='dm'?100+i:i<n/2?0:1))
  const st={shots:0,blind:0,hits:0,wall:0,stuck:0,stuckAt:[],kills:0,said:[],nades:0,thinkMs:0,ticks:0,fire:[]}
  const nades=[]
- const world={level,mode,players,me:null,now:0,attack:0,round:0,roundTime:0,buyTime:0,heard:[],smokes:[],
+ const world={nades,level,mode,players,me:null,now:0,attack:0,round:0,roundTime:0,buyTime:0,heard:[],smokes:[],
   bomb:{carrier:null,x:0,y:0,z:0,dropped:false,planted:false,site:null,fuse:0,defuser:null},
   buy(p,id){
    const w=WEAPONS[id],price=w?w.price:PRICE[id]
    if(price==null||p.cash<price)return false
    if(w?.slot==='primary'){if(p.weapons.primary)return false;p.weapons.primary=id;p.ammo[id]={mag:w.mag,reserve:w.reserve}}
-   else if(w?.slot==='nade'){if(p.weapons.nades.includes(id)||p.weapons.nades.length>=3)return false;p.weapons.nades.push(id)}
+   else if(w?.slot==='nade'){const n=p.weapons.nades;if(n.length&&n[0]!==id||n.length>=2)return false;n.length=0;n.push(id,id)}
    else if(id==='armor'){if(p.armor>=100)return false;p.armor=100}
    else if(id==='kit'){if(p.kit||p.team===world.attack)return false;p.kit=true}
    else return false
@@ -354,4 +354,83 @@ test('attackers vary their plays (exec, split, fake, default) and fakes pull def
  assert.ok(Object.keys(plays).length>=3,JSON.stringify(plays))
  for(const [k,v] of Object.entries(plays))if(v.n>=4)assert.ok(v.win>0,`${k} never wins: ${JSON.stringify(v)}`)
  if(plays.fake?.n>=2)assert.ok(plays.fake.moved>0,'no fake ever moved a defender rotation')
+})
+
+// ---- killstreaks: the harness stands in for main.js (deploy consumes the reward and records the call) ----
+function streakSim(map,mode,seed=1){
+ const s=sim({level:lvl(map),mode,seed}),{world,players}=s,calls=[]
+ world.traps=[];world.planes=[]
+ world.deploy=(p,at,aim)=>{
+  if(mode==='de'||!p.alive||!p.rewards.includes(at))return false
+  p.rewards.splice(p.rewards.indexOf(at),1);calls.push({p,at,aim,t:world.now,from:{x:p.x,z:p.z}})
+  if(at===3)world.planes.push({team:p.team,owner:p,t:14})
+  if(at===5)world.traps.push({kind:'jack',owner:p,x:p.x,y:p.y,z:p.z,t:60})
+  return true
+ }
+ const pts=s.world.level.spawnPoints(mode==='dm'?'dm':0)
+ players.forEach((p,i)=>{const q=level_spawn(world.level,mode,p,i);s.spawn(p,q);p.weapons.primary='buzzer';p.ammo.buzzer={mag:28,reserve:112};p.slot='primary'})
+ return {...s,calls}
+}
+const level_spawn=(level,mode,p,i)=>{const ps=level.spawnPoints(mode==='dm'?'dm':p.team);return ps[i%ps.length]}
+
+test('bots use earned killstreaks: a plane, a trap in a doorway, a glove at someone in front of them',()=>{
+ for(const [mode,map] of [['tdm','toybox'],['dm','yard']]){
+  const s=streakSim(map,mode,4)
+  for(const p of s.players)p.rewards=[3,5,7]
+  for(let n=0;n<30*150;n++){
+   s.tick(1/30)
+   for(const p of s.players)if(!p.alive&&(p.dead+=1/30)>3)s.spawn(p,level_spawn(s.world.level,mode,p,p.id))
+  }
+  const kinds=new Set(s.calls.map(c=>c.at))
+  assert.deepEqual([...kinds].sort(),[3,5,7],`${mode}: ${[...kinds]}`)
+  for(const c of s.calls.filter(c=>c.at===3))assert.ok(c.t>=1,'not the instant it was earned')
+  for(const c of s.calls.filter(c=>c.at===7))assert.ok(c.aim&&Math.hypot(c.aim.x-c.from.x,c.aim.z-c.from.z)<24)
+ }
+})
+
+test('bots never deploy in DE, and keep rewards when the world cannot deploy',()=>{
+ const s=streakSim('toybox','de',2)
+ for(const p of s.players)p.rewards=[3,5,7]
+ s.world.buyTime=0
+ for(let n=0;n<30*20;n++)s.tick(1/30)
+ assert.equal(s.calls.length,0)
+ const t=streakSim('toybox','tdm',2);delete t.world.deploy
+ for(const p of t.players)p.rewards=[3];for(let n=0;n<30*20;n++)t.tick(1/30)
+ assert.ok(t.players.every(p=>p.rewards.length===1))
+})
+
+test('a Paper Plane gives its team every enemy position (TDM squad intel) and the owner a target (DM)',()=>{
+ const s=streakSim('toybox','tdm',3),{world,ai}=s
+ for(const p of s.players)Object.assign(p,{alive:p.team===0||p.id===5}) // my team and one far enemy
+ s.tick(1/30);const quiet=ai.intel(0)?.filter(e=>e.id===5).length||0
+ world.planes.push({team:0,owner:s.players[0],t:14});s.tick(1/30)
+ assert.ok(ai.intel(0).some(e=>e.id===5),'team 0 knows where 5 is');assert.ok(!ai.intel(1)?.some(e=>e.id!=null&&e.t>=world.now-.1&&e.id<5),'plane is team 0\'s only')
+ assert.equal(quiet,0)
+ const d=streakSim('yard','dm',3)
+ for(const p of d.players)p.alive=p.id<3
+ const me=d.players[1];d.world.planes.push({team:me.team,owner:me,t:14});d.tick(1/30);d.tick(1/30)
+ assert.ok(me.brain.lkp&&me.brain.lkp.t>=0,'plane owner has a last-known position')
+})
+
+test('bots step around an enemy jack trap they have seen, and walk into one they never saw',()=>{
+ const level=lvl('toybox')
+ const run=(trap,smoke)=>{
+  const s=sim({level,mode:'dm',seed:6,n:2}),{world,players}=s,p=players[1]
+  players[0].alive=false
+  const sp=level.spawnPoints('dm')[3];s.spawn(p,sp)
+  if(trap)world.traps=[{kind:'jack',owner:{team:999},t:60,...trap}]
+  if(smoke)world.smokes.push({x:trap.x,y:trap.y,z:trap.z,r:3,until:1e9})
+  const path=[];let min=Infinity
+  for(let n=0;n<30*8;n++){
+   s.tick(1/30);if(n%30===0)path.push({x:p.x,y:p.y,z:p.z})
+   if(trap){const d=dist(p,trap);if(d<min)min=d}
+  }
+  return {path,min}
+ }
+ const base=run(null)
+ assert.ok(dist(base.path[0],base.path[4])>8,'the bot walks')
+ const at=base.path[4],trap={x:at.x,y:at.y,z:at.z}
+ const seen=run(trap),blind=run(trap,true)
+ assert.ok(blind.min<1.8,'unseen trap: walked right into it ('+blind.min.toFixed(2)+')')
+ assert.ok(seen.min>=1.8,'seen trap: stepped around it ('+seen.min.toFixed(2)+')')
 })

@@ -1,7 +1,7 @@
 // Objective-mode props and the Paper Plane: pillow forts with flags, the band's hill ring, teddy bears on their
 // stands, and the folded paper plane that circles overhead. Visual only: nothing here is solid or in level.boxes.
 // createObjectiveProps(T, obj, teamColors) -> {group, update(obj, players, t, colors)}; makePlane(T) -> {group, setColor(c)}.
-import {baker,canvas,gradient,INK,CREAM,GOLD,WOOD,NAVY} from './mesh.js'
+import {baker,canvas,gradient,INK,CREAM,GOLD,WOOD,NAVY,STEEL} from './mesh.js'
 
 const PAPER=0xfff8e6,NEUTRAL=0xfff6dc
 const lighten=(c,k)=>{const r=c>>16,g=c>>8&255,b=c&255,f=v=>Math.round(v+(255-v)*k);return f(r)<<16|f(g)<<8|f(b)}
@@ -171,4 +171,77 @@ export function planePose(cx,cz,y,r,u,t){
  // Flying anticlockwise seen from above (+a): velocity along (-sin a, cos a); yaw = heading as the game measures it.
  const vx=-Math.sin(a),vz=Math.cos(a)
  return {x,y:y+Math.sin(t*1.7)*.45,z,yaw:Math.atan2(vx,-vz),bank:.42+Math.sin(t*.9)*.06,pitch:Math.sin(t*1.7+1.2)*.05}
+}
+
+// Jack-in-the-box trap, about 0.6 m square: a tin box on four stub feet, a hinged lid in the owner's colour, painted
+// panels with gold rivets on every side, and a crank on the +x side. Face (the jester) points +z.
+// makeJack(T,color) -> {group, pose(s,t)}. s<0: shut and waiting (crank ticks over slowly, t = clock). s>=0: seconds
+// since it was sprung: the lid flips back, the coil shoots out and the jester head wobbles on it; from about 1.1 s the
+// head shrinks away (the caller removes the model then). Flat details stand STANDOFF (1 cm) off what they sit on.
+export const JACK_POP=1.2,JACK_BURST=.8 // seconds: the model is gone at POP, the bang comes at BURST
+export function makeJack(T,color){
+ const group=new T.Group(),TIN=lighten(0x94abc1,.4),RED=0xf23222,SKIN=0xffdcb0,e=.01
+ // Body: tin box, a gold base band, feet. Faces get panels (owner colour), a cream diamond and four rivets.
+ const body=baker(T,{line:.02})
+ body.add(TIN,0,.26,0,.58,.4,.58,'box')
+ body.add(GOLD,0,.1,0,.6,.05,.6,'box',null,{line:.012})
+ for(const x of [-1,1])for(const z of [-1,1])body.add(NAVY,x*.23,.03,z*.23,.1,.06,.1,'cyl8')
+ // a local-frame helper: u along the face, v up, w out of it, for the face turned by a.
+ const face=(B,a,col,u,v,w,du,dv,dw,shape='box',rz=0,o)=>B.add(col,w*Math.sin(a)+u*Math.cos(a),v,w*Math.cos(a)-u*Math.sin(a),du,dv,dw,shape,[0,a,rz],o)
+ const crank=baker(T,{line:.02})
+ for(let i=0;i<4;i++){
+  const a=i*Math.PI/2,P=.29+e+.01  // panel centre: 1 cm off the tin, half its depth
+  face(body,a,color,0,.29,P,.38,.2,.02,'box',0,{line:.012})
+  face(body,a,CREAM,0,.29,P+.03,.12,.12,.02,'box',Math.PI/4,{line:.01})
+  for(const [u,v] of [[-.15,.2],[.15,.2],[-.15,.38],[.15,.38]])body.add(GOLD,
+   (P+.03)*Math.sin(a)+u*Math.cos(a),v,(P+.03)*Math.cos(a)-u*Math.sin(a),.04,.02,.04,'cyl8',[Math.PI/2,a,0,'YXZ'],{line:.008})
+ }
+ // The crank: an axle through the +x panel (the hub is the group's pivot), an arm and a knob.
+ body.add(GOLD,.39,.29,0,.09,.12,.09,'cyl8',[0,0,Math.PI/2],{line:.012})
+ crank.add(STEEL,0,.12,0,.035,.24,.03,'box',null,{line:.012})
+ crank.add(RED,0,.26,0,.075,.075,.075,'ball',null,{line:.012})
+ const crankG=new T.Group();crankG.add(crank.mesh());crankG.position.set(.45,.29,0)
+ // Lid on its back hinge: coloured slab, gold rim, cream diamond and latch on top / front.
+ const lid=baker(T,{line:.02})
+ lid.add(color,0,.04,.31,.62,.08,.62,'box')
+ lid.add(GOLD,0,.02,.31,.64,.03,.64,'box',null,{line:.01})
+ lid.add(CREAM,0,.08+e+.006,.31,.22,.012,.22,'box',[0,Math.PI/4,0],{line:.01})
+ lid.add(GOLD,0,.04,.62+e+.015,.12,.05,.03,'box',null,{line:.01})
+ const lidG=new T.Group();lidG.add(lid.mesh());lidG.position.set(0,.472,-.31)
+ // A dark mouth under the lid.
+ body.add(INK,0,.466+e,0,.5,.01,.5,'box',null,{line:0})
+ // The jester: cream face, red nose, a two-lobed hat in the owner's colour and gold, ruffle collar.
+ const hd=baker(T,{line:.02})
+ hd.add(SKIN,0,0,0,.34,.32,.32,'ball')
+ hd.add(RED,0,-.01,.17,.09,.09,.09,'ball',null,{line:.012})
+ for(const k of [-1,1]){
+  hd.add(CREAM,k*.075,.05,.135,.095,.095,.06,'ball',null,{line:.012})
+  hd.add(INK,k*.075,.05,.168,.045,.05,.03,'ball',null,{line:0})
+  hd.add(0xff9fb8,k*.125,-.045,.125,.07,.05,.04,'ball8',null,{line:0})
+  hd.add(k>0?color:GOLD,k*.14,.27,0,.2,.3,.2,'cone',[0,0,-k*.75],{line:.015})
+  hd.add(k>0?GOLD:color,k*.25,.385,0,.075,.075,.075,'ball',[0,0,0],{line:.012})
+ }
+ for(let i=0;i<5;i++){const a=(i-2)*.32,x=Math.sin(a)*.1,y=-.1+a*a*.3;hd.add(INK,x,y,Math.sqrt(Math.max(.001,.0256-(x/1.06)**2-y*y))+.005,.026,.026,.02,'ball8',null,{line:0})}
+ hd.add(GOLD,0,.1,0,.34,.34,.34,'ring',[Math.PI/2,0,0],{line:.01})
+ for(let i=0;i<7;i++){const a=i*Math.PI*2/7;hd.add(i%2?color:CREAM,Math.sin(a)*.17,-.17,Math.cos(a)*.17,.1,.07,.1,'ball')}
+ const headG=new T.Group();headG.add(hd.mesh())
+ // The coil: hoops, tilted alternately so the stack reads as a spring.
+ const hoop=baker(T,{line:.012});hoop.add(STEEL,0,0,0,.22,.22,.22,'ring')
+ const proto=hoop.mesh(),N=9,coil=[]
+ for(let k=0;k<N;k++){const h=proto.clone();h.visible=false;coil.push(h);group.add(h)}
+ group.add(body.mesh(),lidG,crankG,headG)
+ headG.visible=false
+ return {group,pose(s,t){
+  if(s<0){lidG.rotation.x=0;headG.visible=false;for(const h of coil)h.visible=false;crankG.rotation.z=-t*.9;return}
+  const ex=Math.exp(-s*5),lidA=-2.05*(1-Math.exp(-s*30)*Math.cos(s*45))
+  lidG.rotation.x=Math.max(-2.3,lidA);crankG.rotation.z=-s*14*Math.exp(-s*1.5)
+  const L=.7*(1-Math.exp(-s*9)*Math.cos(s*20))+(s>.05?0:0),sway=.16*Math.exp(-s*2.4)*Math.sin(s*13)
+  const end=Math.max(0,Math.min(1,(JACK_POP-s)/.2)),top=.47+.04+L
+  coil.forEach((h,k)=>{
+   const f=k/(N-1)
+   h.visible=true;h.position.set(sway*f*f,.47+L*f,0);h.rotation.set(Math.PI/2+(k%2?.3:-.3),0,0);h.scale.setScalar(.9+.1*(1-f)+(1-end)*-.9)
+  })
+  headG.visible=end>0;headG.scale.setScalar(Math.max(.001,end))
+  headG.position.set(sway,top+.12,0);headG.rotation.set(Math.cos(s*11)*.22*ex,Math.sin(s*7)*.5*ex,sway*2.2)
+ }}
 }

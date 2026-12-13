@@ -28,7 +28,9 @@ export const WEAPONS={
  longspring:{name:'Long Spring',slot:'primary',price:4750,mag:5,reserve:20,rate:1.35,dmg:88,head:3,pellets:1,spread:.09,
   adsSpread:0,moveSpread:.08,airSpread:.2,bloom:0,recoil:{up:.12,side:.02,recover:4},reload:3,range:140,
   falloff:{near:10,far:22,mult:1.3},auto:false,zoom:4,sound:'longspring',killReward:100,speed:.9,pen:.95},
- firecracker:nade('Firecracker',300,{dmg:98,radius:5.5,fuse:1.6,sound:'firecracker'}),
+ // Hallway-clearing: K.O.s (100+) out to ~5.5 m, still hurts at 7 m, nothing past 8 m or behind cover.
+ // (10 m, or 250 dmg, starved DE attackers of plants on Backyard and Bunk Beds.)
+ firecracker:nade('Firecracker',300,{dmg:200,radius:8,fuse:1.6,sound:'firecracker'}),
  talc:nade('Talc',300,{radius:4.2,fuse:1.8,dur:15,sound:'puff'}),
  flashcap:nade('Flashcap',200,{radius:18,fuse:1.4,sound:'flash'}),
 }
@@ -248,7 +250,7 @@ export function stepNade(n,dt,level){
 export function blastDamage(e,q,level){
  const c={x:q.x,y:q.y+.9,z:q.z},d=Math.hypot(c.x-e.x,c.y-e.y,c.z-e.z)
  if(d>=e.radius||level.ray({x:e.x,y:e.y+.1,z:e.z},c)<1)return 0
- return WEAPONS.firecracker.dmg*(1-d/e.radius)**1.3
+ return WEAPONS.firecracker.dmg*(1-d/e.radius)**.6
 }
 // Flashcap blindness 0..1 for q (full when facing it, partial when turned away, none through walls).
 export function flashAmount(e,q,level){

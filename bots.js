@@ -9,6 +9,11 @@
 //  bomb.fuse = seconds left, bomb.site = site name or object. world.buy(p,id) takes weapon ids, 'armor', 'kit'
 //  and must refuse what p can't afford; world.throwNade(p,kind) throws along p.yaw/pitch and removes the nade.
 // Movers: think() and team() call level.setTime(world.now) when the level has it (lifts are a function of time).
+// Killstreaks (not DE): p.rewards holds earned ladder steps (3 Paper Plane, 5 Jack Trap, 7 Mega Glove). world.deploy(p,at,aim)
+//  uses one (returns true when it went; aim {x,z} is where a Mega Glove lands), world.traps lists live traps
+//  [{kind,owner,x,y,z,t}] and world.planes the Paper Planes up [{team,owner,t}]. All three are optional: without
+//  world.deploy bots just keep their rewards. A plane gives its team every enemy's position (the squad intel; in DM
+//  the owner's last-known point), and a bot steers around enemy Jack Traps it has actually had in sight.
 //  Bots wait at a lift's stop for the platform (liftStep) and steer against belts so they keep their line (beltSteer).
 // Plant/defuse: bots hold input.use (+crouch) within site.r-.5 of a site, or within 1.4 m of the bomb (and only one
 //  defender: the one in bomb.defuser, if set).
@@ -242,6 +247,8 @@ export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
    sq.eco=mode==='de'&&mine.reduce((s,p)=>s+(p.cash||0),0)/Math.max(1,mine.length)<2300
   }
   sq.intel=sq.intel.filter(e=>now-e.t<10)
+  // A Paper Plane over the map shows my team every enemy.
+  if(world.planes?.some(o=>o.team===t))for(const q of world.players)if(q.team!==t&&q.alive!==false)note(sq,q,now)
   const mine=world.players.filter(p=>p.team===t)
   const bots=mine.filter(p=>p.bot&&p.alive!==false).sort((a,b)=>a.id-b.id)
   // A teammate going down calls out who got them: the trade info.
@@ -671,7 +678,8 @@ export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
  // ---- per bot ----
  const brain=()=>({target:null,lkp:null,react:0,need:0,ex:0,ey:0,head:false,cs:false,crouchy:false,scan:R()*.12,hp:null,
   heardT:-Infinity,nNear:0,anchor:null,anchorT:0,unstick:0,ux:0,uz:0,sT:0,sd:1,burst:0,nVis:0,throw:null,awayYaw:0,utilKey:null,utilTry:null,utilGo:false,nadeT:0,
-  wander:null,away:0,inSite:0,round:null,dead:false,lost:0,fall:0,fallO:null})
+  wander:null,away:0,inSite:0,round:null,dead:false,lost:0,fall:0,fallO:null,
+  seen:new Map(),trapOk:0,trapStuck:0,nRew:null,useAt:0,stkT:0,planeT:0})
  const smoked=(p,q,world)=>{
   for(const s of world.smokes||[]){
    if(s.until!=null&&s.until<world.now)continue
@@ -730,6 +738,18 @@ export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
    if(sq)note(sq,{id:null,...b.lkp},now)
   }
   for(const e of world.heard||[])if(e.t>b.heardT)b.heardT=e.t
+  // DM has no squad blackboard: my own plane points me at the nearest enemy.
+  if(mode==='dm'&&now>b.planeT&&world.planes?.some(o=>o.team===p.team)){
+   b.planeT=now+1
+   const k=world.players.filter(q=>q.team!==p.team&&q.alive!==false).sort((x,y)=>d3(x,p)-d3(y,p))[0]
+   if(k&&!b.target)remember(b,k,now)
+  }
+  // Enemy jack traps I have had a look at (in my view, in the open, not behind talc); I only know these.
+  if(!blind)for(const t of world.traps||[]){
+   if(t.kind!=='jack'||t.owner.team===p.team||t.t<=0||b.seen.has(t))continue
+   const d=d3(p,t),a=Math.abs(wrap(yawTo(p,t)-(p.yaw||0)))
+   if(d<30&&(a<S.fov/2||d<4)&&level.canSee(p,{x:t.x,y:t.y+.3,z:t.z})&&!smoked(p,{x:t.x,y:t.y-.9,z:t.z},world))b.seen.set(t,now)
+  }
   // Fresh team callouts close by become my last-known position too.
   if(sq&&!b.target)for(const e of sq.intel)if(now-e.t<2&&(!b.lkp||e.t>b.lkp.t+1)&&d3(e,p)<30)remember(b,e,e.t)
  }
@@ -801,6 +821,7 @@ export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
   if(world.buyTime>0){shop(p,world,b,sq);inp.slot=slotFor(p,null);return}
   sense(p,world,b,sq,dt)
   inp.slot=slotFor(p,b.target)
+  streaks(p,world,b)
   const held=unarmed(p)?'glove':p.weapons?.[inp.slot]
   const q=b.target&&d3(p,b.target)<=(REACH[held]??45)?b.target:null
   const fl=sq?.flash
@@ -811,8 +832,100 @@ export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
    if(q)fight(p,q,b,world,inp,dt,o)
    else roam(p,b,world,inp,dt,o)
   }
+  dodge(p,world,b,inp,now,dt)
   unstick(p,b,inp,now,dt)
+  avoidTraps(p,b,world,inp,dt)
   beltSteer(level,p)
+ }
+
+ // Live grenades (world.nades). A bot notices one it can see, or that lands within 4 m, and reacts after its
+ // reaction time; rookies miss about half. A firecracker it's inside: run to the nearest spot out of range or
+ // behind cover (walls stop the blast), still aiming. An enemy flashcap: turn its back. Own team's nades don't
+ // hurt it (only the thrower), so it only flees those it threw itself.
+ function dodge(p,world,b,inp,now,dt){
+  const live=(world.nades||[]).filter(n=>!n.done&&n.kind!=='talc')
+  if(!live.length){b.seenN=null;b.flee=null;return}
+  const seen=b.seenN||=new Map(),eye={x:p.x,y:eyeY(p),z:p.z}
+  let run=null,away=null
+  for(const n of live){
+   const fire=n.kind==='firecracker'
+   if(fire?n.team===p.team&&n.owner!==p:n.team===p.team)continue
+   const d=d3(p,n),r=(fire?n.radius:WEAPONS.flashcap.radius)+1
+   if(d>r+4)continue
+   if(!seen.has(n)){if(d>4&&level.ray(eye,n)<1)continue;seen.set(n,{t:now,ok:S.util>=.7||R()<.5})}
+   const s=seen.get(n);if(!s.ok||now-s.t<S.react*1.2)continue
+   if(fire){if(d<r&&level.ray({x:n.x,y:n.y+.1,z:n.z},{x:p.x,y:p.y+.9,z:p.z})>=1&&(!run||d3(p,n)<d3(p,run)))run=n}
+   else away=n
+  }
+  if(away){turn(p,inp,yawTo(away,p),0,dt);inp.fire=false}
+  // Mid-plant or mid-defuse it stays on the job.
+  if(!run||inp.use){b.flee=null;return}
+  if(!b.flee||b.flee.n!==run||now-b.flee.t>.25){
+   // ponytail: 16 straight-line probes; a route-aware search if bots get cornered in twisty rooms.
+   const r=run.radius+1,c={x:run.x,y:run.y+.1,z:run.z},safe=(x,z)=>Math.hypot(x-run.x,z-run.z)>r||level.ray(c,{x,y:p.y+.9,z})<1
+   let best=null
+   for(let i=0;i<16;i++){
+    const a=i/16*Math.PI*2,dx=Math.cos(a),dz=Math.sin(a)
+    for(let k=1;k<=10;k++){
+     const x=p.x+dx*k,z=p.z+dz*k
+     if(level.ray({x:p.x,y:p.y+.5,z:p.z},{x,y:p.y+.5,z})<1||Math.abs(level.groundAt(x,z,p.y+.6)-p.y)>.6)break
+     if(safe(x,z)){if(!best||k<best.k||k===best.k&&Math.hypot(x-run.x,z-run.z)>Math.hypot(best.x-run.x,best.z-run.z))best={x,z,k};break}
+    }
+   }
+   const ax=p.x-run.x,az=p.z-run.z
+   b.flee={n:run,t:now,x:best?best.x:p.x+ax,z:best?best.z:p.z+az}
+  }
+  go(inp,b.flee.x-p.x,b.flee.z-p.z);inp.use=false
+ }
+
+ // ---- killstreaks ----
+ // Walls close in on both sides across my heading: a doorway or corridor.
+ function narrow(p){
+  const sp=Math.hypot(p.vx||0,p.vz||0),h=sp>1?Math.atan2(p.vx,-p.vz):p.yaw||0,sx=Math.cos(h),sz=Math.sin(h),y=p.y+.6
+  return [1,-1].every(k=>level.ray({x:p.x,y,z:p.z},{x:p.x+sx*k*2,y,z:p.z+sz*k*2})<1)
+ }
+ // Earned streaks go off a second or two later: a plane when none of my team's is up, a trap when I am in a
+ // doorway (not in a fight, and not on top of one of ours), a glove at an enemy in view or just seen 5-24 m out in
+ // front of me.
+ function streaks(p,world,b){
+  const r=p.rewards,now=world.now
+  if(!r?.length||!world.deploy||mode==='de')return
+  if(b.nRew!==r.length){if(b.nRew==null||r.length>b.nRew)b.useAt=now+1+R()*2;b.nRew=r.length}
+  if(now<b.useAt||now<b.stkT)return
+  b.stkT=now+.25
+  if(r.includes(3)&&!world.planes?.some(x=>x.team===p.team))return void world.deploy(p,3)
+  if(r.includes(5)&&!b.target&&p.onGround!==false&&narrow(p)&&!world.traps?.some(t=>t.kind==='jack'&&t.owner.team===p.team&&d3(t,p)<9))
+   return void world.deploy(p,5)
+  if(r.includes(7)){
+   const k=b.target||(b.lkp&&now-b.lkp.t<2?b.lkp:null)
+   if(!k)return
+   const d=d3(p,k),lead=b.target?1.2:0,aim={x:k.x+(k.vx||0)*lead,z:k.z+(k.vz||0)*lead}
+   // Mega only hurts enemies, but a glove should land on someone: in front of me, in range, and not right on top of me.
+   if(d>5&&Math.hypot(aim.x-p.x,aim.z-p.z)<23&&Math.abs(wrap(yawTo(p,k)-(p.yaw||0)))<.5&&R()<.5&&level.canSee(p,{x:aim.x,y:p.y+1.2,z:aim.z}))world.deploy(p,7,aim)
+  }
+ }
+ // Steer around enemy jack traps I have seen: inside 2.5 m, or when the next step would land there, slide along the
+ // trap's edge instead of into it. Blocked (a doorway it fills) for 1.5 s: stop caring for a few seconds and take the hit.
+ function avoidTraps(p,b,world,inp,dt){
+  const now=world.now,mx=inp.move.x,mz=inp.move.z,want=Math.hypot(mx,mz)
+  for(const t of b.seen.keys())if(t.t<=0||!world.traps?.includes(t))b.seen.delete(t)
+  if(!b.seen.size||want<.05||now<b.trapOk)return
+  let dx=mx,dz=mz,hit=false
+  for(const t of b.seen.keys()){
+   if(Math.abs(t.y-p.y)>2.5)continue
+   const ax=p.x+mx*1.5,az=p.z+mz*1.5,here=Math.hypot(p.x-t.x,p.z-t.z),ahead=Math.hypot(ax-t.x,az-t.z)
+   if(Math.min(here,ahead)>=2.5)continue
+   const ux=(t.x-p.x)/(here||1),uz=(t.z-p.z)/(here||1)
+   if(here>1.9&&dx*ux+dz*uz<=0)continue
+   // sideways (the side I was already leaning to), with a push out if I am already close
+   let tx=-uz,tz=ux;if(tx*mx+tz*mz<0){tx=-tx;tz=-tz}
+   const push=here<2.2?1:0
+   dx=tx-ux*push;dz=tz-uz*push;hit=true
+  }
+  if(!hit){b.trapStuck=0;return}
+  const l=Math.hypot(dx,dz)||1
+  inp.move={x:dx/l*Math.min(1,want),z:dz/l*Math.min(1,want)}
+  if(Math.hypot(p.vx||0,p.vz||0)<.8){if((b.trapStuck+=dt)>1.5){b.trapOk=now+4;b.trapStuck=0}}else b.trapStuck=0
  }
 
  function throwing(p,world,b,inp,dt){
@@ -915,8 +1028,8 @@ export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
   if(fresh&&now-fresh.t<2.5&&now-b.nadeT>8&&p.weapons?.nades?.includes('firecracker')){
    const d=d3(p,fresh)
    // "Nade out": one firecracker per contact; a teammate's call claims that spot for a few seconds.
-   const sq=squads.get(p.team),taken=sq?.nades?.some(c=>now<c.until&&d3(c,fresh)<8)
-   const pt={...fresh,y:fresh.y+.3},aim=!taken&&d>6&&d<22&&R()<S.util*dt*1.5&&lob(p,pt)
+   const sq=squads.get(p.team),taken=sq?.nades?.some(c=>now<c.until&&d3(c,fresh)<WEAPONS.firecracker.radius)
+   const pt={...fresh,y:fresh.y+.3},aim=!taken&&d>WEAPONS.firecracker.radius+1&&d<24&&R()<S.util*dt*1.5&&lob(p,pt)
    if(aim){
     b.throw={kind:'firecracker',pt,aim,t0:now};b.nadeT=now
     if(sq&&mode!=='dm'){sq.nades=(sq.nades||[]).filter(c=>now<c.until);sq.nades.push({x:pt.x,y:pt.y,z:pt.z,until:now+4});say(world,sq,'nade'+p.id,`Nade out ${level.callout(pt.x,pt.y,pt.z)||''}`.trim())}
@@ -995,5 +1108,5 @@ export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
   for(const id of list)world.buy(p,id)
  }
 
- return {think,team,skill:S,geo,plan:t=>squads.get(t)?.plan}
+ return {think,team,skill:S,geo,plan:t=>squads.get(t)?.plan,intel:t=>squads.get(t)?.intel}
 }

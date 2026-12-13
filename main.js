@@ -13,7 +13,7 @@ import {spatial} from './spatial.js'
 import {createToys} from './toys.js'
 import {createBand} from './band.js'
 import {createMode,MODES,isObjective,carrySlow,objSpawns} from './modes.js'
-import {createObjectiveProps,makePlane,planePose} from './modeprops.js'
+import {createObjectiveProps,makePlane,planePose,makeJack,JACK_POP,JACK_BURST} from './modeprops.js'
 // Integrator: menu, match state machine (DM/TDM/DE and the objective modes in modes.js: Fort Flags, Band Hill,
 // Steal the Teddy), bomb, economy, killstreaks, input, camera, audio and HUD wiring.
 // The simulation runs at a fixed 60 Hz; physics, weapons and bots are shared by the player and every robot.
@@ -27,7 +27,7 @@ const NAMES=['YOU','Piston','Flex','Torque','Zip','Rusty','Gasket','Crank','Rive
 const DM_COLORS=[0xf23222,0x2fa860,0xffb923,0x9a52d0,0x00bdae,0xff6e26,0xff8fa8,0x197cff,0x8a5a2b,0x5ad1ff]
 const GOAL={dm:30,tdm:50,de:7},TIME={dm:480,tdm:600,de:105}
 for(const k in MODES){GOAL[k]=MODES[k].goal;TIME[k]=MODES[k].time}
-const BUY_TIME=10,FUSE=40,PLANT=3.2,DEFUSE=7,KIT_DEFUSE=3.5,POST=4,RESPAWN=3,BLAST=9,OPENING=3,DT=1/60,BASE_FOV=82,AMB=.3
+const BUY_TIME=10,FUSE=40,PLANT=3.2,DEFUSE=7,KIT_DEFUSE=3.5,POST=4,RESPAWN=3,OBJ_RESPAWN=15,BLAST=9,OPENING=3,DT=1/60,BASE_FOV=82,AMB=.3
 const SHOP=['buzzer','ratchet','clapper','longspring','firecracker','talc','flashcap','armor','kit']
 const CASH={win:2400,loss:800,plant:300,kill:.5,cap:9000}
 const GEAR={armor:{name:'Armor',price:650},kit:{name:'Defuse Kit',price:400}}
@@ -45,7 +45,7 @@ const seeded=s=>()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imu
 let state='menu',mode='dm',mapId='toybox',seed='0427',skill='contender',rng=Math.random
 let level,levelGroup,players=[],me,world,ai,watch,vm,bombMesh
 let phase='live',clock=0,round=0,scores=[0,0],attack=0,post=0,matchOver=false,bomb={}
-let nades=[],traps=[],feed=[],chat=[],arcs=[],banner=null,hitMark=null,hurtFlash=0,radar=0,buyOpen=false,aimT=0
+let nades=[],traps=[],pops=[],planes=[],planeModels=new Map(),feed=[],chat=[],arcs=[],banner=null,hitMark=null,hurtFlash=0,radar=0,buyOpen=false,aimT=0
 let keys={},mouse={fire:false,aim:false,punch:false},audio,playSound,muted=false,ambience=null,ambGain=0
 let toys=null,band=null // living scenery toys and their marching band's music (toys.js, band.js)
 let obj=null,objProps=null,plane=null,planeAt=null,hillSaid=-9 // objective rules (modes.js) and props; the Paper Plane
@@ -155,7 +155,7 @@ function start(){
  $('art').hidden=$('menu').hidden=$('pause').hidden=$('endbar').hidden=true
  const graph=mapId==='random'?fromGrid(seed,mode!=='dm'):maps.find(m=>m.id===mapId).graph
  level=compile(graph)
- const old=[levelGroup,vm?.group,toys?.group,objProps?.group,plane?.group,...players.map(p=>p.model.g),...[...nades,...traps].map(o=>o.mesh)]
+ const old=[levelGroup,vm?.group,toys?.group,objProps?.group,...[...planeModels.values()].map(m=>m.group),...players.map(p=>p.model.g),...[...nades,...traps,...pops].map(o=>o.mesh)]
  old.forEach(drop);fx.clear()
  setupScene(T,scene,level.theme)
  scene.add(levelGroup=buildLevel(T,level,level.theme))
@@ -170,7 +170,7 @@ function start(){
  me=watch=players[0]
  cam.add((vm=makeViewModel(T,me.color)).group)
  // The Paper Plane circles the map centre above everything solid.
- plane=makePlane(T);plane.setColor(me.color);plane.group.visible=false;plane.group.scale.setScalar(2);scene.add(plane.group)
+ planeModels=new Map();planes=[];pops=[];plane=planeModel(me)
  const b=level.bounds,top=Math.max(level.wall||3.6,...level.boxes.map(o=>o.y1))
  planeAt={x:(b.x0+b.x1)/2,z:(b.z0+b.z1)/2,y:top+5,r:Math.max(8,Math.min(18,Math.min(b.x1-b.x0,b.z1-b.z0)*.25)),a0:0}
  sweep(old)
@@ -179,7 +179,8 @@ function start(){
  bombMesh.visible=false
  ai=createAI({level,mode,skill,rng})
  bomb={carrier:null,x:0,y:0,z:0,dropped:false,planted:false,site:null,fuse:0,defuser:null,state:'carried',beep:0,planter:null}
- world={level,mode,players,me,now:0,attack:0,bomb,round:0,roundTime:0,buyTime:0,heard:[],smokes:[],buy,throwNade:toss,say:teamSay,obj}
+ world={get nades(){return nades},level,mode,players,me,now:0,attack:0,bomb,round:0,roundTime:0,buyTime:0,heard:[],smokes:[],buy,throwNade:toss,say:teamSay,obj,deploy,
+  get traps(){return traps},get planes(){return planes}}
  scores=[0,0];round=0;feed=[];chat=[];arcs=[];nades=[];traps=[];banner=hitMark=null;radar=hurtFlash=aimT=0;matchOver=false;hillSaid=-9
  state='play';cam.fov=BASE_FOV
  if(mode==='de')newRound()
@@ -215,8 +216,8 @@ function newRound(){
  const atk=players.filter(p=>p.team===attack),carrier=atk[Math.floor(rng()*atk.length)]
  carrier.hasBomb=true
  Object.assign(bomb,{carrier:carrier.id,x:carrier.x,y:carrier.y,z:carrier.z,dropped:false,planted:false,site:null,fuse:0,defuser:null,state:'carried',beep:0,planter:null})
- for(const o of [...nades,...traps])drop(o.mesh)
- nades=[];traps=[];world.smokes=[];world.heard=[];fx.clear();toys?.reset();band?.next()
+ for(const o of [...nades,...traps,...pops])drop(o.mesh)
+ nades=[];traps=[];pops=[];world.smokes=[];world.heard=[];fx.clear();toys?.reset();band?.next()
  phase='buy';post=0;world.buyTime=BUY_TIME;world.roundTime=TIME.de;buyOpen=me.alive
  say(swap?'SWITCHING SIDES':'ROUND '+round,me.team===attack?(carrier===me?'YOU HAVE THE BOMB · PLANT AT A OR B':'ATTACK · PLANT AT A OR B'):'DEFEND A AND B',null,2.4)
  sound('bell')
@@ -445,7 +446,8 @@ function buy(p,id){
  const w=WEAPONS[id],price=w?w.price:GEAR[id]?.price
  if(mode!=='de'||phase!=='buy'||!p.alive||price==null||p.cash<price)return false
  if(w?.slot==='primary'){if(p.weapons.primary===id||p.bot&&p.weapons.primary)return false;give(p,id)}
- else if(w?.slot==='nade'){if(p.weapons.nades.length>=1)return false;p.weapons.nades.push(id)}
+ // Two of a kind per purchase; one kind at a time (buying more of the same tops it back up to two).
+ else if(w?.slot==='nade'){const n=p.weapons.nades;if(n.length&&n[0]!==id||n.length>=2)return false;n.length=0;n.push(id,id)}
  else if(id==='armor'){if(p.armor>=100)return false;p.armor=100}
  else if(id==='kit'){if(p.kit||p.team===attack)return false;p.kit=true}
  else return false
@@ -459,6 +461,8 @@ function shop(i){
  me.loadout=LOADOUTS[i];sound('buy');return true
 }
 const shopOpen=()=>mode==='de'?buyOpen&&phase==='buy'&&me.alive:!me.alive
+// Objective modes (Fort Flags, Band Hill, Steal the Teddy): a K.O. sits out 15 s, so a side that wins a fight has time to use it.
+const respawnT=()=>isObjective(mode)?OBJ_RESPAWN:RESPAWN
 function teamSay(team,text){
  if(mode==='dm'||team!==me.team)return
  const who=players.find(p=>p.bot&&p.alive&&p.team===team)||players.find(p=>p.bot&&p.team===team)
@@ -466,36 +470,76 @@ function teamSay(team,text){
  chat.unshift({name:who.name,color:who.color,text,age:0});chat.length=Math.min(chat.length,5)
 }
 
-// ---------- killstreaks (DM/TDM, player) ----------
-function deploy(at){
- if(mode==='de'||!me.alive||!me.rewards.includes(at))return
- me.rewards.splice(me.rewards.indexOf(at),1)
- // Paper Plane: launched from your hand, it circles once over the map (14 s) and pings every enemy on your minimap.
- if(at===3){
-  radar=14;planeAt.a0=Math.atan2(me.z-planeAt.z,me.x-planeAt.x)
-  sound('fwip');say('PAPER PLANE UP','ENEMIES ON YOUR MAP',0x3ddc6a,1.4);return
- }
- if(at===5){
-  traps.push({kind:'jack',owner:me,x:me.x,y:me.y,z:me.z,t:60,mesh:toy([[0xffb923,'box',0,.25,0,.65,.5,.65],[me.color,'ball',0,.75,0,.5,.45,.45]])})
-  traps.at(-1).mesh.position.set(me.x,me.y,me.z)
-  sound('jack',me);say('JACK TRAP SET','',0xffb923,1.4)
- }else{
-  const s=Math.sin(me.yaw),c=Math.cos(me.yaw),eye={x:me.x,y:me.y+1.2,z:me.z},end={x:me.x+s*24,y:me.y+1.2,z:me.z-c*24}
-  const d=Math.max(0,level.ray(eye,end)*24-1),x=me.x+s*d,z=me.z-c*d,g=level.groundAt(x,z,me.y+1)
-  traps.push({kind:'mega',owner:me,x,y:g>-Infinity?g:me.y,z,t:1.5,mesh:toy([[me.color,'ball',0,0,0,6,5.5,5.5],[0xffedbe,'tube',0,-3,0,4.2,1.2,4.2]])})
-  sound('whistle',{x,y:me.y,z},{range:60});say('MEGA GLOVE INCOMING','',0xf23222,1.4)
- }
+// ---------- killstreaks (DM/TDM and the objective modes; players and bots alike) ----------
+// One Paper Plane per team (in DM each robot is its own team) at a time: its team sees every enemy on the minimap and the
+// bots share the sightings. radar is what the human gets from the plane of their own side.
+const PLANE_TIME=14
+function planeModel(owner){
+ let m=planeModels.get(owner.team)
+ if(!m){m=makePlane(T);m.group.visible=false;m.group.scale.setScalar(2);scene.add(m.group);planeModels.set(owner.team,m)}
+ m.setColor(owner.color);return m
 }
+// deploy(p,at,aim): p is any player; legacy deploy(at) means the human. aim ({x,z}, bots) overrides the Mega Glove's
+// ahead-of-me ray target as long as it is within 24 m and in clear view. Returns whether it went.
+function deploy(p,at,aim){
+ if(typeof p==='number')[p,at,aim]=[me,p]
+ if(mode==='de'||!p.alive||!p.rewards.includes(at))return false
+ p.rewards.splice(p.rewards.indexOf(at),1)
+ const eyeP={x:p.x,y:p.y+1.2,z:p.z}
+ if(at===3){
+  let P=planes.find(o=>o.team===p.team)
+  if(!P)planes.push(P={team:p.team,model:planeModel(p),rf:1})
+  Object.assign(P,{owner:p,t:PLANE_TIME,a0:Math.atan2(p.z-planeAt.z,p.x-planeAt.x),rf:p.team===me.team?1:.8});P.model.setColor(p.color)
+  syncRadar()
+  if(p===me){sound('fwip');say('PAPER PLANE UP','ENEMIES ON YOUR MAP',0x3ddc6a,1.4)}
+  else{
+   sound('fwip',p,{range:40})
+   if(mode!=='dm'&&p.team===me.team)say('PAPER PLANE UP',p.name+' · ENEMIES ON YOUR MAP',0x3ddc6a,1.4)
+   else say('ENEMY PAPER PLANE',mode==='dm'?p.name+' CAN SEE YOU':'THEY CAN SEE YOU ON THEIR MAP',0xf23222,1.8)
+  }
+ }else if(at===5){
+  // On the floor under the player's feet, facing the way they looked (the jester pops out toward whoever comes).
+  const g=level.groundAt(p.x,p.z,p.y+.5),y=g>-Infinity&&g<=p.y+.01?g:p.y,J=makeJack(T,p.color)
+  J.group.position.set(p.x,y,p.z);J.group.rotation.y=Math.PI-p.yaw;J.pose(-1,0);scene.add(J.group)
+  traps.push({kind:'jack',owner:p,x:p.x,y,z:p.z,t:60,jack:J,mesh:J.group})
+  sound('jack',p)
+  if(p===me)say('JACK TRAP SET','',0xffb923,1.4)
+ }else{
+  const s=Math.sin(p.yaw),c=Math.cos(p.yaw),end={x:p.x+s*24,y:p.y+1.2,z:p.z-c*24}
+  let x,z
+  if(aim&&Math.hypot(aim.x-p.x,aim.z-p.z)<=24&&level.ray(eyeP,{x:aim.x,y:eyeP.y,z:aim.z})>=1)({x,z}=aim)
+  else{const d=Math.max(0,level.ray(eyeP,end)*24-1);x=p.x+s*d;z=p.z-c*d}
+  const g=level.groundAt(x,z,p.y+1)
+  traps.push({kind:'mega',owner:p,x,y:g>-Infinity?g:p.y,z,t:1.5,mesh:toy([[p.color,'ball',0,0,0,6,5.5,5.5],[0xffedbe,'tube',0,-3,0,4.2,1.2,4.2]])})
+  sound('whistle',{x,y:p.y,z},{range:60})
+  if(p===me)say('MEGA GLOVE INCOMING','',0xf23222,1.4)
+  else if(p.team!==me.team&&Math.hypot(x-me.x,z-me.z)<30)say('MEGA GLOVE INCOMING','GET OUT OF THERE',0xf23222,1.4)
+ }
+ return true
+}
+function syncRadar(){radar=Math.max(0,...planes.filter(o=>o.team===me.team).map(o=>o.t))}
 function trapTick(dt){
+ for(const P of planes)P.t-=dt
+ // Sprung jacks: the jester wobbles, bursts at the top of the wobble, then the model goes.
+ for(const o of pops){
+  o.s+=dt
+  if(!o.burst&&o.s>=JACK_BURST){o.burst=true;sound('smash',o,{range:50});fx.boom({x:o.x,y:o.y+.4,z:o.z});fx.burst({x:o.x,y:o.y+1.8,z:o.z},'SNAP!',0xffcf3c,2)}
+ }
+ if(pops.some(o=>o.s>JACK_POP)){for(const o of pops)if(o.s>JACK_POP)drop(o.mesh);pops=pops.filter(o=>o.s<=JACK_POP)}
+ if(planes.some(P=>P.t<=0))planes=planes.filter(P=>P.t>0)
+ syncRadar()
  traps=traps.filter(o=>{
   o.t-=dt
   const r=o.kind==='jack'?1.8:4.3,foes=players.filter(q=>q.alive&&q.team!==o.owner.team&&dist3(q,o)<r)
   if(o.kind==='mega'&&o.mesh)o.mesh.position.set(o.x,o.y+3+Math.max(0,o.t)*14,o.z)
   if(o.kind==='jack'&&!foes.length&&o.t>0||o.kind==='mega'&&o.t>0)return true
+  // A jack nobody tripped in a minute just lets its spring go: a small puff, no bang, no damage.
+  if(o.kind==='jack'&&!foes.length){fx.impact({x:o.x,y:o.y+.3,z:o.z},0xffffff,'buzzer');drop(o.mesh);return false}
   for(const q of foes)hurt(q,250,o.owner,o.kind)
-  sound('smash',o,{range:50});fx.boom({x:o.x,y:o.y+.4,z:o.z})
-  fx.burst({x:o.x,y:o.y+2.5,z:o.z},o.kind==='mega'?'WHAM!':'SNAP!',0xffcf3c,2)
-  drop(o.mesh);return false
+  // A tripped jack hits at once; its jester then springs up and wobbles (pops, above) and the bang comes with it.
+  if(o.kind==='jack')pops.push({jack:o.jack,mesh:o.mesh,s:0,burst:false,x:o.x,y:o.y,z:o.z})
+  else{sound('smash',o,{range:50});fx.boom({x:o.x,y:o.y+.4,z:o.z});fx.burst({x:o.x,y:o.y+2.5,z:o.z},'WHAM!',0xffcf3c,2);drop(o.mesh)}
+  return false
  })
 }
 
@@ -518,7 +562,7 @@ function tick(dt){
  feed=feed.filter(v=>v.age<6);chat=chat.filter(v=>v.age<5);arcs=arcs.filter(v=>v.age<1)
  if(banner&&(banner.age+=dt)>banner.dur+.3)banner=null
  if(hitMark&&(hitMark.age+=dt)>.35)hitMark=null
- hurtFlash=Math.max(0,hurtFlash-dt*2.5);radar=Math.max(0,radar-dt)
+ hurtFlash=Math.max(0,hurtFlash-dt*2.5)
  if(mode==='de'&&phase==='post'&&(post-=dt)<=0){if(matchOver)return finish(scores[me.team]>=GOAL.de?'VICTORY':'DEFEAT');newRound()}
  playerInput(dt)
  if(mode!=='dm')for(const t of [0,1])ai.team(t,world,dt)
@@ -570,7 +614,7 @@ function tick(dt){
   }
  }else{
   if(obj)for(const e of obj.tick(dt,players,scores))objEvent(e)
-  for(const p of players)if(!p.alive&&p.dead>RESPAWN){arm(p);spawn(p,spawnPoint(p))}
+  for(const p of players)if(!p.alive&&p.dead>respawnT()){arm(p);spawn(p,spawnPoint(p))}
   checkGoals()
  }
  spectate()
@@ -669,7 +713,7 @@ function hudView(t){
    x:me.x,y:me.y,z:me.z,yaw:me.yaw,slot:me.slot,nades:[...me.weapons.nades],
    weapon:{id,name:w.name,mag:nade?me.weapons.nades.filter(k=>k===id).length:a?.mag,magSize:nade?1:w.mag||undefined,reserve:a?.reserve??0,auto:w.auto,
     reload:me.reload>0&&w.reload?1-me.reload/w.reload:0,cycle:w.cycle?1-me.cycle/w.cycle:null,cues:w.cycle?[.12/w.cycle]:[]}},
-  spectating:me.alive?null:{...(watch!==me&&{name:watch.name}),color:watch.color,...(mode!=='de'&&{respawn:Math.max(0,RESPAWN-me.dead)})},
+  spectating:me.alive?null:{...(watch!==me&&{name:watch.name}),color:watch.color,...(mode!=='de'&&{respawn:Math.max(0,respawnT()-me.dead)})},
   crosshair:{spread:spreadOf(me),fov:cam.fov,ads:aimT,scoped:id==='longspring'&&aimT>.85,zoom:w.zoom},
   hit:hitMark,damage:arcs.map(v=>({dir:relAngle(me,v.x,v.z),age:v.age})),hurt:hurtFlash,flash:clamp(watch.blind/2,0,1),
   feed,banner,top,
@@ -679,7 +723,7 @@ function hudView(t){
   streak:mode==='de'?null:{count:streakStep(me.streak),rewards:STREAKS.map(s=>({at:s.at,name:s.name,key:s.key,ready:me.rewards.includes(s.at),active:s.at===3&&radar>0}))},
   map:level,dots,mapRange:24,
   scoreboard:keys.Tab?{title:(level.name+' · '+(obj?obj.short:mode)).toUpperCase(),rows:scoreRows()}:null,
-  buy:shopOpen()?{time:mode==='de'?world.buyTime:Math.max(0,RESPAWN-me.dead),items:(mode==='de'?SHOP:LOADOUTS).map((id,i)=>({key:String(i+1),
+  buy:shopOpen()?{time:mode==='de'?world.buyTime:Math.max(0,respawnT()-me.dead),items:(mode==='de'?SHOP:LOADOUTS).map((id,i)=>({key:String(i+1),
    name:WEAPONS[id]?.name||GEAR[id].name,price:mode==='de'?WEAPONS[id]?.price??GEAR[id].price:0,kind:KIND[id],
    owned:mode==='de'?me.weapons.primary===id||me.weapons.nades.includes(id)||id==='armor'&&me.armor>=100||id==='kit'&&me.kit:me.loadout===id}))
    // Attackers cannot carry a kit: leave the card out (it is last, so the other keys keep their numbers).
@@ -757,12 +801,15 @@ function scene3d(t,dt){
  if(band)band.update(live,state==='play'&&!muted?spatial({x:watch.x,y:watch.y,z:watch.z,yaw:watch.yaw},toys.bandAt,hearClear,110):null,
   mode==='de'&&bomb.state==='planted'&&bomb.fuse<10?.25:1)
  objProps?.update(obj,players,t)
- // The Paper Plane: one slow banking lap while the radar runs; everyone can see it.
- plane.group.visible=radar>0
- if(radar>0){
-  const P=planeAt,u=(14-radar)/14,q=planePose(P.x,P.z,P.y,P.r,u+P.a0/(Math.PI*2),t)
-  plane.group.position.set(q.x,q.y,q.z);plane.group.rotation.set(q.pitch,-q.yaw,q.bank,'YXZ')
+ // Paper Planes: one slow banking lap each while their timer runs; everyone can see them. Jack traps tick over
+ // when shut; a sprung one lets its jester wobble on the coil for a moment, then the model goes.
+ for(const m of planeModels.values())m.group.visible=false
+ for(const P of planes){
+  const A=planeAt,u=(PLANE_TIME-P.t)/PLANE_TIME,q=planePose(A.x,A.z,A.y,A.r*P.rf,u+P.a0/(Math.PI*2),t)
+  P.model.group.visible=true;P.model.group.position.set(q.x,q.y,q.z);P.model.group.rotation.set(q.pitch,-q.yaw,q.bank,'YXZ')
  }
+ for(const o of traps)if(o.jack)o.jack.pose(-1,t+o.x)
+ for(const o of pops)o.jack.pose(o.s,0)
  // The room ambience fades out while the band is in earshot (gone by the time it is moderately close) and back after.
  if(ambience&&!muted&&state==='play'){
   const g=AMB*Math.max(0,1-(band?.heard??0)*2.5)
@@ -895,7 +942,7 @@ window.onkeydown=e=>{
 window.onkeyup=e=>keys[e.code]=false
 // ?debug in the URL exposes live state for browser checks (screenshots, teleporting the camera); off by default.
 if(/[?&]debug\b/.test(globalThis.location?.search??""))window.KD={get me(){return me},get level(){return level},get players(){return players},
- get mode(){return mode},set mode(m){mode=m},get obj(){return obj},get plane(){return plane},get radar(){return radar},set radar(v){radar=v},get scores(){return scores},deploy,get toys(){return toys},get band(){return band},get bomb(){return bomb},get state(){return state},set state(s){state=s},cam,renderer,scene,mouse,keys:()=>keys,get vm(){return vm},finish}
+ get mode(){return mode},set mode(m){mode=m},get obj(){return obj},get plane(){return plane},get planes(){return planes},get traps(){return traps},get radar(){return radar},set radar(v){radar=v},get scores(){return scores},deploy,get toys(){return toys},get band(){return band},get bomb(){return bomb},get state(){return state},set state(s){state=s},cam,renderer,scene,mouse,keys:()=>keys,get vm(){return vm},finish}
 let last=performance.now(),acc=0
 function loop(now){
  const dt=Math.min(.1,(now-last)/1000);last=now

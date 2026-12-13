@@ -605,7 +605,7 @@ export function buildLevel(T,level,theme='toybox'){
    if(area?.deco?.roof==='gable'||area?.deco?.roof==='canvas')roof(b,area.deco)
    else if(yard)slices(b,Math.max(1,Math.round(Math.max(b.x1-b.x0,b.z1-b.z0)/.4)),(s,j)=>box(j%2?0xd2463a:0xbd3b30,s,{line:.02}))
    else book(b,S.books[(i+2)%S.books.length],i)
-  }else if(b.kind==='prop'){const pr=ref(b.prop,level.props);prop(offWalls(b),pr?.kind||b.kind,pr)}
+  }else if(b.kind==='prop'){const pr=ref(b.prop,level.props),g=level.ghosts?.includes(b);prop(g?b:offWalls(b),pr?.kind||b.kind,pr,g?b:offWalls(b,Infinity,1))}
  }
  // How far a wall's dressing stands proud of its face (paint and its frame, panel bands, wallpaper trims, tent poles).
  // A rail's posts and outline reach .055 past its box.
@@ -615,21 +615,25 @@ export function buildLevel(T,level,theme='toybox'){
   return Math.max(d.paint||d.stripes!=null?.04:0,m==='panel'?.04:m==='wallpaper'?.08:m==='canvas'?.1:0)
  }
  // A landmark's side set flush against (or just short of) a wall or rail stands off it, and off its paint, trims or
- // posts, by an outline and a standoff, so the piece's ink never lies on the wall's face.
- function offWalls(b){
+ // posts, by an outline and a standoff, so the piece's ink never lies on the wall's face. A piece set into a wall
+ // gives up the part inside it, but at most `deep` per side and `frac` of its size, so it keeps its shape (steps
+ // and ramps give up any amount: they run between their side walls, and so does a plain crate).
+ function offWalls(b,deep=.25,frac=.4){
   const o={...b},ov=(w,a,c)=>Math.min(w[c],b[c])-Math.max(w[a],b[a])>.01
   for(const w of bx){
    if((w.kind!=='wall'&&w.kind!=='rail')||!ov(w,'y0','y1'))continue
    // a wall near a side, or reaching into the box across that side (but not past its middle), pushes that side in
    const e=proud(w)+.035+STANDOFF,lo=(a,c)=>b[a]-w[c]<e&&w[a]<b[a]+.05&&w[c]<(b[a]+b[c])/2+.01,hi=(a,c)=>w[a]-b[c]<e&&w[c]>b[c]-.05&&w[a]>(b[a]+b[c])/2-.01
-   if(ov(w,'z0','z1')){if(lo('x0','x1'))o.x0=Math.max(o.x0,w.x1+e);if(hi('x0','x1'))o.x1=Math.min(o.x1,w.x0-e)}
-   if(ov(w,'x0','x1')){if(lo('z0','z1'))o.z0=Math.max(o.z0,w.z1+e);if(hi('z0','z1'))o.z1=Math.min(o.z1,w.z0-e)}
+   const ok=(k,v)=>Math.abs(v-b[k])<=Math.min(deep,(k[0]==='x'?b.x1-b.x0:b.z1-b.z0)*frac)
+   const pull=(k,v,f)=>{if(ok(k,v))o[k]=f(o[k],v)}
+   if(ov(w,'z0','z1')){if(lo('x0','x1'))pull('x0',w.x1+e,Math.max);if(hi('x0','x1'))pull('x1',w.x0-e,Math.min)}
+   if(ov(w,'x0','x1')){if(lo('z0','z1'))pull('z0',w.z1+e,Math.max);if(hi('z0','z1'))pull('z1',w.z0-e,Math.min)}
   }
   // a piece that reaches up to a deck or bridge over it stops an outline and a standoff under the slab
   for(const f of bx)if(f.kind==='floor'&&f.y1>.6&&ov(f,'x0','x1')&&ov(f,'z0','z1')&&b.y1>f.y0-.045&&b.y1<f.y0+.01)o.y1=Math.min(o.y1,f.y0-.045)
   return o
  }
- function prop(b,kind,pr){
+ function prop(b,kind,pr,full=b){
   const w=b.x1-b.x0,h=b.y1-b.y0,d=b.z1-b.z0,cx=(b.x0+b.x1)/2,cz=(b.z0+b.z1)/2,cy=(b.y0+b.y1)/2,X=w>=d
   const c=pick(ABC,cx,cz,h),r=Math.min(w,d)
   if(kind==='block')letterBlock(b,7)
@@ -676,14 +680,15 @@ export function buildLevel(T,level,theme='toybox'){
   }else if(DECOR[kind]){
    // Themed landmark pieces (docs/RENO.md): each fills its own collision box; see decor-toy.js / decor-yard.js.
    DECOR[kind]({T,B,D,box,slices,book,letterBlock,crayon,hash,pick,ABC,S,yard,ground,level,BLANK,DOMINO,INK,NAVY,WOOD,CREAM,GOLD,STEEL},b,ref(b.prop,level.props)||{kind})
-  }else{ // toy crate fallback
+  }else{ // toy crate fallback: a plain box keeps its look however much of it gives way to a wall (a deck's corner post)
+   if(full.x1-full.x0>.1&&full.z1-full.z0>.1)b=full
    box(c,{...b,x0:b.x0+.015,x1:b.x1-.015,z0:b.z0+.015,z1:b.z1-.015})// band 1.5 cm proud of the crate, inside the box
    box(0xfff1d6,{...b,y0:cy-h*.08,y1:cy+h*.08},{line:.012})
   }
  }
  for(const r0 of level.ramps||[]){
   // steps and ramps beside (or ending at) a wall stand off it like a landmark does (offWalls)
-  const [lo,hi]=rampEnds(r0),r={...r0,...offWalls({x0:r0.x0,x1:r0.x1,z0:r0.z0,z1:r0.z1,y0:Math.min(lo,hi),y1:Math.max(lo,hi)})}
+  const [lo,hi]=rampEnds(r0),r={...r0,...offWalls({x0:r0.x0,x1:r0.x1,z0:r0.z0,z1:r0.z1,y0:Math.min(lo,hi),y1:Math.max(lo,hi)},Infinity)}
   const X=r.axis==='x',L=X?r.x1-r.x0:r.z1-r.z0,W=X?r.z1-r.z0:r.x1-r.x0
   const cx=(r.x0+r.x1)/2,cz=(r.z0+r.z1)/2,base=Math.min(lo,hi)-.35,H=hi-lo,up=H>=0
   if(r.kind==='stairs'){

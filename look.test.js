@@ -201,6 +201,7 @@ test('z-fight detector flags a coplanar pair and passes the same pair a standoff
   const hit=run(0)
   assert.ok(hit.length>0,'coplanar faces of two colours are flagged')
   assert.match(describe(hit[0]),/#e8402f.* vs #2f7fe0|#2f7fe0.* vs #e8402f/)
+  assert.ok(run(.005).length>0,'5 mm apart is still a fight')
   assert.ok(EPS<STANDOFF)
   assert.deepEqual(run(STANDOFF).map(describe),[],'a standoff apart passes')
  }finally{bakeTrace.on=false}

@@ -202,3 +202,16 @@ test('nades bounce off walls, roll to rest and detonate after the fuse', ()=>{
  assert.ok(flashAmount(f,me,L)>flashAmount(f,away,L))
  assert.equal(flashAmount({...f,z:-8},me,L),0)
 })
+test('boxing gloves are part of the hitbox and turn with the robot',async()=>{
+ const {hitboxes}=await import('./weapons.js')
+ for(const yaw of [0,Math.PI/2,2]){
+  const q={x:3,y:0,z:-2,yaw},g=hitboxes(q).filter(b=>b.glove),fx=Math.sin(yaw),fz=-Math.cos(yaw)
+  assert.equal(g.length,2)
+  for(const b of g){
+   const cx=(b.x0+b.x1)/2-q.x,cz=(b.z0+b.z1)/2-q.z
+   assert.ok(Math.abs(cx*fx+cz*fz-.62)<1e-9,'gloves sit in front of the chest')
+   assert.ok(Math.abs(Math.abs(cx*-fz+cz*fx)-.65)<1e-9,'one glove each side')
+   assert.ok(!b.head&&b.y0>1&&b.y1<1.5)
+  }
+ }
+})

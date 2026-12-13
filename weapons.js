@@ -108,10 +108,17 @@ function slab(o,d,len,b){
  return t0
 }
 // Body (feet..1.42) and head (1.42..2.05) boxes, scaled by crouch height; pad widens them (melee).
+// Body, head, and the two boxing gloves held out in front at chest height (robots.js puts the fists at
+// local x ±.65, z +.55..+.75, y ~1.24; local +z is the facing direction (sin yaw, -cos yaw)). Glove hits count as body.
 export function hitboxes(q,pad=0){
- const s=(q.height||1.8)/1.8,b=.42+pad,h=.36+pad
- return [{head:false,x0:q.x-b,x1:q.x+b,y0:q.y,y1:q.y+1.42*s,z0:q.z-b,z1:q.z+b},
+ const s=(q.height||1.8)/1.8,b=.42+pad,h=.36+pad,g=.21+pad,yaw=q.yaw||0,fx=Math.sin(yaw),fz=-Math.cos(yaw)
+ const out=[{head:false,x0:q.x-b,x1:q.x+b,y0:q.y,y1:q.y+1.42*s,z0:q.z-b,z1:q.z+b},
   {head:true,x0:q.x-h,x1:q.x+h,y0:q.y+1.42*s,y1:q.y+2.05*s+pad,z0:q.z-h,z1:q.z+h}]
+ for(const k of [-1,1]){
+  const x=q.x+fx*.62-fz*k*.65,z=q.z+fz*.62+fx*k*.65,y=q.y+1.24*s
+  out.push({head:false,glove:true,x0:x-g,x1:x+g,y0:y-g,y1:y+g,z0:z-g,z1:z+g})
+ }
+ return out
 }
 
 const none=extra=>({hits:[],tracers:[],impacts:[],fired:false,...extra})

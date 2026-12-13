@@ -95,3 +95,12 @@ test('audio tracks play outside the voice pool with their own pan and filter',()
  assert.ok(!a.done);a.stop();assert.ok(a.done&&sources[0].stopped)
  b.set(.1);assert.ok(!b.done)
 })
+test('the band reports how loud it is at the listener, so the room ambience can fade under it',async()=>{
+ const {createBand}=await import('./band.js')
+ const track={done:false,time:0,set(){},stop(){}},play={track:()=>track,bake(){}}
+ const b=createBand(play,{rest:0})
+ b.update(2,{gain:.7,pan:0,cutoff:8000});b.update(.1,{gain:.7,pan:0,cutoff:8000})
+ assert.equal(b.heard,.7)
+ b.update(.1,null);assert.equal(b.heard,0,'silent when out of play or muted')
+ track.done=true;b.update(.1,{gain:.7});assert.equal(b.heard,0,'silent between tunes')
+})

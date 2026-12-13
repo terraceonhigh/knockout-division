@@ -39,7 +39,7 @@ let state='menu',mode='dm',mapId='toybox',seed='0427',skill='contender',rng=Math
 let level,levelGroup,players=[],me,world,ai,watch,vm,bombMesh
 let phase='live',clock=0,round=0,scores=[0,0],attack=0,post=0,matchOver=false,bomb={}
 let nades=[],traps=[],feed=[],chat=[],arcs=[],banner=null,hitMark=null,hurtFlash=0,radar=0,buyOpen=false,aimT=0
-let keys={},mouse={fire:false,aim:false,punch:false},audio,playSound,muted=false,ambience=null
+let keys={},mouse={fire:false,aim:false,punch:false},audio,playSound,muted=false,ambience=null,ambGain=0
 let toys=null,band=null // living scenery toys and their marching band's music (toys.js, band.js)
 
 // ---------- sound ----------
@@ -175,7 +175,7 @@ function start(){
   sound('bell')
  }
  ambience?.stop();ambience=null
- Promise.resolve(playSound?.ready).then(()=>{if(state!=='menu'&&!ambience&&playSound?.loop)ambience=playSound.loop(level.theme,muted?0:AMB)})
+ Promise.resolve(playSound?.ready).then(()=>{if(state!=='menu'&&!ambience&&playSound?.loop){ambience=playSound.loop(level.theme,muted?0:AMB);ambGain=muted?0:AMB}})
  lock()
 }
 function toy(parts){
@@ -651,6 +651,11 @@ function scene3d(t,dt){
  // The band plays from where it marches, well under gameplay, and ducks further in the bomb's last seconds.
  if(band)band.update(live,state==='play'&&!muted?spatial({x:watch.x,y:watch.y,z:watch.z,yaw:watch.yaw},toys.bandAt,hearClear,110):null,
   mode==='de'&&bomb.state==='planted'&&bomb.fuse<10?.25:1)
+ // The room ambience fades out while the band is in earshot (gone by the time it is moderately close) and back after.
+ if(ambience&&!muted&&state==='play'){
+  const g=AMB*Math.max(0,1-(band?.heard??0)*2.5)
+  if(Math.abs(g-ambGain)>AMB*.04){ambGain=g;ambience.set(g,.8)}
+ }
  bombMesh.visible=mode==='de'&&(bomb.state==='dropped'||bomb.state==='planted')
  bombMesh.position.set(bomb.x,bomb.y,bomb.z)
  camera(t,dt)
@@ -755,7 +760,7 @@ window.onkeydown=e=>{
  const k=e.code
  if(['Tab','Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(k))e.preventDefault?.()
  if(k==='Escape')return pause()
- if(k==='KeyM'&&!e.repeat){muted=!muted;ambience?.set(muted?0:AMB);say(muted?'SOUND OFF':'SOUND ON','',null,1);return}
+ if(k==='KeyM'&&!e.repeat){muted=!muted;ambience?.set(ambGain=muted?0:AMB);say(muted?'SOUND OFF':'SOUND ON','',null,1);return}
  keys[k]=true
  if(e.repeat)return
  const digit=/^Digit([1-9])$/.exec(k)?.[1]

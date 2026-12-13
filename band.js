@@ -111,13 +111,16 @@ export const renderTune=(tune,rate=22050)=>renderCue(layers(events(tune)),rate)
 export function createBand(play,{gain=.12,rest=6}={}){
  if(!play?.track)return null
  TUNES.forEach((t,i)=>play.bake('tune'+i,rate=>renderTune(t,rate)))
- let i=-1,track=null,wait=1.5
+ let i=-1,track=null,wait=1.5,heard=0
  return {
+  // How loud the band is at the listener right now (0 = silent or resting, 1 = right beside it, unoccluded).
+  get heard(){return heard},
   get tune(){return track?TUNES[i]:null},
   get beat(){return track&&!track.done?track.time*TUNES[i].tempo/60:null},
   next(){track?.stop(.8);track=null;wait=1.2},
   stop(){track?.stop(.3);track=null;wait=Infinity},
   update(dt,mix,duck=1){
+   heard=track&&!track.done&&mix?mix.gain:0
    if(!track||track.done){
     if(track){track=null;wait=rest}
     if((wait-=dt)>0)return

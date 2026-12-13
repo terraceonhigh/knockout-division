@@ -446,10 +446,11 @@ export function buildLevel(T,level,theme='toybox'){
     for(let j=0;j<n;j++){
      const u=(j+.5)*p,k=Math.floor(hash(b.x0,b.z0,j,s)*4),y=b.y0+h*.6
      if(k===0)for(const du of [-.3,.3]){tri(INK,u+du,y+.28,.42,Math.PI/2);mark(INK,u+du,y-.05,.1,.5)}
+     // (handling marks print in one ink colour, like a plain shipping carton's: no coloured printing on the packaging)
      else if(k===1){ // keep dry: an umbrella (canopy, stem, hook) under three drops
-      tri(0x2f6fb5,u,y+.2,.8,Math.PI/2);mark(0x2f6fb5,u,y-.2,.06,.6);mark(0x2f6fb5,u+.08,y-.48,.2,.06)
-      for(const du of [-.3,0,.3])dot(b,s,0x2f6fb5,u+du,y+.72+(du?0:.1),.1,.04)}
-     else if(k===2){tri(0xe8402f,u,y+.15,.5,-Math.PI/2);mark(0xe8402f,u,y-.2,.06,.45);mark(0xe8402f,u,y-.42,.32,.06)}
+      tri(INK,u,y+.2,.8,Math.PI/2);mark(INK,u,y-.2,.06,.6);mark(INK,u+.08,y-.48,.2,.06)
+      for(const du of [-.3,0,.3])dot(b,s,INK,u+du,y+.72+(du?0:.1),.1,.04)}
+     else if(k===2){tri(INK,u,y+.15,.5,-Math.PI/2);mark(INK,u,y-.2,.06,.45);mark(INK,u,y-.42,.32,.06)}
     }
    }
   },

@@ -355,6 +355,76 @@ test('a rematch frees the old level but not the shared cached geometry',()=>simu
  assert.equal(shared,0);assert.ok(own>0)
 `))
 
+test('Paper Plane: Z launches a paper plane that circles once over the map while enemies show on the minimap',()=>simulate(`
+ els.tdm.onclick();start();${FREEZE}
+ ${RECORD}
+ me.rewards=[3];draw(0,.016)
+ assert.equal(hudView(0).streak.rewards[0].name,'PAPER PLANE');assert.equal(plane.group.visible,false)
+ window.onkeydown({code:'KeyZ'})
+ assert.ok(heard.includes('fwip'));assert.ok(radar>0);assert.equal(banner.text,'PAPER PLANE UP')
+ draw(1,.016);assert.ok(plane.group.visible)
+ const top=Math.max(...level.boxes.map(o=>o.y1)),p0=plane.group.position.clone()
+ assert.ok(p0.y>top+3,'flies above everything solid')
+ assert.equal(hudView(1).dots.filter(d=>d.kind==='enemy').length,5,'every enemy pinged')
+ for(let i=0;i<60*5;i++)tick(DT)
+ draw(6,.016);assert.ok(plane.group.position.distanceTo(p0)>8,'it circles');assert.ok(hudView(6).streak.rewards[0].active)
+ for(let i=0;i<60*10;i++)tick(DT)
+ draw(16,.016);assert.equal(radar,0);assert.equal(plane.group.visible,false)
+ assert.ok(bad.length===0,bad.join())
+`))
+
+for(const m of ['flags','hill','teddy'])test(`${m}: menu button, objective ticks, bots play it, HUD draws, the score limit ends the match`,()=>simulate(`
+ els['${m}'].onclick();start()
+ assert.equal(mode,'${m}');assert.equal(obj.mode,'${m}');assert.equal(world.obj,obj);assert.deepEqual(players.map(p=>p.team),[0,0,0,0,0,1,1,1,1,1])
+ assert.equal(clock,TIME['${m}'])
+ for(let n=0;n<60*90&&state==='play';n++){tick(DT);if(n%120===0)draw(n/60,.016)}
+ assert.ok(scores[0]+scores[1]>0||'${m}'==='teddy','points scored: '+scores)
+ assert.ok(bad.length===0,bad.join())
+ const v=hudView(1);assert.equal(v.obj.kind,'${m}');assert.ok(v.obj.markers.length>0||'${m}'==='hill')
+ if(state==='play'){scores=[GOAL['${m}']-1,0];checkGoals();assert.equal(state,'play','one short of the goal');scores[0]++;checkGoals()}
+ assert.equal(state,'end')
+`))
+
+test('fort flags: standing in a fort takes it, with a capture bar and an announcement',()=>simulate(`
+ els.flags.onclick();start();${FREEZE}${SOLO}
+ const f=obj.forts[1];Object.assign(me,{x:f.x,y:f.y,z:f.z})
+ tick(DT);let v=hudView(0);assert.equal(v.obj.action.label,'CAPTURING B')
+ for(let i=0;i<60*4.2;i++)tick(DT)
+ assert.equal(f.owner,0);assert.equal(banner.text,'FORT B TAKEN');assert.equal(hudView(0).obj.action.label,'HOLDING B')
+ for(let i=0;i<60*4.1;i++)tick(DT)
+ assert.equal(scores[0],2,'a point every 2 s')
+ draw(0,.016);assert.ok(bad.length===0,bad.join())
+`))
+
+test('band hill: the band marches the hill loop, its drum major is the hill',()=>simulate(`
+ els.hill.onclick();start();${FREEZE}
+ assert.ok(toys.bandAt)
+ for(let i=0;i<60*3;i++){tick(DT);if(i%30===0)draw(i/60,.016)}
+ draw(3,.016)
+ assert.ok(Math.hypot(toys.bandAt.x-obj.hill.x,toys.bandAt.z-obj.hill.z)<1e-6,'drum major on the hill centre')
+ assert.equal(level.areaAt(obj.hill.x,.5,obj.hill.z).tag,'mid')
+ els.map.value='random';start();assert.ok(toys?.bandAt,'a band on the random arena too');tick(DT);draw(0,.016)
+ assert.ok(bad.length===0,bad.join())
+`))
+
+test('steal the teddy: grab, run slower, K.O. drops it, score at your stand',()=>simulate(`
+ els.teddy.onclick();start();${FREEZE}${SOLO}
+ ${RECORD}
+ const [mine,theirs]=obj.teddies
+ Object.assign(me,{x:theirs.x,y:theirs.y,z:theirs.z});tick(DT)
+ assert.equal(me.teddy,1);assert.equal(theirs.state,'carried');assert.equal(banner.text,'YOU HAVE THEIR TEDDY');assert.ok(heard.includes('bombPickup'))
+ assert.equal(hudView(0).prompt,'BRING IT HOME')
+ assert.ok(me.shield>2.5,'grabbing shields the thief')
+ keys.KeyW=true;playerInput(DT);tick(DT);assert.ok(Math.abs(Math.hypot(me.input.move.x,me.input.move.z)-.93)<1e-6,'carriers run slower');keys.KeyW=false
+ window.onkeydown({code:'KeyH'});window.onkeydown({code:'KeyG'});assert.equal(me.teddy,1,'no key drops the teddy')
+ me.shield=0;hurt(me,999,players[6],'buzzer');assert.equal(theirs.state,'dropped');assert.equal(banner.text,'THEIR TEDDY DROPPED')
+ for(let i=0;i<60*3.2;i++)tick(DT)
+ assert.ok(me.alive);Object.assign(me,{x:theirs.x,y:theirs.y,z:theirs.z});tick(DT);assert.equal(me.teddy,1)
+ Object.assign(me,{x:mine.home.x,y:mine.home.y,z:mine.home.z});tick(DT)
+ assert.equal(scores[0],1);assert.equal(theirs.state,'home');assert.equal(banner.text,'TEDDY CAPTURED!')
+ draw(0,.016);assert.ok(bad.length===0,bad.join())
+`))
+
 // Builds from the current sources in a temp copy and imports every inlined module, so a stale or broken graph fails here.
 test('standalone build embeds three.js and every module loads',async()=>{
  const dir=mkdtempSync(join(tmpdir(),'kd-'))

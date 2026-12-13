@@ -5,11 +5,11 @@ canvas,#menu,#pause,#art{position:absolute;inset:0;width:100%;height:100%}
 #art{background:radial-gradient(#10131c22 1.2px,transparent 1.7px) 0 0/7px 7px,repeating-conic-gradient(from 3deg at 74% 48%,#ffd23f 0 9deg,#ffb000 9deg 18deg)}
 #art:before{content:'';position:absolute;inset:0;background:radial-gradient(#ffffff40 1.4px,transparent 2px) 0 0/9px 9px,linear-gradient(100deg,#3aa0e8 0 44%,transparent 44.2%);}
 #art:after{content:'';position:absolute;width:46vw;height:46vw;border-radius:50%;background:var(--red);border:.6vw solid var(--ink);box-shadow:0 0 0 1.1vw var(--paper),0 0 0 1.6vw var(--ink);top:50%;left:74%;transform:translate(-50%,-50%)}
-#menu{display:flex;justify-content:center;flex-direction:column;align-items:flex-start;padding-left:5vw;--u:min(1vw,1.6vh);font-size:calc(1.08 * var(--u));pointer-events:none}
+#menu{display:flex;justify-content:center;flex-direction:column;align-items:flex-start;padding-left:5vw;--u:min(1vw,1.48vh);font-size:calc(1.08 * var(--u));pointer-events:none}
 #menu>*{pointer-events:auto}h1,h2,b,button,.tag{font-family:Impact,'Arial Black',sans-serif;font-weight:900;text-transform:uppercase}
 .tag{background:var(--paper);border:3px solid var(--ink);box-shadow:4px 4px 0 var(--ink);padding:.35em .9em;transform:rotate(-2deg);letter-spacing:.12em;font-size:1.05em}
 .tag i{color:var(--red);font-style:normal}
-h1{font-size:calc(7.6 * var(--u));line-height:.86;letter-spacing:-.03em;transform:skew(-9deg) rotate(-3deg);margin:.25em 0 .4em;color:var(--paper);
+h1{font-size:calc(7.6 * var(--u));line-height:.86;letter-spacing:-.03em;transform:skew(-9deg) rotate(-3deg);margin:.15em 0 .3em;color:var(--paper);
  -webkit-text-stroke:.045em var(--ink);paint-order:stroke fill;text-shadow:.06em .07em 0 var(--ink)}h1 span{color:var(--gold);display:block}
 small{font-family:Impact,'Arial Black',sans-serif;font-size:.95em;letter-spacing:.14em;text-transform:uppercase;color:var(--paper);text-shadow:2px 2px 0 var(--ink)}
 .row{display:flex;gap:.8em;width:calc(40 * var(--u));margin:.55em 0 1.2em}
@@ -17,6 +17,7 @@ button,input,select{font:inherit;background:var(--paper);border:3px solid var(--
 button:hover,select:hover,input:hover{transform:translate(-1px,-1px);box-shadow:6px 6px 0 var(--ink)}
 button:active{transform:translate(3px,3px);box-shadow:1px 1px 0 var(--ink)}
 .mode{text-align:left;flex:1;position:relative}.mode{padding:1em 1.1em}.mode em{font-style:normal;font-family:Impact,sans-serif;font-size:.85em;letter-spacing:.14em;color:var(--red)}.mode b{font-size:1.75em;display:block;line-height:1.05;margin-top:.15em}.mode span{display:block;margin-top:.35em;font-size:.82em;line-height:1.25}
+.modes2{margin-top:-.6em}.modes2 .mode{padding:.6em 1.1em}.modes2 .mode b{font-size:1.4em}
 .active{background:var(--gold)}.active:after{content:'★';position:absolute;right:.6em;top:.4em;font-size:1.4em;color:var(--red)}
 label{flex:1}select,input{display:block;width:100%;margin-top:.45em;padding:.7em;font-weight:900}input{cursor:text}
 #roll{align-self:end;padding:.62em .8em;font-size:1.2em}
@@ -38,6 +39,11 @@ h2{font-size:58px;color:var(--gold);margin:0;-webkit-text-stroke:2px var(--ink);
 <button class="mode active" id="dm"><em>DM</em><b>Brawl</b><span>Free-for-all · 10 robots · race&nbsp;to&nbsp;30</span></button>
 <button class="mode" id="tdm"><em>TDM</em><b>Team KO</b><span>5&nbsp;v&nbsp;5 · race&nbsp;to&nbsp;50</span></button>
 <button class="mode" id="de"><em>DE</em><b>Defusal</b><span>5&nbsp;v&nbsp;5 · bomb · 7&nbsp;rounds</span></button>
+</div>
+<div class="row modes2">
+<button class="mode" id="flags"><em>DOM</em><b>Fort Flags</b><span>Hold 3 pillow forts · race&nbsp;to&nbsp;100</span></button>
+<button class="mode" id="hill"><em>KOTH</em><b>Band Hill</b><span>Stand with the marching band</span></button>
+<button class="mode" id="teddy"><em>CTF</em><b>Steal the Teddy</b><span>Bring their teddy home · first&nbsp;to&nbsp;3</span></button>
 </div>
 <div class="row">
 <label><small>02 / Arena</small><select id="map"><option value="toybox">Toy Box</option><option value="yard">Backyard</option><option value="bunk">Bunk Room</option><option value="park">Playground</option><option value="factory">Toy Factory</option><option value="town">Playset Town</option><option value="random">Random blocks</option></select></label>

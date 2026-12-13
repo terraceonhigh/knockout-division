@@ -94,7 +94,7 @@ const glide=(ctx,param,v,s)=>{
 export function createSound(ctx,samples=bundled){
  if(!ctx?.createGain){
   const off=()=>{}
-  off.loop=()=>({set(){},stop(){}});off.ready=Promise.resolve()
+  off.loop=()=>({set(){},stop(){}});off.track=()=>null;off.bake=()=>{};off.ready=Promise.resolve()
   return off
  }
  const compressor=ctx.createDynamicsCompressor()
@@ -169,11 +169,47 @@ export function createSound(ctx,samples=bundled){
    }
   }
  }
+ // Long one-shot buffers (the toy band's tunes) also skip the pool. A track has its own pan and lowpass so a moving
+ // source can be steered every frame: set(gain,pan,cutoff). make(rate) -> Float32Array; rendered once per key.
+ const trackRate=Math.max(22050,ctx.sampleRate/2),lengths=new Map()
+ const trackBuffer=(key,make)=>baked('track:'+key,rate=>{const pcm=make(rate);lengths.set(key,pcm.length/rate);return pcm},trackRate)
+ play.track=(key,make)=>{
+  const buffer=trackBuffer(key,make)
+  if(ctx.state==='closed')return null
+  const source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),stereo=ctx.createStereoPanner(),amp=ctx.createGain()
+  source.buffer=buffer
+  filter.type='lowpass';filter.Q.value=-3;filter.frequency.value=8000
+  amp.gain.value=0
+  source.connect(filter).connect(stereo).connect(amp).connect(compressor)
+  const t0=ctx.currentTime
+  let live=true
+  source.onended=()=>{live=false;source.disconnect();filter.disconnect();stereo.disconnect();amp.disconnect()}
+  source.start()
+  return {
+   duration:lengths.get(key),
+   get time(){return ctx.currentTime-t0},
+   get done(){return !live},
+   set(gain,pan=0,cutoff=8000,ramp=.12){
+    if(!live)return
+    glide(ctx,amp.gain,Math.max(0,gain),ramp)
+    glide(ctx,stereo.pan,Math.max(-1,Math.min(1,pan)),ramp)
+    glide(ctx,filter.frequency,Math.min(ctx.sampleRate*.48,Math.max(80,cutoff)),ramp)
+   },
+   stop(ramp=.4){
+    if(!live)return
+    live=false
+    glide(ctx,amp.gain,0,ramp)
+    source.stop(ctx.currentTime+ramp*2)
+   }
+  }
+ }
  play.ready=Promise.all(ctx.decodeAudioData?Object.entries(samples).flatMap(([name,list])=>list.map(b64=>
   decode(ctx,b64).then(b=>{decoded.has(name)||decoded.set(name,[]);decoded.get(name).push(b)},e=>console.warn('sound',name,e?.message||e)))):[])
  // Bake the synth loops one per idle slot once samples are known, so a match start doesn't hitch.
  // play.loop still bakes on the spot if it gets there first.
  const idle=f=>globalThis.requestIdleCallback?requestIdleCallback(f,{timeout:2000}):setTimeout(f,50).unref?.()
  play.ready.then(()=>{for(const name of [...Object.keys(loops),...Object.keys(hums)])if(!decoded.has(name))idle(()=>ctx.state!=='closed'&&loopBuffer(name))})
+ // Pre-bake tracks the same way (a few hundred ms each), so the first one is ready before a match starts.
+ play.bake=(key,make)=>play.ready.then(()=>idle(()=>ctx.state!=='closed'&&trackBuffer(key,make)))
  return play
 }

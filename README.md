@@ -12,12 +12,18 @@ Wind-up robot boxers shoot it out in comic-book toy scenes. Open **Knockout.html
   - Defenders hold E at the bomb for 7 seconds to defuse, or 3.5 seconds with a kit. Releasing E resets the progress.
   - Economy: everyone starts with $800. The economy is brutal: a round win pays $2,400 and a loss $800, but anyone still standing on the losing side gets nothing, so saving costs you. A plant adds $300 for the attackers. Each knockout pays half the weapon's listed reward. Cash caps at $9,000 and resets at the side swap.
 
-**Killstreaks (DM and TDM)** unlock after consecutive knockouts:
-- **3, Radar (Z)**: shows every enemy on the minimap for 14 seconds.
+- **Fort Flags (DOM)**: 5 v 5 over three pillow forts, A on your half, B in mid and C on theirs. Stand inside a fort's ring to take it: four seconds alone, faster with teammates (up to twice as fast with three). An enemy fort has to be neutralised first, so it takes twice as long. While both teams stand in the ring, it stays frozen. Each fort you hold scores a point every 2 seconds. The first team to 100 wins, or the leader after eight minutes. The flag rises in the holder's colour, and the ring on the floor blinks in the colour of whoever is taking it.
+- **Band Hill (KOTH)**: the hill is the toy soldiers' marching band. For this mode the band leaves its parade room and marches a loop through mid. The ring around the drum major (5 m) is the hill, so it keeps moving. Stand in it with no enemy inside and your team scores a point a second; if both teams are inside, nobody scores. The band can't be hurt or blocked, and it keeps playing its tunes. The ring on the floor takes the holder's colour and flashes yellow while contested. The first team to 100 wins, or the leader after eight minutes.
+- **Steal the Teddy (CTF)**: each team's teddy bear sits on its stand in its spawn room. Touch theirs to grab it, carry it home, and touch your own stand while your teddy is there to score. Grabbing it shields you for 3 seconds, like a fresh respawn, and firing doesn't end it. A carrier runs at 93% speed and can't drop it. While your teddy is away from its stand, your team respawns in its side rooms, not beside the empty stand. Knock out the carrier and the teddy falls where they fell; touch your own dropped teddy to send it home, or it goes home on its own after 20 seconds. First to 3 captures wins, or the leader after ten minutes.
+
+The objective modes use the TDM spawns, respawns and scoreboard (in Band Hill and Steal the Teddy on the Toy Box and Band Hill on the Backyard, the Toy Factory and Playset Town, each team spawns only in its spawn room and one side room, so both run as far to the objective). Kills don't score in them, but killstreaks still work. Markers on screen point to each fort, the band or the teddies, with their distance, and the minimap shows them too. The bots play the objective: they split between guarding and taking forts, gather before pushing into a band the other team holds, and raid for the teddy together while one or two guard the stand. Escorts follow the carrier, and hunters chase whoever has your teddy.
+
+**Killstreaks (DM, TDM and the objective modes)** unlock after consecutive knockouts:
+- **3, Paper Plane (Z)**: you throw a folded paper plane, striped in your colour, that circles once high over the middle of the map. Everyone can see it. For the 14 seconds it flies, every enemy shows on your minimap.
 - **5, Jack Trap (X)**: a spring trap at your feet that snaps on the first enemy who gets close.
 - **7, Mega Glove (V)**: a giant fist that drops on the corridor ahead.
 
-While you are knocked out in DM or TDM, press 1–4 to pick your next primary.
+While you are knocked out in any mode but DE, press 1–4 to pick your next primary.
 
 ## Maps
 
@@ -64,7 +70,7 @@ Headphones help. Footsteps change with the surface underfoot: wood and plastic i
 ## Development
 
 - `node build.js` regenerates `sounds.js` from `sounds/` and the standalone `Knockout.html`.
-- `npm test` runs the simulation, level, physics, weapon, bot, HUD, look and audio tests. They need no network.
+- `npm test` runs the simulation, level, physics, weapon, bot, objective-mode, HUD, look and audio tests. They need no network. `modes.test.js` plays headless 5 v 5 bot matches of each objective mode on every map.
 - `npm start` serves the source at http://127.0.0.1:4190.
 
 `docs/SPEC.md` has the module contracts. Sound sample credits and licences are in `sounds/CREDITS.md`. Third-party runtime licences (Three.js) are in `vendor/LICENSE`.

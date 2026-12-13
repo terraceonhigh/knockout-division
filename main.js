@@ -10,7 +10,12 @@ import {createFx} from './fx.js'
 import {drawHud,relAngle} from './hud.js'
 import {createSound} from './audio.js'
 import {spatial} from './spatial.js'
-// Integrator: menu, match state machine (DM/TDM/DE), bomb, economy, killstreaks, input, camera, audio and HUD wiring.
+import {createToys} from './toys.js'
+import {createBand} from './band.js'
+import {createMode,MODES,isObjective,carrySlow,objSpawns} from './modes.js'
+import {createObjectiveProps,makePlane,planePose} from './modeprops.js'
+// Integrator: menu, match state machine (DM/TDM/DE and the objective modes in modes.js: Fort Flags, Band Hill,
+// Steal the Teddy), bomb, economy, killstreaks, input, camera, audio and HUD wiring.
 // The simulation runs at a fixed 60 Hz; physics, weapons and bots are shared by the player and every robot.
 const $=id=>document.getElementById(id),view=$('view'),hudCanvas=$('hud'),ctx=hudCanvas.getContext('2d')
 const renderer=new T.WebGLRenderer({canvas:view,antialias:true,alpha:true})
@@ -21,13 +26,14 @@ const fx=createFx(T,scene,cam)
 const NAMES=['YOU','Piston','Flex','Torque','Zip','Rusty','Gasket','Crank','Rivet','Sprocket']
 const DM_COLORS=[0xf23222,0x2fa860,0xffb923,0x9a52d0,0x00bdae,0xff6e26,0xff8fa8,0x197cff,0x8a5a2b,0x5ad1ff]
 const GOAL={dm:30,tdm:50,de:7},TIME={dm:480,tdm:600,de:105}
+for(const k in MODES){GOAL[k]=MODES[k].goal;TIME[k]=MODES[k].time}
 const BUY_TIME=10,FUSE=40,PLANT=3.2,DEFUSE=7,KIT_DEFUSE=3.5,POST=4,RESPAWN=3,BLAST=9,OPENING=3,DT=1/60,BASE_FOV=82,AMB=.3
 const SHOP=['buzzer','ratchet','clapper','longspring','firecracker','talc','flashcap','armor','kit']
 const CASH={win:2400,loss:800,plant:300,kill:.5,cap:9000}
 const GEAR={armor:{name:'Armor',price:650},kit:{name:'Defuse Kit',price:400}}
 const KIND={buzzer:'smg',ratchet:'rifle',clapper:'shotgun',longspring:'sniper',firecracker:'nade',talc:'nade',flashcap:'nade',armor:'gear',kit:'gear'}
 const LOADOUTS=['buzzer','ratchet','clapper','longspring']
-const STREAKS=[{at:3,name:'RADAR',key:'Z'},{at:5,name:'JACK TRAP',key:'X'},{at:7,name:'MEGA GLOVE',key:'V'}]
+const STREAKS=[{at:3,name:'PAPER PLANE',key:'Z'},{at:5,name:'JACK TRAP',key:'X'},{at:7,name:'MEGA GLOVE',key:'V'}]
 // Streaks loop once you top out: K.O. 8 counts as 1 again, so 10 earns the first reward again, 12 the second, 14 the third.
 const streakStep=n=>n>0?(n-1)%STREAKS.at(-1).at+1:0
 const EXTRA={jack:'Jack Trap',mega:'Mega Glove',bomb:'Bomb'}
@@ -40,7 +46,9 @@ let state='menu',mode='dm',mapId='toybox',seed='0427',skill='contender',rng=Math
 let level,levelGroup,players=[],me,world,ai,watch,vm,bombMesh
 let phase='live',clock=0,round=0,scores=[0,0],attack=0,post=0,matchOver=false,bomb={}
 let nades=[],traps=[],feed=[],chat=[],arcs=[],banner=null,hitMark=null,hurtFlash=0,radar=0,buyOpen=false,aimT=0
-let keys={},mouse={fire:false,aim:false,punch:false},audio,playSound,muted=false,ambience=null
+let keys={},mouse={fire:false,aim:false,punch:false},audio,playSound,muted=false,ambience=null,ambGain=0
+let toys=null,band=null // living scenery toys and their marching band's music (toys.js, band.js)
+let obj=null,objProps=null,plane=null,planeAt=null,hillSaid=-9 // objective rules (modes.js) and props; the Paper Plane
 
 // ---------- sound ----------
 const hearClear=(a,b)=>level.ray({x:a.x,y:(a.y??0)+1.5,z:a.z},{x:b.x,y:(b.y??0)+1,z:b.z})>=1
@@ -103,7 +111,7 @@ function spawnPoint(p){
   return list[i%list.length]
  }
  // DM: the area centres alone leave only ~9 points out of each other's sight, so add random floor points.
- const list=mode==='dm'?[...level.spawnPoints('dm'),...Array.from({length:24},()=>level.randomPoint(rng))]:level.spawnPoints(p.team),live=players.filter(q=>q.alive&&q!==p),foes=live.filter(q=>q.team!==p.team)
+ const list=mode==='dm'?[...level.spawnPoints('dm'),...Array.from({length:24},()=>level.randomPoint(rng))]:obj?objSpawns(level,p.team,mapId,mode,obj):level.spawnPoints(p.team),live=players.filter(q=>q.alive&&q!==p),foes=live.filter(q=>q.team!==p.team)
  // Cheap pass (overlap, sight, straight-line distance) ranks everything; path length only refines the best six.
  const score=s=>{
   if(live.some(q=>Math.hypot(q.x-s.x,q.z-s.z)<2&&Math.abs(q.y-s.y)<1.5))return -2e3+rng()
@@ -147,33 +155,43 @@ function start(){
  $('art').hidden=$('menu').hidden=$('pause').hidden=$('endbar').hidden=true
  const graph=mapId==='random'?fromGrid(seed,mode!=='dm'):maps.find(m=>m.id===mapId).graph
  level=compile(graph)
- const old=[levelGroup,vm?.group,...players.map(p=>p.model.g),...[...nades,...traps].map(o=>o.mesh)]
+ const old=[levelGroup,vm?.group,toys?.group,objProps?.group,plane?.group,...players.map(p=>p.model.g),...[...nades,...traps].map(o=>o.mesh)]
  old.forEach(drop);fx.clear()
  setupScene(T,scene,level.theme)
  scene.add(levelGroup=buildLevel(T,level,level.theme))
+ obj=createMode(mode,level,{mapId})
+ scene.add((objProps=createObjectiveProps(T,obj,TEAM_COLORS)).group)
+ // Band Hill: the band marches the hill's loop through mid, moved by the match clock (even on the random arena).
+ toys=createToys(T,level,mapId,{sound:(n,at)=>sound(n,at,{range:14,gain:n==='boink'?.6:.3}),...(mode==='hill'&&{band:obj.route,drive:()=>obj.hill.s})})
+ if(toys)scene.add(toys.group)
+ band?.stop();band=toys?.bandAt?createBand(playSound):null
  players=NAMES.map((_,i)=>robot(i))
  for(const p of players)scene.add((p.model=makeRobot(T,p.color)).g)
  me=watch=players[0]
  cam.add((vm=makeViewModel(T,me.color)).group)
+ // The Paper Plane circles the map centre above everything solid.
+ plane=makePlane(T);plane.setColor(me.color);plane.group.visible=false;plane.group.scale.setScalar(2);scene.add(plane.group)
+ const b=level.bounds,top=Math.max(level.wall||3.6,...level.boxes.map(o=>o.y1))
+ planeAt={x:(b.x0+b.x1)/2,z:(b.z0+b.z1)/2,y:top+5,r:Math.max(8,Math.min(18,Math.min(b.x1-b.x0,b.z1-b.z0)*.25)),a0:0}
  sweep(old)
  if(!bombMesh)bombMesh=toy([[0xf23222,'box',0,.22,0,.55,.42,.4],[0xffedbe,'tube',0,.24,.2,.3,.03,.3,[Math.PI/2,0,0]],[0x162037,'box',0,.28,.217,.022,.09,.01,null,{line:0}],[0x162037,'box',.03,.24,.217,.07,.022,.01,null,{line:0}],
   [0xffb923,'tube',0,.5,0,.12,.18,.12],[0x162037,'ring',0,.66,0,.35,.35,.35]])
  bombMesh.visible=false
  ai=createAI({level,mode,skill,rng})
  bomb={carrier:null,x:0,y:0,z:0,dropped:false,planted:false,site:null,fuse:0,defuser:null,state:'carried',beep:0,planter:null}
- world={level,mode,players,me,now:0,attack:0,bomb,round:0,roundTime:0,buyTime:0,heard:[],smokes:[],buy,throwNade:toss,say:teamSay}
- scores=[0,0];round=0;feed=[];chat=[];arcs=[];nades=[];traps=[];banner=hitMark=null;radar=hurtFlash=aimT=0;matchOver=false
+ world={level,mode,players,me,now:0,attack:0,bomb,round:0,roundTime:0,buyTime:0,heard:[],smokes:[],buy,throwNade:toss,say:teamSay,obj}
+ scores=[0,0];round=0;feed=[];chat=[];arcs=[];nades=[];traps=[];banner=hitMark=null;radar=hurtFlash=aimT=0;matchOver=false;hillSaid=-9
  state='play';cam.fov=BASE_FOV
  if(mode==='de')newRound()
  else{
   phase='live';clock=TIME[mode]
   // One greedy pass: each robot avoids the ones already placed. The opening shield holds even while firing.
   for(const p of players){arm(p);spawn(p,spawnPoint(p));p.shield=OPENING}
-  say(mode==='dm'?'FREE-FOR-ALL':'TEAM KNOCKOUT',`FIRST TO ${GOAL[mode]} K.O.s`)
+  say(obj?obj.name:mode==='dm'?'FREE-FOR-ALL':'TEAM KNOCKOUT',obj?obj.sub:`FIRST TO ${GOAL[mode]} K.O.s`,null,obj?2.6:1.8)
   sound('bell')
  }
  ambience?.stop();ambience=null
- Promise.resolve(playSound?.ready).then(()=>{if(state!=='menu'&&!ambience&&playSound?.loop)ambience=playSound.loop(level.theme,muted?0:AMB)})
+ Promise.resolve(playSound?.ready).then(()=>{if(state!=='menu'&&!ambience&&playSound?.loop){ambience=playSound.loop(level.theme,muted?0:AMB);ambGain=muted?0:AMB}})
  lock()
 }
 // Small one-off models (bomb, jack trap, mega glove), baked like the level props: toon fill plus ink outline.
@@ -198,7 +216,7 @@ function newRound(){
  carrier.hasBomb=true
  Object.assign(bomb,{carrier:carrier.id,x:carrier.x,y:carrier.y,z:carrier.z,dropped:false,planted:false,site:null,fuse:0,defuser:null,state:'carried',beep:0,planter:null})
  for(const o of [...nades,...traps])drop(o.mesh)
- nades=[];traps=[];world.smokes=[];world.heard=[];fx.clear()
+ nades=[];traps=[];world.smokes=[];world.heard=[];fx.clear();toys?.reset();band?.next()
  phase='buy';post=0;world.buyTime=BUY_TIME;world.roundTime=TIME.de;buyOpen=me.alive
  say(swap?'SWITCHING SIDES':'ROUND '+round,me.team===attack?(carrier===me?'YOU HAVE THE BOMB · PLANT AT A OR B':'ATTACK · PLANT AT A OR B'):'DEFEND A AND B',null,2.4)
  sound('bell')
@@ -218,7 +236,7 @@ function finish(title){
  state='end';document.exitPointerLock?.()
  mouse.fire=mouse.aim=mouse.punch=false;keys={}
  const won=/VICTORY/.test(title)
- ambience?.set(0,1.5)
+ ambience?.set(0,1.5);band?.stop()
  if(title!=='DRAW')sound(won?'cheer':'roundLose')
  sound('bell')
  // The result is the Tab scoreboard, titled with the outcome; Rematch / Main menu sit along its bottom edge.
@@ -231,8 +249,8 @@ function checkGoals(){
  if(mode==='dm'){
   const top=[...players].sort((a,b)=>b.kills-a.kills)[0],best=Math.max(...players.filter(p=>p!==me).map(p=>p.kills))
   if(top.kills>=GOAL.dm||clock<=0)finish(me.kills>best?'VICTORY':me.kills===best?'DRAW':top.name.toUpperCase()+' WINS')
- }else if(mode==='tdm'){
-  if(Math.max(...scores)>=GOAL.tdm||clock<=0)finish(scores[me.team]>scores[1-me.team]?'VICTORY':scores[0]===scores[1]?'DRAW':'DEFEAT')
+ }else if(mode==='tdm'||obj){
+  if(Math.max(...scores)>=GOAL[mode]||clock<=0)finish(scores[me.team]>scores[1-me.team]?'VICTORY':scores[0]===scores[1]?'DRAW':'DEFEAT')
  }
 }
 
@@ -304,6 +322,40 @@ function explode(){
  endRound(attack,'BOMB EXPLODED')
 }
 
+// ---------- objective modes (rules in modes.js): announcer lines and sounds ----------
+const TEAM=['BLUE','RED']
+function objEvent(e){
+ const ours=e.team===me.team,tc=t=>TEAM_COLORS[t]
+ if(e.type==='capture'){
+  say(ours?'FORT '+e.fort.name+' TAKEN':'FORT '+e.fort.name+' LOST',ours?'':TEAM[e.team]+' HOLDS IT',tc(e.team),1.6)
+  sound(ours?'safe':'armed',null,{gain:.7});sound('bell',e.fort,{range:40,gain:.5})
+ }else if(e.type==='neutral'){
+  if(e.was===me.team||ours)say('FORT '+e.fort.name+(ours?' NEUTRALISED':' UNDER ATTACK'),'',0xffd23f,1.2)
+  sound('boing',e.fort,{range:30,gain:.6})
+ }else if(e.type==='hill'){
+  // Owner changes come thick and fast in a scrum: one line every few seconds at most.
+  if(world.now-hillSaid<3)return
+  hillSaid=world.now
+  if(e.contested)say('CONTESTED!','',0xffd23f,1)
+  else if(e.team!=null)say(ours?'WE HAVE THE BAND':'THEY HAVE THE BAND',ours?'STAY IN THE RING':'GET IN THERE',tc(e.team),1.3)
+  if(e.team!=null&&!e.contested)sound(ours?'safe':'armed',null,{gain:.5})
+ }else if(e.type==='take'){
+  const mine=e.teddy.team===me.team
+  say(e.p===me?'YOU HAVE THEIR TEDDY':mine?'OUR TEDDY IS TAKEN':'WE HAVE THEIR TEDDY',e.p===me?'BRING IT HOME':mine?'K.O. '+e.p.name.toUpperCase()+' TO GET IT BACK':'',tc(e.p.team),1.8)
+  sound('bombPickup',e.p,{range:20});if(e.p!==me)sound(mine?'armed':'safe',null,{gain:.6})
+ }else if(e.type==='drop'){
+  if(!e.teddy)return
+  say(e.teddy.team===me.team?'OUR TEDDY IS DOWN':'THEIR TEDDY DROPPED',e.teddy.team===me.team?'TOUCH IT TO SEND IT HOME':'GRAB IT',0xffd23f,1.3)
+  sound('bombDrop',e.teddy,{range:20})
+ }else if(e.type==='return'){
+  say((e.teddy.team===me.team?'OUR':'THEIR')+' TEDDY IS HOME','',tc(e.teddy.team),1.1)
+  sound('safe',e.teddy,{range:30,gain:.6})
+ }else if(e.type==='score'){
+  say(ours?'TEDDY CAPTURED!':'THEY TOOK OUR TEDDY',TEAM[e.team]+' '+scores[e.team]+' / '+GOAL[mode],tc(e.team),2.2)
+  sound(ours?'roundWin':'roundLose');if(ours)sound('cheer')
+ }
+}
+
 // ---------- combat ----------
 function hurt(q,n,by,wid,head=false,point=null){
  if(!q.alive||!(n>0)||q.shield>0&&by!==q)return
@@ -317,6 +369,7 @@ function hurt(q,n,by,wid,head=false,point=null){
 function kill(q,by,wid,head){
  q.alive=false;q.hp=0;q.dead=0;q.deaths++;q.streak=0;q.progress=0;q.reload=0;q.input.fire=q.input.punch=false
  if(q.hasBomb)dropBomb(q)
+ if(q.teddy!=null){const T0=obj.drop(q);objEvent({type:'drop',teddy:T0,p:q})}
  if(bomb.defuser===q.id)bomb.defuser=null
  const foe=by&&by!==q&&by.team!==q.team,reward=Math.round((WEAPONS[wid]?.killReward??300)*CASH.kill/50)*50
  if(foe){
@@ -331,7 +384,7 @@ function kill(q,by,wid,head){
  feed.unshift({killer:by?.name??q.name,killerColor:(by??q).color,victim:q.name,victimColor:q.color,
   weapon:WEAPONS[wid]?.name||EXTRA[wid]||'',head:!!head,mine:by===me||q===me,age:0})
  feed.length=Math.min(feed.length,6)
- fx.ko({x:q.x,y:q.y+2,z:q.z},q.color);sound('ko',q,{range:28});sound('boing',q,{range:20,gain:.7})
+ fx.ko({x:q.x,y:q.y+2,z:q.z},q.color);toys?.event('ko',q);sound('ko',q,{range:28});sound('boing',q,{range:20,gain:.7})
  if(by===me&&q!==me){
   hitMark={age:0,kind:'kill'};sound('killConfirm')
   const s=STREAKS.find(s=>s.at===streakStep(me.streak)&&mode!=='de')
@@ -343,16 +396,16 @@ function kill(q,by,wid,head){
 function shoot(p,r=fire(p,level,players,rng)){
  if(r.dry){if(p===watch)sound('clack',null,{gain:.6});return}
  if(!r.fired)return
- if(world.now>=OPENING)p.shield=0
+ if(world.now>=OPENING&&p.teddy==null)p.shield=0 // a teddy carrier's grab shield holds while firing
  const w=WEAPONS[r.weapon],feet={x:p.x,y:p.y,z:p.z}
  // spatial() and world.heard take feet y, like every other source.
  sound(r.sound,p===watch?null:feet,{range:w.melee?14:w.range>80?90:60,gain:(p===watch?.8:1)*(w.melee?1:1.25)})
- hear(feet,r.sound,p)
+ hear(feet,r.sound,p);toys?.event('shot',feet)
  // cast() shares the end point object between a tracer and its impact/hit, so that tells where a dart lands.
  // No dart on the watched robot: it would sit in the camera.
  for(const t of r.tracers){
   const land=r.impacts.some(i=>i.point===t.b)?'wall':r.hits.some(h=>h.point===t.b&&h.target!==watch)?'bot':null
-  fx.tracer(p===watch?muzzleOf(t.a,p):t.a,t.b,undefined,r.weapon,land)
+  fx.tracer(p===watch?muzzleOf(t.a,p):t.a,t.b,undefined,r.weapon,land);toys?.hit(t.a,t.b)
  }
  for(const i of r.impacts)fx.impact(i.point,r.weapon==='buzzer'||r.weapon==='clapper'?p.color:undefined,r.weapon)
  for(const h of r.hits)hurt(h.target,absorb(h.target,h.dmg,r.weapon),p,r.weapon,h.head,h.point)
@@ -377,7 +430,7 @@ function nadeTick(dt){
  for(const n of nades)for(const e of stepNade(n,dt,level)){
   if(e.type==='bounce')sound('nadeBounce',e,{range:16,gain:Math.min(1,e.speed/8)})
   else if(e.type==='boom'){
-   sound('firecracker',e,{range:70});hear(e,'boom',n.owner);fx.boom(e)
+   sound('firecracker',e,{range:70});hear(e,'boom',n.owner);fx.boom(e);toys?.event('shot',e)
    for(const q of players)if(q.alive&&(q.team!==n.team||q===n.owner)){const d=blastDamage(e,q,level);if(d>0)hurt(q,absorb(q,d,'firecracker'),n.owner,'firecracker')}
   }else if(e.type==='smoke'){
    sound('puff',e,{range:24});fx.smoke(e,e.radius,e.dur);world.smokes.push({x:e.x,y:e.y,z:e.z,r:e.radius,until:world.now+e.dur})
@@ -417,7 +470,11 @@ function teamSay(team,text){
 function deploy(at){
  if(mode==='de'||!me.alive||!me.rewards.includes(at))return
  me.rewards.splice(me.rewards.indexOf(at),1)
- if(at===3){radar=14;sound('radar');say('RADAR ONLINE','',0x3ddc6a,1.4);return}
+ // Paper Plane: launched from your hand, it circles once over the map (14 s) and pings every enemy on your minimap.
+ if(at===3){
+  radar=14;planeAt.a0=Math.atan2(me.z-planeAt.z,me.x-planeAt.x)
+  sound('fwip');say('PAPER PLANE UP','ENEMIES ON YOUR MAP',0x3ddc6a,1.4);return
+ }
  if(at===5){
   traps.push({kind:'jack',owner:me,x:me.x,y:me.y,z:me.z,t:60,mesh:toy([[0xffb923,'box',0,.25,0,.65,.5,.65],[me.color,'ball',0,.75,0,.5,.45,.45]])})
   sound('jack',me);say('JACK TRAP SET','',0xffb923,1.4)
@@ -475,6 +532,7 @@ function tick(dt){
  for(const p of players){
   if(!p.alive)continue
   if(p.bot&&p.input.slot&&p.input.slot!==p.slot)equip(p,p.input.slot)
+  carrySlow(p) // a teddy carrier runs a little slower
   p.blind=Math.max(0,p.blind-dt);p.shield=Math.max(0,p.shield-dt);p.hurtT+=dt
   if(mode!=='de'&&p.hurtT>4)p.hp=Math.min(100,p.hp+dt*20)
   for(const e of step(p,dt,level)){
@@ -510,6 +568,7 @@ function tick(dt){
    }
   }
  }else{
+  if(obj)for(const e of obj.tick(dt,players,scores))objEvent(e)
   for(const p of players)if(!p.alive&&p.dead>RESPAWN){arm(p);spawn(p,spawnPoint(p))}
   checkGoals()
  }
@@ -535,6 +594,44 @@ function spots(v,q){
  const d=dist3(q,v),a=Math.atan2(q.x-v.x,v.z-q.z)-v.yaw,off=Math.abs(Math.atan2(Math.sin(a),Math.cos(a)))
  return d<70&&(off<1.05||d<4)&&level.clear(v,q)&&!smoked(v,q)
 }
+// Objective section of the HUD view: forts / hill / teddies for the status strip and minimap, plus world markers
+// projected to the screen (sx, sy in 0..1; behind = behind the camera).
+const proj=new T.Vector3(),inZ=(p,c,r)=>p.alive&&Math.hypot(p.x-c.x,p.z-c.z)<r&&Math.abs(p.y-c.y)<1.6
+function marker(x,y,z,label,color,more={}){
+ proj.set(x,y,z).project(cam)
+ return {sx:(proj.x+1)/2,sy:(1-proj.y)/2,behind:proj.z>1,label,color,dist:Math.round(Math.hypot(x-watch.x,y-watch.y,z-watch.z)),...more}
+}
+function objView(){
+ if(!obj)return null
+ const col=t=>t==null?null:TEAM_COLORS[t],d=me.team?1:-1
+ if(obj.forts){
+  const forts=obj.forts.map(f=>({name:f.name,x:f.x,y:f.y,z:f.z,r:f.r,color:col(f.owner),capColor:f.p?col(f.p>0?1:0):null,
+   progress:f.owner!=null?1:Math.abs(f.p),contested:f.contested}))
+  const f=obj.forts.find(f=>inZ(me,f,f.r))
+  const action=f&&{label:f.contested?'CONTESTED':f.owner===me.team?'HOLDING '+f.name:f.owner!=null&&f.p*d<0?'NEUTRALISING '+f.name:'CAPTURING '+f.name,
+   progress:f.owner===me.team?1:(f.p*d+1)/2,color:f.contested?0xffd23f:me.color}
+  return {kind:'flags',forts,action,markers:forts.map(o=>marker(o.x,o.y+4.6,o.z,o.name,o.color,{contested:o.contested}))}
+ }
+ if(obj.hill){
+  const H=obj.hill,here=inZ(me,H,H.r)
+  return {kind:'hill',hill:{x:H.x,y:H.y,z:H.z,r:H.r,color:col(H.owner),contested:H.contested,here,owner:H.owner},
+   action:here&&{label:H.contested?'CONTESTED':H.owner===me.team?'HOLDING THE BAND':'TAKING THE BAND',progress:H.owner===me.team?1:0,color:H.contested?0xffd23f:me.color},
+   markers:here?[]:[marker(H.x,H.y+3,H.z,'BAND',col(H.owner),{contested:H.contested})]}
+ }
+ const teddies=obj.teddies.map(T0=>{
+  const c=T0.carrier!=null?players.find(p=>p.id===T0.carrier):null
+  return {team:T0.team,color:TEAM_COLORS[T0.team],state:T0.state,carrier:c?.name,mine:T0.team===me.team,x:T0.x,y:T0.y,z:T0.z,
+   home:{x:T0.home.x,y:T0.home.y,z:T0.home.z},left:T0.state==='dropped'?Math.max(0,20-T0.t):null}
+ })
+ const markers=[]
+ for(const o of teddies){
+  if(o.carrier===me.name)continue
+  const lbl=o.mine?(o.state==='home'?'DEFEND':o.state==='dropped'?'RETURN':'K.O. CARRIER'):(o.state==='carried'?'ESCORT':'STEAL')
+  markers.push(marker(o.x,o.y+2.4,o.z,lbl,o.color,{small:o.mine&&o.state==='home'}))
+ }
+ if(me.teddy!=null){const h=teddies[me.team].home;markers.push(marker(h.x,h.y+2,h.z,'HOME',me.color))}
+ return {kind:'teddy',teddies,markers}
+}
 const scoreRows=()=>players.map(p=>({name:p.name,team:p.team,color:p.color,kills:p.kills,deaths:p.deaths,
  ...(mode==='de'&&{cash:p.cash}),alive:p.alive,me:p===me,bomb:p.hasBomb&&me.team===attack,kit:p.kit}))
 let endView=null
@@ -550,7 +647,7 @@ function hudView(t){
   if(mate||radar>0||me.alive&&sees(q))dots.push({x:q.x,y:q.y,z:q.z,color:q.color,kind:mate?'mate':'enemy',yaw:q.yaw})
  }
  for(const e of world.heard)if(e.team!==me.team&&world.now-e.t<.6&&!/step|land|reload/.test(e.kind)&&dist3(e,me)<45)dots.push({x:e.x,y:e.y,z:e.z,color:0xffd23f,kind:'ping'})
- const goal=mode==='de'?'FIRST TO 7':'FIRST TO '+GOAL[mode]
+ const goal=mode==='de'?'FIRST TO 7':'FIRST TO '+GOAL[mode]+(mode==='teddy'?' TEDDIES':obj?' POINTS':'')
  const leader=[...players].filter(p=>p!==me).sort((a,b)=>b.kills-a.kills)[0]
  const top=mode==='dm'?{left:{label:'YOU',value:me.kills,color:me.color},right:{label:leader.name,value:leader.kills,color:leader.color},time:clock,goal}
   :{left:{label:mode==='de'?(attack?'BLUE · DEF':'BLUE · ATK'):'BLUE',value:scores[0],color:TEAM_COLORS[0]},
@@ -565,7 +662,8 @@ function hudView(t){
   else if(me.hasBomb&&siteAt(me)&&!me.progress)prompt='HOLD E TO PLANT'
   else if(me.team!==attack&&B.state==='planted'&&dist3(me,B)<1.6&&!me.progress)prompt='HOLD E TO DEFUSE'
  }
- return {t,mode,
+ if(mode==='teddy'&&me.alive&&me.teddy!=null)prompt=obj.teddies[me.team].state==='home'?'BRING IT HOME':'GET OUR TEDDY BACK TO SCORE'
+ return {t,mode,obj:objView(),
   me:{name:me.name,team:me.team,color:me.color,hp:me.hp,armor:me.armor,alive:me.alive,cash:me.cash,kit:me.kit,hasBomb:me.hasBomb,
    x:me.x,y:me.y,z:me.z,yaw:me.yaw,slot:me.slot,nades:[...me.weapons.nades],
    weapon:{id,name:w.name,mag:nade?me.weapons.nades.filter(k=>k===id).length:a?.mag,magSize:nade?1:w.mag||undefined,reserve:a?.reserve??0,auto:w.auto,
@@ -579,7 +677,7 @@ function hudView(t){
   callout:level.callout(watch.x,watch.y,watch.z),
   streak:mode==='de'?null:{count:streakStep(me.streak),rewards:STREAKS.map(s=>({at:s.at,name:s.name,key:s.key,ready:me.rewards.includes(s.at),active:s.at===3&&radar>0}))},
   map:level,dots,mapRange:24,
-  scoreboard:keys.Tab?{title:(level.name+' · '+mode).toUpperCase(),rows:scoreRows()}:null,
+  scoreboard:keys.Tab?{title:(level.name+' · '+(obj?obj.short:mode)).toUpperCase(),rows:scoreRows()}:null,
   buy:shopOpen()?{time:mode==='de'?world.buyTime:Math.max(0,RESPAWN-me.dead),items:(mode==='de'?SHOP:LOADOUTS).map((id,i)=>({key:String(i+1),
    name:WEAPONS[id]?.name||GEAR[id].name,price:mode==='de'?WEAPONS[id]?.price??GEAR[id].price:0,kind:KIND[id],
    owned:mode==='de'?me.weapons.primary===id||me.weapons.nades.includes(id)||id==='armor'&&me.armor>=100||id==='kit'&&me.kit:me.loadout===id}))
@@ -653,6 +751,22 @@ function scene3d(t,dt){
   animateRobot(m,p,t,live)
  }
  for(const n of nades)n.mesh.position.set(n.x,n.y,n.z),n.mesh.rotation.x+=live*8
+ toys?.update(live,band?.beat)
+ // The band plays from where it marches, well under gameplay, and ducks further in the bomb's last seconds.
+ if(band)band.update(live,state==='play'&&!muted?spatial({x:watch.x,y:watch.y,z:watch.z,yaw:watch.yaw},toys.bandAt,hearClear,110):null,
+  mode==='de'&&bomb.state==='planted'&&bomb.fuse<10?.25:1)
+ objProps?.update(obj,players,t)
+ // The Paper Plane: one slow banking lap while the radar runs; everyone can see it.
+ plane.group.visible=radar>0
+ if(radar>0){
+  const P=planeAt,u=(14-radar)/14,q=planePose(P.x,P.z,P.y,P.r,u+P.a0/(Math.PI*2),t)
+  plane.group.position.set(q.x,q.y,q.z);plane.group.rotation.set(q.pitch,-q.yaw,q.bank,'YXZ')
+ }
+ // The room ambience fades out while the band is in earshot (gone by the time it is moderately close) and back after.
+ if(ambience&&!muted&&state==='play'){
+  const g=AMB*Math.max(0,1-(band?.heard??0)*2.5)
+  if(Math.abs(g-ambGain)>AMB*.04){ambGain=g;ambience.set(g,.8)}
+ }
  bombMesh.visible=mode==='de'&&(bomb.state==='dropped'||bomb.state==='planted')
  bombMesh.position.set(bomb.x,bomb.y,bomb.z)
  camera(t,dt)
@@ -698,11 +812,13 @@ function pause(){
  keys={};mouse.fire=mouse.aim=mouse.punch=false
  $('pause').hidden=false;$('headline').textContent='PAUSED';$('resume').textContent='Resume'
  $('stats').textContent='WASD Move  ·  Shift / C Crouch  ·  Space Jump\nLeft Fire  ·  Right Aim  ·  Middle / T Punch  ·  R Reload  ·  1 Primary  2 Pistol  Q Last  ·  G Throw nade\nTab Scores  ·  M Sound  ·  Esc Pause\n'+
-  (mode==='de'?'E Interact (plant / defuse)  ·  B Buy menu (1–9)':'Z Radar  ·  X Jack trap  ·  V Mega glove  ·  1–4 while K.O. pick loadout')
+ (mode==='de'?'E Interact (plant / defuse)  ·  B Buy menu (1–9)':'Z Paper plane  ·  X Jack trap  ·  V Mega glove  ·  1–4 while K.O. pick loadout')+
+  ({flags:'\nStand in a pillow fort to take it  ·  each fort held scores',hill:'\nStand in the ring around the marching band  ·  alone, you score',
+   teddy:'\nTouch their teddy to grab it  ·  bring it to your stand while yours is home  ·  a K.O. drops it'}[mode]||'')
 }
 $('play').onclick=start
 $('home').onclick=$('endhome').onclick=()=>{
- $('endbar').hidden=true;state='menu';ambience?.stop();ambience=null
+ $('endbar').hidden=true;state='menu';ambience?.stop();ambience=null;band?.stop()
  $('menu').hidden=false;$('pause').hidden=true;$('art').hidden=false
 }
 $('rematch').onclick=start
@@ -711,9 +827,10 @@ $('resume').onclick=()=>{
  state='play';$('pause').hidden=true;audio?.resume?.();lock()
 }
 $('roll').onclick=()=>$('seed').value=Math.floor(Math.random()*100000)
-for(const id of ['dm','tdm','de'])$(id).onclick=()=>{
+const MODE_IDS=['dm','tdm','de',...Object.keys(MODES)]
+for(const id of MODE_IDS)$(id).onclick=()=>{
  mode=id
- for(const k of ['dm','tdm','de'])$(k).classList.toggle('active',k===id)
+ for(const k of MODE_IDS)$(k).classList.toggle('active',k===id)
 }
 $('map').onchange=()=>$('seedRow').hidden=$('map').value!=='random'
 document.onpointerlockerror=fallbackLook
@@ -761,7 +878,7 @@ window.onkeydown=e=>{
  const k=e.code
  if(['Tab','Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(k))e.preventDefault?.()
  if(k==='Escape')return pause()
- if(k==='KeyM'&&!e.repeat){muted=!muted;ambience?.set(muted?0:AMB);say(muted?'SOUND OFF':'SOUND ON','',null,1);return}
+ if(k==='KeyM'&&!e.repeat){muted=!muted;ambience?.set(ambGain=muted?0:AMB);say(muted?'SOUND OFF':'SOUND ON','',null,1);return}
  keys[k]=true
  if(e.repeat)return
  const digit=/^Digit([1-9])$/.exec(k)?.[1]
@@ -777,7 +894,7 @@ window.onkeydown=e=>{
 window.onkeyup=e=>keys[e.code]=false
 // ?debug in the URL exposes live state for browser checks (screenshots, teleporting the camera); off by default.
 if(/[?&]debug\b/.test(globalThis.location?.search??""))window.KD={get me(){return me},get level(){return level},get players(){return players},
- get mode(){return mode},set mode(m){mode=m},get state(){return state},set state(s){state=s},cam,renderer,scene,mouse,keys:()=>keys,get vm(){return vm},finish}
+ get mode(){return mode},set mode(m){mode=m},get obj(){return obj},get plane(){return plane},get radar(){return radar},set radar(v){radar=v},get scores(){return scores},deploy,get toys(){return toys},get band(){return band},get bomb(){return bomb},get state(){return state},set state(s){state=s},cam,renderer,scene,mouse,keys:()=>keys,get vm(){return vm},finish}
 let last=performance.now(),acc=0
 function loop(now){
  const dt=Math.min(.1,(now-last)/1000);last=now

@@ -41,7 +41,7 @@ const variants={
  planted:V(v=>{v.bomb={state:'planted',site:'A',fuse:7.5,fuseMax:40,attack:0,x:14,y:0,z:-4,action:'defuse',progress:.4,kit:true};v.banner={text:'BOMB PLANTED',age:.05}}),
  dropped:V(v=>{v.bomb={state:'dropped',where:'Felt Hall',x:1,y:0,z:2,attack:0}}),
  dm:V(v=>{v.mode='dm';v.bomb=null;v.map.sites=[];v.top={left:{label:'You',value:12,color:0xf23222},right:{label:'Leader',value:18,color:0x33cc99},time:240,goal:'FIRST TO 30'};
-  v.streak={count:5,rewards:[{at:3,name:'RADAR',key:'Z',ready:false,active:true},{at:5,name:'JACK TRAP',key:'X',ready:true},{at:7,name:'MEGA GLOVE',key:'C',ready:false}]};
+  v.streak={count:5,rewards:[{at:3,name:'PAPER PLANE',key:'Z',ready:false,active:true},{at:5,name:'JACK TRAP',key:'X',ready:true},{at:7,name:'MEGA GLOVE',key:'C',ready:false}]};
   v.scoreboard={rows:[{name:'You',team:100,color:0xf23222,kills:12,deaths:3,me:true},{name:'Bolt',team:101,color:0x33cc99,kills:18,deaths:0}]}}),
  dmPick:V(v=>{v.mode='dm';v.me.alive=false;v.me.hp=0;v.spectating={respawn:2.4,color:0x197cff};v.bomb=null;v.me.name='You'
   v.feed=[{killer:'Rivet',killerColor:0x5a3b1c,victim:'You',victimColor:0x197cff,weapon:'Clapper',head:false,mine:true,age:1}]
@@ -49,6 +49,17 @@ const variants={
  unarmed:V(v=>{v.me.weapon={id:'popper',name:'Popper',mag:0,magSize:12,reserve:0};v.hit={age:.2,kind:'kill'};v.flash=.8;v.me.hp=12}),
  minimal:{me:{hp:100}},
  empty:V(v=>{v.feed=[];v.map={areas:[]};v.dots=[];v.chat=[];v.damage=[];v.me.weapon={id:'popper',name:'Popper',mag:12,magSize:12,reserve:24,cycle:null}}),
+ flags:V(v=>{v.mode='flags';v.bomb=null;v.obj={kind:'flags',
+  forts:[{name:'A',x:-8,y:0,z:10,r:3.5,color:0x197cff,progress:1},{name:'B',x:0,y:0,z:0,r:3.5,color:null,capColor:0xf23222,progress:.4,contested:true},{name:'C',x:8,y:0,z:-10,r:3.5,color:0xf23222,progress:1}],
+  action:{label:'CAPTURING B',progress:.3,color:0x197cff},
+  markers:[{sx:.4,sy:.5,label:'A',color:0x197cff,dist:12},{sx:.5,sy:.45,label:'B',color:null,dist:4,contested:true},{sx:1.4,sy:.2,label:'C',color:0xf23222,dist:40},{sx:.3,sy:.6,label:'C',behind:true,dist:30}]}}),
+ hill:V(v=>{v.mode='hill';v.bomb=null;v.obj={kind:'hill',hill:{x:2,y:0,z:1,r:5,color:0xf23222,owner:1,contested:false,here:true},
+  action:{label:'TAKING THE BAND',progress:0,color:0x197cff},markers:[{sx:.6,sy:.4,label:'BAND',color:0xf23222,dist:7}]}}),
+ hillContested:V(v=>{v.mode='hill';v.bomb=null;v.obj={kind:'hill',hill:{x:2,y:0,z:1,r:5,color:null,contested:true},markers:[]}}),
+ teddy:V(v=>{v.mode='teddy';v.bomb=null;v.obj={kind:'teddy',teddies:[
+  {team:0,color:0x197cff,state:'carried',carrier:'Gearbox',mine:true,x:1,y:0,z:2,home:{x:0,y:0,z:20}},
+  {team:1,color:0xf23222,state:'dropped',mine:false,x:4,y:0,z:-3,home:{x:0,y:0,z:-20},left:12.5}],
+  markers:[{sx:.5,sy:.5,label:'K.O. CARRIER',color:0x197cff,dist:5},{sx:.7,sy:.5,label:'STEAL',color:0xf23222,dist:9},{sx:.2,sy:.5,label:'HOME',color:0x197cff,dist:30,small:true}]}}),
  garbage:V(v=>{v.me.yaw=NaN;v.me.x=undefined;v.crosshair.spread=undefined;v.top.time=undefined;v.me.weapon.cycle=NaN;v.feed[0].age=undefined}),
 }
 for(const[name,view]of Object.entries(variants))test('drawHud '+name,()=>{run(view);run(view,1920,1080)})

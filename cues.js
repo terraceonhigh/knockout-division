@@ -114,6 +114,8 @@ export const cues={
 
  // Killstreaks.
  radar:[['sine',880,880,.28,.137],['sine',1760,1760,.22,.054,.063],['sine',880,880,.24,.043,.215]],
+ // Paper Plane launch: a crisp paper flick, then the soft air-swish of the throw.
+ fwip:[['noise',5200,3000,.03,.07,0,{q:.4,decay:6}],['noise',900,3400,.24,.11,.02,{q:.7,attack:.05,decay:2.2}],['noise',2600,1100,.2,.05,.12,{q:.9,decay:2.5}],['triangle',520,760,.07,.018,.01,{decay:4}]],
  jack:[['triangle',247,370,.081,.105],['triangle',370,494,.093,.111,.071],['noise',3500,650,.075,.08,.125]],
  whistle:[['sine',1860,288,1.49,.155],['triangle',1895,296,1.47,.054],['noise',3600,510,.64,.068,.85]],
  // Bomb: sub-bass drop, long low rumble, bright crack, then falling debris crackle.
@@ -153,7 +155,12 @@ export const cues={
   ...crackle(26,11,.05,1.1,3200,.045)
  ],
  buy:[['noise',3000,1500,.025,.09],['square',1200,900,.02,.03,.01],['sine',2637,2637,.35,.06,.05,{fm:[2,.7],decay:4}],['sine',3520,3520,.4,.05,.12,{fm:[2,.7],decay:4}]],
- deny:[['square',150,140,.12,.1,0,{decay:1}],['square',150,140,.16,.1,.16,{decay:1.5}]]
+ deny:[['square',150,140,.12,.1,0,{decay:1}],['square',150,140,.16,.1,.16,{decay:1.5}]],
+
+ // Living toys: a tiny giggle, a soft plastic tip-over, a polite golf clap.
+ hee:[['triangle',1250,1500,.07,.05,0,{vib:[30,.05],decay:2}],['triangle',1320,1600,.08,.045,.11,{vib:[30,.05],decay:2}],['noise',3000,2500,.05,.015,0,{q:1}]],
+ boink:[['noise',1800,900,.03,.05,0,{q:.2}],['sine',520,260,.18,.12,0,{vib:[18,.1],decay:3}],['triangle',300,180,.08,.05,.12,{decay:4}]],
+ patter:[0,.14,.27,.41,.55].map((t,i)=>['noise',2300-i*60,1800,.03,.06,t,{q:.4,decay:5}])
 }
 
 // Cues that get a small random pitch spread so repeats don't sound machine-made.

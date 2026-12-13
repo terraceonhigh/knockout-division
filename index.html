@@ -1,35 +1,58 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Knockout Division</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#12213a;color:#fff3d4;overflow:hidden;font:700 15px Arial,sans-serif;--gold:#ffbf34;--ink:#101b30;--red:#ff5037}
+*{box-sizing:border-box}body{margin:0;background:#3aa0e8;color:#10131c;overflow:hidden;font:700 15px Arial,sans-serif;--gold:#ffd23f;--ink:#10131c;--red:#f23222;--blue:#197cff;--paper:#fff6dc}
 canvas,#menu,#pause,#art{position:absolute;inset:0;width:100%;height:100%}
-#art{background:radial-gradient(#09152920 1px,transparent 1.5px) 0 0/6px 6px,repeating-conic-gradient(from 3deg at 76% 45%,#ffc343 0 10deg,#ffb733 10deg 20deg);clip-path:polygon(55% 0,100% 0,100% 100%,39% 100%)}
-#art:before{content:'';position:absolute;width:48vw;height:48vw;border-radius:50%;background:#f44628;box-shadow:0 0 0 1vw #ffe8ae;top:50%;left:76%;transform:translate(-50%,-50%)}
-#menu{display:flex;justify-content:center;flex-direction:column;align-items:flex-start;padding-left:6vw;--u:min(1vw,1.55vh);font-size:calc(1.08 * var(--u));pointer-events:none}
-#menu>*{pointer-events:auto}h1,h2,b,button{font-family:Impact,'Arial Black',sans-serif;font-weight:1000;text-transform:uppercase}
-h1{font-size:calc(7.5 * var(--u));line-height:.87;letter-spacing:-.055em;transform:skew(-10deg) rotate(-3deg);margin:.22em 0 .45em;text-shadow:.04em .055em #050f22}h1 span{color:var(--gold);display:block}
-small{font-size:.87em;letter-spacing:.17em;text-transform:uppercase}
-small i{color:var(--gold);font-style:normal}
-.row{display:flex;gap:.8em;width:calc(35 * var(--u));margin:.7em 0 1.4em}
-button,input,select{font:inherit;background:#203553;border:2px solid #49607a;padding:.95em;color:inherit;cursor:pointer;border-radius:5px}
-button:hover,select:hover,input:hover{border-color:white;filter:brightness(1.12)}
-.mode{text-align:left;flex:1;position:relative}.mode b{font-size:2em;display:block;line-height:1.1}.mode span{display:block;margin-top:.4em;font-size:.9em}
-.active{background:#fff1cf;color:var(--ink);border-color:#fff1cf}.active:after{content:'✓';position:absolute;right:.8em;top:.75em}
-label{flex:1}select,input{display:block;width:100%;margin-top:.55em;padding:.75em}input{width:8em;cursor:text}
-#roll{align-self:end;padding:.72em}
-.go{background:var(--red);border:0;color:white;font-size:1.42em;box-shadow:0 5px #ac291b;padding:.8em 1.2em;letter-spacing:.035em;font-weight:1000;width:calc(35 * var(--u));text-align:left}.go span{float:right}
-#hint{margin-top:2em;color:#bdd0e6;font-size:.94em;line-height:1.7}
-#pause{background:#071329db;display:grid;place-content:center;text-align:center;gap:14px}h2{font-size:52px;color:var(--gold);margin:0}#pause button{min-width:300px}#stats{white-space:pre-line;line-height:1.65}
+#art{background:radial-gradient(#10131c22 1.2px,transparent 1.7px) 0 0/7px 7px,repeating-conic-gradient(from 3deg at 74% 48%,#ffd23f 0 9deg,#ffb000 9deg 18deg)}
+#art:before{content:'';position:absolute;inset:0;background:radial-gradient(#ffffff40 1.4px,transparent 2px) 0 0/9px 9px,linear-gradient(100deg,#3aa0e8 0 44%,transparent 44.2%);}
+#art:after{content:'';position:absolute;width:46vw;height:46vw;border-radius:50%;background:var(--red);border:.6vw solid var(--ink);box-shadow:0 0 0 1.1vw var(--paper),0 0 0 1.6vw var(--ink);top:50%;left:74%;transform:translate(-50%,-50%)}
+#menu{display:flex;justify-content:center;flex-direction:column;align-items:flex-start;padding-left:5vw;--u:min(1vw,1.6vh);font-size:calc(1.08 * var(--u));pointer-events:none}
+#menu>*{pointer-events:auto}h1,h2,b,button,.tag{font-family:Impact,'Arial Black',sans-serif;font-weight:900;text-transform:uppercase}
+.tag{background:var(--paper);border:3px solid var(--ink);box-shadow:4px 4px 0 var(--ink);padding:.35em .9em;transform:rotate(-2deg);letter-spacing:.12em;font-size:1.05em}
+.tag i{color:var(--red);font-style:normal}
+h1{font-size:calc(7.6 * var(--u));line-height:.86;letter-spacing:-.03em;transform:skew(-9deg) rotate(-3deg);margin:.25em 0 .4em;color:var(--paper);
+ -webkit-text-stroke:.045em var(--ink);paint-order:stroke fill;text-shadow:.06em .07em 0 var(--ink)}h1 span{color:var(--gold);display:block}
+small{font-family:Impact,'Arial Black',sans-serif;font-size:.95em;letter-spacing:.14em;text-transform:uppercase;color:var(--paper);text-shadow:2px 2px 0 var(--ink)}
+.row{display:flex;gap:.8em;width:calc(40 * var(--u));margin:.55em 0 1.2em}
+button,input,select{font:inherit;background:var(--paper);border:3px solid var(--ink);padding:.9em;color:var(--ink);cursor:pointer;border-radius:4px;box-shadow:4px 4px 0 var(--ink)}
+button:hover,select:hover,input:hover{transform:translate(-1px,-1px);box-shadow:6px 6px 0 var(--ink)}
+button:active{transform:translate(3px,3px);box-shadow:1px 1px 0 var(--ink)}
+.mode{text-align:left;flex:1;position:relative}.mode{padding:1em 1.1em}.mode em{font-style:normal;font-family:Impact,sans-serif;font-size:.85em;letter-spacing:.14em;color:var(--red)}.mode b{font-size:1.75em;display:block;line-height:1.05;margin-top:.15em}.mode span{display:block;margin-top:.35em;font-size:.82em;line-height:1.25}
+.active{background:var(--gold)}.active:after{content:'★';position:absolute;right:.6em;top:.4em;font-size:1.4em;color:var(--red)}
+label{flex:1}select,input{display:block;width:100%;margin-top:.45em;padding:.7em;font-weight:900}input{cursor:text}
+#roll{align-self:end;padding:.62em .8em;font-size:1.2em}
+.go{font-family:Impact,'Arial Black',sans-serif;background:var(--red);color:var(--paper);font-size:1.55em;padding:.7em 1.1em;letter-spacing:.04em;width:calc(40 * var(--u));text-align:left;-webkit-text-stroke:1px var(--ink)}.go span{float:right}
+#hint{display:grid;grid-template-columns:1fr 1fr;gap:1.2em;margin-top:1.6em;background:var(--paper);border:3px solid var(--ink);box-shadow:4px 4px 0 var(--ink);padding:.6em 1em;font-size:.92em;line-height:1.7;max-width:calc(40 * var(--u))}
+#pause{background:radial-gradient(#10131c55 1.2px,transparent 1.7px) 0 0/7px 7px,#10131ccc;display:grid;place-content:center;text-align:center;gap:14px}
+#pause>div{background:var(--paper);border:4px solid var(--ink);box-shadow:8px 8px 0 var(--ink);padding:26px 34px;display:grid;gap:14px;transform:rotate(-1deg)}
+h2{font-size:58px;color:var(--gold);margin:0;-webkit-text-stroke:2px var(--ink);paint-order:stroke fill;text-shadow:4px 4px 0 var(--ink);transform:skew(-8deg)}
+#pause button{min-width:300px}#resume{background:var(--gold)}#stats{white-space:pre-line;line-height:1.65}
 [hidden]{display:none!important}#hud{pointer-events:none}
 </style>
 <div id="art"></div><canvas id="view"></canvas><canvas id="hud"></canvas>
 <section id="menu">
-<small><i>★★★</i> &nbsp; Wind-up combat league</small>
+<div class="tag"><i>★</i> Wind-up boxing league <i>★</i></div>
 <h1>KNOCKOUT<span>DIVISION</span></h1>
-<small>01 &nbsp; / &nbsp; Select mode</small>
-<div class="row"><button class="mode active" id="dm"><b>DM</b>Deathmatch<span>10 players · First to 30</span></button><button class="mode" id="de"><b>DE</b>Defusal<span>5 v 5 · First to 7</span></button></div>
-<div class="row"><label><small>02 / Arena</small><select id="theme"><option>Factory Red</option><option>Pool Party</option><option>Night Shift</option></select></label><label style="flex:0"><small>Map seed</small><input id="seed" maxlength="8" value="0427"></label><button id="roll" title="Random seed">⚄</button></div>
-<button id="play" class="go">Play match <span>➜</span></button>
-<div id="hint">WASD Move　 Shift Sprint　 Space Jump　 Mouse Aim & fire<br>1–3 Swap　 R Reload　 V Punch　 Tab Scores　 Esc Pause</div>
+<small>01 / Pick a bout</small>
+<div class="row">
+<button class="mode active" id="dm"><em>DM</em><b>Brawl</b><span>Free-for-all · 10 robots · race&nbsp;to&nbsp;30</span></button>
+<button class="mode" id="tdm"><em>TDM</em><b>Team KO</b><span>5&nbsp;v&nbsp;5 · race&nbsp;to&nbsp;50</span></button>
+<button class="mode" id="de"><em>DE</em><b>Defusal</b><span>5&nbsp;v&nbsp;5 · bomb · 7&nbsp;rounds</span></button>
+</div>
+<div class="row">
+<label><small>02 / Arena</small><select id="map"><option value="toybox">Toy Box</option><option value="yard">Backyard</option><option value="bunk">Bunk Room</option><option value="park">Playground</option><option value="random">Random blocks</option></select></label>
+<label><small>03 / Bots</small><select id="skill"><option value="rookie">Rookie</option><option value="contender" selected>Contender</option><option value="champion">Champion</option></select></label>
+</div>
+<div class="row" id="seedRow" hidden><label><small>Map seed</small><input id="seed" maxlength="8" value="0427"></label><button id="roll" title="Random seed">⚄</button></div>
+<button id="play" class="go">Ring the bell <span>➜</span></button>
+<div id="hint"><div>WASD move<br>Shift sprint · Space jump<br>C crouch / slide<br>Mouse aim &amp; fire · R reload</div><div>1 primary · 2 pistol<br>3 nade · Q last · Middle/T punch<br>E plant/defuse · B buy<br>Tab scores · M sound · Esc</div></div>
 </section>
-<section id="pause" hidden><h2 id="headline"></h2><div id="stats"></div><button id="resume">Resume</button><button id="home">Main menu</button></section>
-<script type="module" src="main.js"></script></html>
+<section id="pause" hidden><div><h2 id="headline"></h2><div id="stats"></div><button id="resume">Resume</button><button id="home">Main menu</button></div></section>
+<script>
+if(location.protocol==='file:')location.replace('Knockout.html')
+else {
+ const game=document.createElement('script')
+ game.type='module'
+ game.src='main.js'
+ document.body.append(game)
+}
+</script></html>

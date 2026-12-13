@@ -1,0 +1,176 @@
+// Each layer is [wave, start Hz, end Hz, duration s, gain, onset s=0, opt={}].
+// Waves: sine triangle square sawtooth, or noise (the Hz are swept bandpass centers).
+// opt: decay (envelope slope, default 3.7; 0 = flat), attack/release s, q (noise damping:
+// .1 rings like wood or plastic, 1.2 is a soft hiss), vib [Hz, depth] pitch wobble,
+// trem [Hz, depth] level wobble, fm [ratio, index] bell/tine partials that fade with the note,
+// bed (loops only: lasts the whole loop and crossfades into its own start).
+// Short transients locate a sound; the lower tones (100-200 Hz thuds) carry through occlusion filters.
+const midi=n=>440*2**((n-69)/12)
+// Deterministic scatter for crackles and applause, so renders are repeatable.
+const scatter=(n,seed,f)=>Array.from({length:n},(_,i)=>{seed=(seed*16807)%2147483647;return f(i,seed/2147483647)})
+const crackle=(n,seed,t0,t1,f,v)=>scatter(n,seed,(i,r)=>['noise',f*(1+r),f*.6,.018+.02*r,v*(.6+.4*((r*7)%1)),t0+(t1-t0)*((i+r)/n),{q:.3,decay:6}])
+const clicks=(times,f,v)=>times.map(t=>['square',f,f*.8,.012,v,t,{decay:5}])
+// Boxing bell: strike click, inharmonic partials, slow beating hum.
+const bell=(t=0,f=880,v=1)=>[
+ ['noise',6000,3500,.018,.09*v,t],
+ ['sine',f,f,1.6,.11*v,t,{decay:3.2,trem:[5,.18],fm:[2.76,.9]}],
+ ['sine',f*2.32,f*2.3,1,.045*v,t,{decay:4.5}],
+ ['sine',f*4.07,f*4.05,.55,.025*v,t,{decay:5}],
+ ['sine',f/2,f/2,1.4,.03*v,t+.005,{decay:3}]
+]
+// Music-box tine: bright pluck that mellows as the fm index fades.
+const tine=(n,t,v=.032)=>[['sine',midi(n),midi(n),1.5,v,t,{fm:[3,1.1],decay:5,attack:.001}],['noise',5200,4200,.008,v*.5,t]]
+const note=(wave,n,t,d,v,o)=>[wave,midi(n),midi(n),d,v,t,o]
+const chirp=(t,f,n,v=.03,up=1.5)=>Array.from({length:n},(_,i)=>['sine',f,f*up,.055,v,t+i*.085,{vib:[45,.04],decay:2,attack:.006}])
+
+export const cues={
+ // Feet: soft ally taps and per-surface enemy steps.
+ allyStep:[['sine',380,170,.068,.055],['noise',1550,920,.04,.04],['sine',490,350,.041,.033,.035]],
+ stepWood:[['noise',1050,820,.055,.12,0,{q:.12,decay:6}],['triangle',190,120,.07,.1],['noise',4200,2600,.012,.035]],
+ stepGrass:[['noise',3800,2300,.1,.08,0,{trem:[95,.75],decay:3}],['noise',900,520,.05,.045],['triangle',160,95,.065,.1,0,{decay:5}]],
+ stepPlastic:[['square',1350,1150,.016,.03],['triangle',640,420,.055,.08,0,{decay:5}],['noise',2500,1900,.035,.06,0,{q:.2,decay:6}],['triangle',175,105,.06,.1,0,{decay:5}]],
+ jump:[['triangle',240,620,.12,.075,0,{vib:[22,.07]}],['noise',1800,3600,.05,.045],['sine',150,95,.05,.06]],
+ land:[['sine',188,54,.19,.13],['noise',1800,210,.145,.085],['triangle',420,185,.076,.042,.031],['triangle',300,520,.18,.025,.04,{vib:[14,.12]}]],
+ slide:[['noise',2300,700,.45,.1,0,{trem:[26,.45],decay:2.2,attack:.02}],['noise',650,300,.38,.06,0,{decay:2}],['triangle',220,140,.08,.045]],
+
+ // Weapons. Each has its own material: rubber glove, cork popper, electric buzzer,
+ // wooden ratchet, double clapper, and a big steel spring.
+ punch:[
+  ['noise',500,2600,.09,.07,0,{attack:.04}],
+  ['sine',200,46,.18,.22,.045,{decay:5}],
+  ['noise',1300,320,.07,.12,.045,{q:.3,decay:5}],
+  ['triangle',520,110,.075,.06,.045]
+ ],
+ // Cork pop: a fast high 'pok' over a hollow ringing barrel.
+ pistol:[
+  ['sine',900,300,.035,.24,0,{decay:3}],
+  ['noise',950,900,.07,.07,0,{q:.08,decay:4}],
+  ['noise',3200,1500,.012,.06,0,{q:.3,decay:6}],
+  ['triangle',260,180,.04,.06,.004]
+ ],
+ // Flat-topped 60 Hz-throbbing saw that lasts the whole 75 ms shot, so a burst runs together as 'brrrt'.
+ buzzer:[
+  ['sawtooth',210,190,.075,.15,0,{decay:0,release:.006,trem:[60,.55]}],
+  ['square',105,100,.075,.03,0,{decay:0,release:.006}],
+  ['noise',5200,1800,.025,.08,0,{decay:6}],
+  ['sine',400,95,.05,.08,0,{decay:5}]
+ ],
+ // Wooden ratchet: four fading tooth clicks over a short body knock, all done before the clack.
+ ratchet:[
+  ...[0,1,2,3].map(i=>['noise',3000-i*500,2600-i*450,.014,.45*(1-i*.18),i*.018,{q:.12,decay:6}]),
+  ['noise',1900,700,.035,.08,0,{q:.14,decay:6}],
+  ['triangle',440,140,.06,.06,0,{decay:4.5}],
+  ['square',920,252,.02,.025]
+ ],
+ clack:[['noise',2600,940,.084,.09],['triangle',695,390,.062,.066],['square',430,283,.028,.031,.038]],
+ latch:[['noise',5400,2400,.034,.082],['triangle',980,1380,.049,.076],['sine',2120,2000,.053,.046,.007]],
+ shotgun:[
+  // Double clapper: two boards, 30 ms apart, in different registers.
+  ['noise',850,520,.05,.17,0,{q:.22,decay:6}],
+  ['noise',1700,1000,.05,.15,.03,{q:.22,decay:6}],
+  ['sine',150,38,.36,.24,0,{decay:4}],
+  ['noise',3800,300,.28,.08,.01],
+  ['sawtooth',120,50,.15,.04,.014]
+ ],
+ longspring:[
+  ['noise',4800,800,.08,.16,0,{decay:5}],
+  ['sine',115,32,.45,.24,0,{decay:4}],
+  ['sine',1100,280,.75,.09,.004,{vib:[17,.16],decay:4}],
+  ['triangle',540,170,.55,.06,.004,{vib:[17,.12],decay:4}],
+  ['noise',900,150,.6,.05,.04]
+ ],
+ reload:[['noise',2900,540,.21,.11],['triangle',610,225,.12,.07],['square',420,160,.037,.032,.11],['square',340,120,.05,.027,.19]],
+ ready:[['noise',1100,4700,.063,.089],['triangle',430,612,.074,.077],['sine',1200,1170,.104,.051,.025]],
+ swap:[['noise',650,3200,.123,.095],['triangle',311,622,.08,.064,.042]],
+
+ // Nades: pin ping, rubber bounce, then a bang, a soft puff or a bright pop with ear ring.
+ nadePin:[['noise',6000,4000,.015,.07],['sine',2650,2600,.3,.06,0,{fm:[2.7,.8],decay:5}],['triangle',1200,900,.03,.035,.06]],
+ nadeBounce:[['sine',330,170,.11,.15,0,{decay:4}],['noise',1500,700,.02,.06],['triangle',660,330,.05,.045]],
+ firecracker:[
+  ['noise',6500,1200,.12,.14],
+  ['sine',125,30,.75,.26,0,{decay:4}],
+  ['noise',2500,160,.6,.18,0,{decay:4}],
+  ...crackle(12,7,.06,.7,2600,.11)
+ ],
+ puff:[['noise',1400,300,1.1,.15,0,{attack:.03,decay:2.5}],['noise',420,180,.9,.09,.02,{decay:2}],['sine',140,90,.15,.06]],
+ flash:[['noise',7000,2000,.05,.16],['sine',130,40,.25,.16,0,{decay:4}],['triangle',1200,500,.1,.06],
+  // Ear ring: two detuned tones beat against each other, quiet and short enough to repeat.
+  ['sine',3300,3280,.8,.018,.03,{decay:3}],['sine',3340,3320,.8,.018,.03,{decay:3}]],
+
+ // Feedback: hit tick, headshot ding, kill confirm squeak, damage, spring KO.
+ hit:[['sine',1690,1430,.073,.093],['noise',5900,3400,.026,.081],['sine',2440,2310,.05,.041]],
+ headshot:[['noise',7000,5000,.02,.07],['sine',2093,2093,.3,.1,0,{fm:[3.5,1.2],decay:5}],['sine',3136,3136,.2,.06,.03,{decay:5}]],
+ killConfirm:[['triangle',1047,1047,.07,.09],['triangle',1568,1568,.18,.1,.07,{decay:3}],['sine',2093,2093,.22,.045,.07,{decay:4}]],
+ hurt:[['sawtooth',325,75,.196,.071],['noise',2300,570,.12,.088],['triangle',145,71,.15,.091,.018]],
+ ko:[['triangle',114,1170,.335,.112],['sine',175,1670,.32,.061,.015],['noise',2600,810,.068,.081],['sine',1318,1318,.29,.09,.225]],
+ boing:[['noise',1500,700,.02,.06],['sine',140,420,.6,.17,0,{vib:[12,.28],decay:3.5}],['triangle',280,840,.45,.05,0,{vib:[12,.28],decay:4}]],
+
+ // Killstreaks.
+ radar:[['sine',880,880,.28,.137],['sine',1760,1760,.22,.054,.063],['sine',880,880,.24,.043,.215]],
+ jack:[['triangle',247,370,.081,.105],['triangle',370,494,.093,.111,.071],['noise',3500,650,.075,.08,.125]],
+ whistle:[['sine',1860,288,1.49,.155],['triangle',1895,296,1.47,.054],['noise',3600,510,.64,.068,.85]],
+ // Bomb: sub-bass drop, long low rumble, bright crack, then falling debris crackle.
+ bomb:[['sine',150,26,1.8,.32,0,{decay:2.2}],['noise',2600,80,2.6,.28,0,{decay:2.4,q:1.2}],['noise',7000,1500,.3,.2],
+  ['square',72,30,.7,.07,0,{decay:1.8}],['triangle',55,40,2.4,.13,.05,{decay:1.6,trem:[9,.4]}],...crackle(34,5,.15,2.2,1800,.035)],
+ smash:[['sine',180,39,.49,.12],['noise',3150,116,.42,.099],['square',93,49,.17,.028],['noise',5900,1500,.24,.061,.135],['triangle',480,128,.28,.05,.21]],
+
+ // Bomb. Opposing pitch contours tell an arm from a disarm.
+ plant:[['triangle',330,330,.094,.101],['triangle',494,494,.133,.11,.091],['noise',1460,590,.077,.075]],
+ defuse:[['triangle',988,988,.094,.101],['triangle',659,659,.133,.11,.091],['noise',2900,1050,.077,.075]],
+ armed:[['square',622,622,.177,.065],['square',932,932,.25,.067,.17],['sine',1244,1864,.42,.098]],
+ urgent:[['triangle',1480,1480,.087,.134],['sine',1976,1976,.071,.111,.068]],
+ safe:[['sine',784,784,.28,.122],['sine',988,988,.29,.104,.11],['sine',1175,1175,.47,.123,.22]],
+ low:[['square',263,198,.088,.049],['triangle',198,132,.101,.087,.091]],
+ bombBeep:[['square',1760,1760,.07,.05,0,{decay:1.5}],['sine',3520,3520,.06,.04]],
+ bombPickup:[...clicks([0,.045,.09,.13],1500,.07),['noise',3000,5000,.14,.06],['triangle',660,990,.16,.12,.16,{decay:3}]],
+ bombDrop:[['sine',150,60,.2,.17,0,{decay:5}],['noise',900,400,.05,.11,0,{q:.2}],...clicks([.08,.13,.17],1100,.03),['triangle',300,200,.08,.045,.1]],
+ defuseStart:[...[0,1,2,3,4].flatMap(i=>clicks([i*.05],1900-i*120,.08)),['noise',2000,800,.22,.08],['sine',1320,1320,.2,.08,.24,{decay:4}]],
+
+ // Round flow and menus.
+ bell:bell(),
+ roundStart:[...bell(0),...bell(.3,880,.9)],
+ roundWin:[
+  ...[[72,0],[76,.11],[79,.22],[84,.34]].flatMap(([n,t],i)=>[note('square',n,t,i<3?.13:.7,.045,{decay:i<3?2:2.6}),note('triangle',n,t,i<3?.13:.7,.07,{decay:2})]),
+  note('triangle',60,.34,.7,.06,{decay:2.6}),
+  ...crackle(8,3,.36,.9,4200,.035)
+ ],
+ roundLose:[[67,0,.22],[66,.26,.22],[65,.52,.22],[64,.78,.7]].map(([n,t,d])=>['sawtooth',midi(n),midi(n)*.97,d,.085,t,{vib:[5.5,.02],decay:1.6,attack:.02}]),
+ cheer:[
+  ...[[0,523,.06],[.02,659,.05],[.05,784,.05],[.09,622,.04]].map(([t,f,v])=>['sawtooth',f*.8,f*1.2,.75,v,t,{vib:[6,.03],decay:2.5,attack:.06,fm:[1,.6]}]),
+  ...crackle(26,11,.05,1.1,3200,.045)
+ ],
+ buy:[['noise',3000,1500,.025,.09],['square',1200,900,.02,.03,.01],['sine',2637,2637,.35,.06,.05,{fm:[2,.7],decay:4}],['sine',3520,3520,.4,.05,.12,{fm:[2,.7],decay:4}]],
+ deny:[['square',150,140,.12,.1,0,{decay:1}],['square',150,140,.16,.1,.16,{decay:1.5}]]
+}
+
+// Cues that get a small random pitch spread so repeats don't sound machine-made.
+export const varied=['allyStep','stepWood','stepGrass','stepPlastic','land','jump','slide','punch','pistol','buzzer',
+ 'ratchet','clack','latch','shotgun','longspring','reload','nadeBounce','firecracker','puff','hurt','hit']
+
+// Ambience loops: {len s, fade s, layers}. Layers wrap past the end back to the start and beds
+// crossfade into themselves, so the loop has no seam. Keys follow level.theme. Beds stay quiet in the
+// 100-200 Hz band where muffled footsteps live; renderLoop high-passes everything at 40 Hz.
+const toyMelody=[[0,72],[2,76],[4,79],[6,76],[8,74],[10,77],[12,81],[13,79],[14,77],
+ [16,72],[18,76],[20,79],[22,84],[23,83],[24,79],[26,76],[28,74],
+ [32,69],[34,72],[36,76],[38,72],[40,71],[42,74],[44,77],[46,74],
+ [48,72],[50,79],[52,76],[54,74],[56,72]]
+const beat=.2 // sixteenths: 64 of them (4 bars at 75 bpm) make one 12.8 s loop
+export const loops={
+ toybox:{len:12.8,fade:1.5,layers:[
+  ['noise',110,110,0,.045,0,{bed:true,q:1.2,vib:[.08,.25]}],
+  ['noise',2400,2400,0,.012,0,{bed:true,q:1.2,trem:[.21,.5]}],
+  ...toyMelody.map(([t,n])=>tine(n,t*beat)).flat(),
+  ...[0,16,32,48].map((t,i)=>tine([48,53,45,43][i],t*beat,.025)).flat(),
+  // A wind-up clock ticks somewhere in the box.
+  ...Array.from({length:32},(_,i)=>['noise',i%2?2600:2200,1800,.02,.012,i*.4,{q:.15,decay:6}])
+ ]},
+ yard:{len:16,fade:2,layers:[
+  ['noise',480,480,0,.08,0,{bed:true,q:1.1,vib:[.11,.35],trem:[.17,.6]}],
+  ['noise',1700,1700,0,.025,0,{bed:true,q:1,vib:[.07,.3],trem:[.23,.7]}],
+  ...chirp(1.2,2900,3),...chirp(1.75,3300,2,.025,1.3),
+  ...chirp(4.4,2500,4,.022),
+  ...chirp(7.3,3600,3,.02,.7),...chirp(7.8,3100,2,.025),
+  ...chirp(10.9,2700,5,.018),
+  ...chirp(13.4,3400,3,.025,1.4),...chirp(15.6,2900,2,.02)
+ ]}
+}

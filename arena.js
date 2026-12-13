@@ -7,7 +7,7 @@ export function arena(seed,de){
  const at=(i,j)=>tiles[j*n+i]
  for(let j=0;j<n;j++)for(let i=0;i<n;i++){
   const edge=!i||!j||i===n-1||j===n-1
-  const solid=edge||(!(i%2)&&!(j%2))||((i+j)%2&&i>1&&j>1&&i<n-2&&j<n-2&&i!==3&&i!==n-4&&i!==m&&j!==m&&random()<.23)
+  const solid=edge||(!(i%2)&&!(j%2))||((i+j)%2===1&&i>1&&j>1&&i<n-2&&j<n-2&&i!==3&&i!==n-4&&i!==m&&j!==m&&random()<.23)
   const t={x:4*(i-m),z:4*(j-m),i,j,solid,edge,h:edge?5:2.7+random()*2.8,color:random(),near:[]}
   tiles.push(t)
   if(solid)walls.push(t)

@@ -1,0 +1,94 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {drawHud,sampleView,sampleBuy,relAngle} from './hud.js'
+
+// Recording 2D context: logs every call and property set, flags non-finite numbers.
+function mock(){
+ const log=[],bad=[],depth={n:0,max:0},texts=[]
+ const check=(name,args)=>args.forEach((a,i)=>{if(typeof a==='number'&&!Number.isFinite(a))bad.push(name+'#'+i+'='+a)})
+ const grad={addColorStop:(...a)=>check('addColorStop',a)}
+ const fns={
+  measureText:s=>({width:String(s).length*9}),createRadialGradient:(...a)=>(check('grad',a),grad),
+  createLinearGradient:(...a)=>(check('grad',a),grad),createPattern:()=>({}),
+  save:()=>{depth.n++;depth.max=Math.max(depth.max,depth.n)},restore:()=>{depth.n--},
+  fillText:(s,...a)=>{texts.push(String(s));check('fillText',a)},strokeText:(s,...a)=>{texts.push(String(s));check('strokeText',a)},
+ }
+ const ctx=new Proxy({},{
+  get:(o,k)=>k in o?o[k]:(...a)=>{log.push(k);check(String(k),a);return fns[k]?.(...a)},
+  set:(o,k,v)=>{check('set '+String(k),[v]);if(typeof v==='string'&&/NaN|undefined/.test(v))bad.push(k+'='+v);o[k]=v;return true},
+ })
+ return {ctx,log,bad,depth,texts}
+}
+function run(view,w=1280,h=720){
+ const m=mock();drawHud(m.ctx,w,h,view)
+ assert.deepEqual(m.bad,[],'non-finite or bad values')
+ assert.equal(m.depth.n,0,'save/restore balanced')
+ assert.ok(!m.texts.some(s=>/NaN|undefined|null|\[object/.test(s)),'bad text: '+m.texts.filter(s=>/NaN|undefined|null|\[object/.test(s)))
+ return m
+}
+const V=f=>{const v=sampleView();f(v);return v}
+
+const variants={
+ sample:V(()=>{}),
+ dead:V(v=>{v.me.alive=false;v.me.hp=0;v.spectating={name:'Coil',color:0x197cff}}),
+ dmRespawn:V(v=>{v.mode='dm';v.me.alive=false;v.me.hp=0;v.spectating={respawn:2.4};v.bomb=null;v.map.sites=[]}),
+ buy:V(v=>{v.buy=sampleBuy();v.me.cash=1500}),
+ scoreboard:V(v=>{v.scoreboard={rows:[
+  {name:'You',team:0,color:0x197cff,kills:5,deaths:0,cash:800,alive:true,me:true,bomb:true},
+  {name:'Coil',team:0,color:0x197cff,kills:2,deaths:3,cash:300,alive:false,kit:true},
+  {name:'Gearbox',team:1,color:0xf23222,kills:4,deaths:1,cash:2000,alive:true}]}}),
+ scoped:V(v=>{v.crosshair={spread:0,fov:20,ads:1,scoped:true,zoom:4};v.me.weapon={id:'longspring',name:'Longspring',mag:0,magSize:5,reserve:10,reload:.5}}),
+ planted:V(v=>{v.bomb={state:'planted',site:'A',fuse:7.5,fuseMax:40,attack:0,x:14,y:0,z:-4,action:'defuse',progress:.4,kit:true};v.banner={text:'BOMB PLANTED',age:.05}}),
+ dropped:V(v=>{v.bomb={state:'dropped',where:'Felt Hall',x:1,y:0,z:2,attack:0}}),
+ dm:V(v=>{v.mode='dm';v.bomb=null;v.map.sites=[];v.top={left:{label:'You',value:12,color:0xf23222},right:{label:'Leader',value:18,color:0x33cc99},time:240,goal:'FIRST TO 30'};
+  v.streak={count:5,rewards:[{at:3,name:'RADAR',key:'Z',ready:false,active:true},{at:5,name:'JACK TRAP',key:'X',ready:true},{at:7,name:'MEGA GLOVE',key:'C',ready:false}]};
+  v.scoreboard={rows:[{name:'You',team:100,color:0xf23222,kills:12,deaths:3,me:true},{name:'Bolt',team:101,color:0x33cc99,kills:18,deaths:0}]}}),
+ dmPick:V(v=>{v.mode='dm';v.me.alive=false;v.me.hp=0;v.spectating={respawn:2.4,color:0x197cff};v.bomb=null;v.me.name='You'
+  v.feed=[{killer:'Rivet',killerColor:0x5a3b1c,victim:'You',victimColor:0x197cff,weapon:'Clapper',head:false,mine:true,age:1}]
+  v.buy={time:2.4,items:['Buzzer','Ratchet','Clapper','Longspring'].map((name,i)=>({key:String(i+1),name,price:0,kind:'gun',owned:i===1}))}}),
+ unarmed:V(v=>{v.me.weapon={id:'popper',name:'Popper',mag:0,magSize:12,reserve:0};v.hit={age:.2,kind:'kill'};v.flash=.8;v.me.hp=12}),
+ minimal:{me:{hp:100}},
+ empty:V(v=>{v.feed=[];v.map={areas:[]};v.dots=[];v.chat=[];v.damage=[];v.me.weapon={id:'popper',name:'Popper',mag:12,magSize:12,reserve:24,cycle:null}}),
+ garbage:V(v=>{v.me.yaw=NaN;v.me.x=undefined;v.crosshair.spread=undefined;v.top.time=undefined;v.me.weapon.cycle=NaN;v.feed[0].age=undefined}),
+}
+for(const[name,view]of Object.entries(variants))test('drawHud '+name,()=>{run(view);run(view,1920,1080)})
+
+test('drawHud ignores missing view',()=>{const m=mock();drawHud(m.ctx,800,600,null);assert.equal(m.log.length,0)})
+test('flash whiteout and scope draw something',()=>{
+ assert.ok(run(V(v=>v.flash=1)).log.includes('fillRect'))
+ assert.ok(run(variants.scoped).log.includes('arc'))
+})
+test('buy menu lists all 9 keys with prices',()=>{
+ const t=run(variants.buy).texts
+ for(let k=1;k<=9;k++)assert.ok(t.includes(String(k)),'key '+k)
+ assert.ok(t.includes('OWNED')&&t.includes('$1200'))
+})
+test('kill feed shows HEAD tag and weapon',()=>{const t=run(sampleView()).texts;assert.ok(t.includes('HEAD')&&t.includes('RATCHET'))})
+test('relAngle: ahead is 0, right is +PI/2',()=>{
+ const me={x:0,z:0,yaw:0}
+ assert.ok(Math.abs(relAngle(me,0,-5))<1e-9)
+ assert.ok(Math.abs(relAngle(me,5,0)-Math.PI/2)<1e-9)
+ assert.ok(Math.abs(relAngle({x:0,z:0,yaw:Math.PI/2},5,0))<1e-9)
+})
+test('minimap: forward is up, current level bright, other levels hatched',()=>{
+ // yaw PI/2 faces +x: a site at +x must be drawn above the map centre
+ const v=V(v=>{v.me.yaw=Math.PI/2;v.me.x=0;v.me.z=0;v.me.y=0;v.map={areas:[{x0:-30,z0:-30,x1:30,z1:30,y:0},{x0:-2,z0:-2,x1:2,z1:2,y:3}],sites:[{name:'Q',x:10,z:0,y:0}]};v.dots=[];v.bomb=null})
+ const calls=[];const m=mock();const ctx=new Proxy(m.ctx,{get:(o,k)=>k==='fillText'?(s,x,y)=>calls.push([s,x,y]):o[k],set:(o,k,val)=>(o[k]=val,true)})
+ drawHud(ctx,1280,720,v)
+ const q=calls.find(c=>c[0]==='Q'),cx=14+100
+ assert.ok(q&&q[2]<cx-40&&Math.abs(q[1]-cx)<2,'site ahead drawn above centre: '+q)
+ assert.ok(m.log.includes('setLineDash'),'upper level drawn dashed/hatched')
+})
+test('DM K.O.: loadout picker drawn without prices, K.O. card names the killer',()=>{
+ const t=run(variants.dmPick).texts
+ assert.ok(t.includes('PICK LOADOUT')&&t.includes('SELECTED')&&t.includes('LONGSPRING'))
+ assert.ok(!t.some(s=>s.startsWith('$')),'no prices or cash in loadout picker')
+ assert.ok(t.includes('K.O.!')&&t.includes('RIVET')&&t.includes('CLAPPER')&&t.includes('3'))
+})
+test('DE: no shop while dead',()=>{
+ assert.ok(!run(V(v=>{v.buy=sampleBuy();v.me.alive=false;v.me.hp=0})).texts.includes('BOLT SHOP'))
+})
+test('minimap: bomb sites only in DE',()=>{
+ assert.ok(run(sampleView()).texts.includes('A'))
+ assert.ok(!run(V(v=>{v.mode='dm';v.bomb=null})).texts.includes('A'))
+})

@@ -66,7 +66,7 @@ test('DM: streak rewards, respawn, killstreak payloads and match end',()=>simula
  for(let i=0;i<60*3.2;i++)tick(DT)
  assert.ok(me.alive,'respawned after 3 s');assert.equal(me.weapons.primary,'ratchet')
  me.kills=29;const z=players[5];z.shield=0;hurt(z,999,me,'ratchet')
- assert.equal(state,'end');assert.equal(els.headline.textContent,'VICTORY')
+ assert.equal(state,'end');assert.equal(endView.scoreboard.title,'VICTORY');assert.equal(els.endbar.hidden,false)
 `))
 
 test('DM: bots fight on their own and the match always produces a winner',()=>simulate(`
@@ -86,7 +86,7 @@ test('TDM: team kills count, 50 ends the match, spawns stay on their side',()=>s
  for(let i=0;i<49;i++){const q=players[5+i%5];q.shield=0;if(!q.alive)spawn(q,spawnPoint(q));q.shield=0;hurt(q,999,players[i%5],'buzzer')}
  assert.equal(scores[0],49);assert.equal(state,'play');draw(0,.016);assert.ok(bad.length===0,bad.join())
  const q=players[9];spawn(q,spawnPoint(q));q.shield=0;hurt(q,999,me,'ratchet')
- assert.equal(scores[0],50);assert.equal(state,'end');assert.equal(els.headline.textContent,'VICTORY')
+ assert.equal(scores[0],50);assert.equal(state,'end');assert.equal(endView.scoreboard.title,'VICTORY');assert.equal(els.endbar.hidden,false)
 `))
 
 test('DE: purchase, automatic rounds, side swap after round 6, first to 7',()=>simulate(`
@@ -332,7 +332,7 @@ test('far explosions do not shake the camera, gunfire is placed at the shooter\'
 
 test('DM: a tie at the bell is a draw; Ctrl is not crouch; pause suspends audio',()=>simulate(`
  start();${FREEZE}
- for(const p of players)p.kills=4;me.kills=4;clock=0;tick(DT);assert.equal(els.headline.textContent,'DRAW')
+ for(const p of players)p.kills=4;me.kills=4;clock=0;tick(DT);assert.equal(endView.scoreboard.title,'DRAW')
  start();${FREEZE}
  window.onkeydown({code:'ControlLeft'});tick(DT);assert.equal(me.input.crouch,false)
  let s=0;audio={resume(){},suspend(){s++}};pause();assert.equal(state,'pause');assert.equal(s,1)

@@ -93,6 +93,7 @@ export function drawHud(ctx,w,h,view){
  if(!view||!view.me||!(w>0&&h>0))return
  c=ctx;S=clamp(Math.min(w/1280,h/720),.6,2.5)
  c.save()
+ if(view.end){scoreboard(w,h,view);return c.restore()}
  const v=view,me=v.me,alive=me.alive!==false&&num(me.hp)>0
  const scoped=alive&&v.crosshair?.scoped
  if(scoped)scope(w,h,v)
@@ -421,10 +422,12 @@ function scoreboard(w,h,v){
  const rows=v.scoreboard.rows||[],de=v.mode==='de',teams=v.mode==='dm'?[null]:[0,1]
  const cols=de?[['K',0],['D',0],['K/D',0],['$',0]]:[['K',0],['D',0],['K/D',0]],rw=Math.min(620*S,w-40*S),rh=26*S
  const groups=teams.map(t=>rows.filter(r=>t==null||r.team===t).sort((a,b)=>num(b.kills)-num(a.kills)||num(a.deaths)-num(b.deaths)))
- const ph=60*S+groups.reduce((n,g)=>n+(g.length+1)*rh+10*S,0),x=(w-rw)/2
+ const foot=num(v.scoreboard.foot)*S,ph=60*S+groups.reduce((n,g)=>n+(g.length+1)*rh+10*S,0)+foot,x=(w-rw)/2
  let y=Math.max(10*S,(h-ph)/2)
  caption(x,y,rw,ph,'#22283a',.03,false)
  text(v.scoreboard.title||(v.mode==='dm'?'FREE-FOR-ALL':v.mode==='tdm'?'TEAM KNOCKOUT':'DEFUSAL'),x+20*S,y+28*S,22,YEL,'left')
+ if(v.scoreboard.sub)text(String(v.scoreboard.sub),x+rw-20*S,y+28*S,13,PAPER,'right')
+ v.scoreboard.rect={x,y,w:rw,h:ph,foot}
  y+=52*S
  const cx=i=>x+rw*(.52+i*.12)
  groups.forEach((g,gi)=>{

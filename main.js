@@ -144,7 +144,7 @@ function start(){
  initAudio()
  audio?.resume?.()
  mapId=$('map').value||mapId;skill=$('skill').value||skill;seed=String($('seed').value||seed)
- $('art').hidden=$('menu').hidden=$('pause').hidden=true
+ $('art').hidden=$('menu').hidden=$('pause').hidden=$('endbar').hidden=true
  const graph=mapId==='random'?fromGrid(seed,mode!=='dm'):maps.find(m=>m.id===mapId).graph
  level=compile(graph)
  const old=[levelGroup,vm?.group,...players.map(p=>p.model.g),...[...nades,...traps].map(o=>o.mesh)]
@@ -221,13 +221,10 @@ function finish(title){
  ambience?.set(0,1.5)
  if(title!=='DRAW')sound(won?'cheer':'roundLose')
  sound('bell')
- $('pause').hidden=false;$('headline').textContent=title;$('resume').textContent='Rematch'
- // The standings live in the result card; the canvas HUD is hidden at the end so nothing sits under it.
- const rank=[...players].sort((a,b)=>b.kills-a.kills||a.deaths-b.deaths),team=p=>mode==='dm'?'':p.team?' (Red)':' (Blue)'
- const rows=rank.slice(0,5).map((p,i)=>(i+1)+'.  '+(p===me?'★ ':'')+p.name+team(p)+'  '+p.kills+' / '+p.deaths)
- if(!rank.slice(0,5).includes(me))rows.push(rank.indexOf(me)+1+'.  ★ YOU'+team(me)+'  '+me.kills+' / '+me.deaths)
- $('stats').textContent=(mode==='dm'?'':'Blue '+scores[0]+'  —  '+scores[1]+' Red\n')+rows.join('\n')+
-  '\nYour best streak  ·  '+me.best
+ // The result is the Tab scoreboard, titled with the outcome; Rematch / Main menu sit along its bottom edge.
+ const sb=scoreRows()
+ endView={me:{alive:true,hp:100},mode,end:true,scoreboard:{title,sub:(mode==='dm'?'':'BLUE '+scores[0]+' – '+scores[1]+' RED  ·  ')+'BEST STREAK '+me.best,rows:sb,foot:64}}
+ $('endbar').hidden=false
 }
 function checkGoals(){
  if(state!=='play')return
@@ -535,6 +532,9 @@ function spots(v,q){
  const d=dist3(q,v),a=Math.atan2(q.x-v.x,v.z-q.z)-v.yaw,off=Math.abs(Math.atan2(Math.sin(a),Math.cos(a)))
  return d<70&&(off<1.05||d<4)&&level.clear(v,q)&&!smoked(v,q)
 }
+const scoreRows=()=>players.map(p=>({name:p.name,team:p.team,color:p.color,kills:p.kills,deaths:p.deaths,
+ ...(mode==='de'&&{cash:p.cash}),alive:p.alive,me:p===me,bomb:p.hasBomb&&me.team===attack,kit:p.kit}))
+let endView=null
 function hudView(t){
  const id=weaponId(me)||'glove',w=WEAPONS[id],a=me.ammo[id],nade=w.slot==='nade',B=bomb
  // Same intel as the bots: in front of me or a living teammate, in range, in clear view and not behind talc.
@@ -576,8 +576,7 @@ function hudView(t){
   callout:level.callout(watch.x,watch.y,watch.z),
   streak:mode==='de'?null:{count:streakStep(me.streak),rewards:STREAKS.map(s=>({at:s.at,name:s.name,key:s.key,ready:me.rewards.includes(s.at),active:s.at===3&&radar>0}))},
   map:level,dots,mapRange:24,
-  scoreboard:keys.Tab?{title:(level.name+' · '+mode).toUpperCase(),rows:players.map(p=>({name:p.name,team:p.team,color:p.color,kills:p.kills,deaths:p.deaths,
-   ...(mode==='de'&&{cash:p.cash}),alive:p.alive,me:p===me,bomb:p.hasBomb&&me.team===attack,kit:p.kit}))}:null,
+  scoreboard:keys.Tab?{title:(level.name+' · '+mode).toUpperCase(),rows:scoreRows()}:null,
   buy:shopOpen()?{time:mode==='de'?world.buyTime:Math.max(0,RESPAWN-me.dead),items:(mode==='de'?SHOP:LOADOUTS).map((id,i)=>({key:String(i+1),
    name:WEAPONS[id]?.name||GEAR[id].name,price:mode==='de'?WEAPONS[id]?.price??GEAR[id].price:0,kind:KIND[id],
    owned:mode==='de'?me.weapons.primary===id||me.weapons.nades.includes(id)||id==='armor'&&me.armor>=100||id==='kit'&&me.kit:me.loadout===id}))
@@ -648,7 +647,10 @@ function scene3d(t,dt){
  // just under the crosshair instead of covering the target (both from the Astra screenshot review).
  vm.group.position.set(.03*(1-aimT),-.03-.025*aimT,-.11-.16*aimT)
  renderer.render(scene,cam)
- if(state!=='end')drawHud(ctx,w,h,hudView(t))
+ if(state!=='end')return drawHud(ctx,w,h,hudView(t))
+ drawHud(ctx,w,h,endView)
+ const r=endView.scoreboard.rect
+ if(r)Object.assign($('endbar').style,{left:r.x+'px',top:r.y+r.h-r.foot+'px',width:r.w+'px',height:r.foot-14+'px'})
 }
 function resize(){
  const w=innerWidth,h=innerHeight
@@ -684,10 +686,11 @@ function pause(){
   (mode==='de'?'E Interact (plant / defuse)  ·  B Buy menu (1–9)':'Z Radar  ·  X Jack trap  ·  V Mega glove  ·  1–4 while K.O. pick loadout')
 }
 $('play').onclick=start
-$('home').onclick=()=>{
- state='menu';ambience?.stop();ambience=null
+$('home').onclick=$('endhome').onclick=()=>{
+ $('endbar').hidden=true;state='menu';ambience?.stop();ambience=null
  $('menu').hidden=false;$('pause').hidden=true;$('art').hidden=false
 }
+$('rematch').onclick=start
 $('resume').onclick=()=>{
  if(state==='end')return start()
  state='play';$('pause').hidden=true;audio?.resume?.();lock()
@@ -759,7 +762,7 @@ window.onkeydown=e=>{
 window.onkeyup=e=>keys[e.code]=false
 // ?debug in the URL exposes live state for browser checks (screenshots, teleporting the camera); off by default.
 if(/[?&]debug\b/.test(globalThis.location?.search??""))window.KD={get me(){return me},get level(){return level},get players(){return players},
- get mode(){return mode},set mode(m){mode=m},get state(){return state},set state(s){state=s},cam,renderer,scene,mouse,keys:()=>keys,get vm(){return vm}}
+ get mode(){return mode},set mode(m){mode=m},get state(){return state},set state(s){state=s},cam,renderer,scene,mouse,keys:()=>keys,get vm(){return vm},finish}
 let last=performance.now(),acc=0
 function loop(now){
  const dt=Math.min(.1,(now-last)/1000);last=now

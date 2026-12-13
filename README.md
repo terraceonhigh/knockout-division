@@ -7,14 +7,14 @@ Wind-up robot boxers shoot it out in comic-book toy scenes. Open **Knockout.html
 - **Brawl (DM)**: free-for-all against nine bots. First to 30 knockouts, or the leader after eight minutes (a tie at the bell is a draw). You fight in red; every bot has its own colour.
 - **Team KO (TDM)**: 5 v 5, blue against red. The first team to 50 knockouts wins, or the leader after ten minutes.
 - **Defusal (DE)**: 5 v 5 with a real bomb, first to 7 rounds. Your team attacks for rounds 1–6, then the sides swap. Each round has a 10-second buy phase and 1:45 of play.
-  - One attacker carries the bomb. If the carrier is knocked out, the bomb drops where they fell, and any attacker can walk over it to pick it up. Press G to drop it yourself.
+  - One attacker carries the bomb. If the carrier is knocked out, the bomb drops where they fell, and any attacker can walk over it to pick it up. Press H to drop it yourself.
   - Hold E inside site A or B for 3.2 seconds to plant. The fuse runs 40 seconds and beeps faster as it gets close. The explosion knocks out everyone nearby.
   - Defenders hold E at the bomb for 7 seconds to defuse, or 3.5 seconds with a kit. Releasing E resets the progress.
   - Economy: everyone starts with $800. The economy is brutal: a round win pays $2,400 and a loss $800, but anyone still standing on the losing side gets nothing, so saving costs you. A plant adds $300 for the attackers. Each knockout pays half the weapon's listed reward. Cash caps at $9,000 and resets at the side swap.
 
 - **Fort Flags (DOM)**: 5 v 5 over three pillow forts, A on your half, B in mid and C on theirs. Stand inside a fort's ring to take it: four seconds alone, faster with teammates (up to twice as fast with three). An enemy fort has to be neutralised first, so it takes twice as long. While both teams stand in the ring, it stays frozen. Each fort you hold scores a point every 2 seconds. The first team to 100 wins, or the leader after eight minutes. The flag rises in the holder's colour, and the ring on the floor blinks in the colour of whoever is taking it.
 - **Band Hill (KOTH)**: the hill is the toy soldiers' marching band. For this mode the band leaves its parade room and marches a loop through mid. The ring around the drum major (5 m) is the hill, so it keeps moving. Stand in it with no enemy inside and your team scores a point a second; if both teams are inside, nobody scores. The band can't be hurt or blocked, and it keeps playing its tunes. The ring on the floor takes the holder's colour and flashes yellow while contested. The first team to 100 wins, or the leader after eight minutes.
-- **Steal the Teddy (CTF)**: each team's teddy bear sits on its stand in the middle of its spawn room. Touch theirs to grab it, carry it home, and touch your own stand while your teddy is there to score. A carrier runs at 85% speed. Press G to drop it. Knock out the carrier and the teddy falls where they fell; touch your own dropped teddy to send it home, or it goes home on its own after 20 seconds. First to 3 captures wins, or the leader after ten minutes.
+- **Steal the Teddy (CTF)**: each team's teddy bear sits on its stand in the middle of its spawn room. Touch theirs to grab it, carry it home, and touch your own stand while your teddy is there to score. A carrier runs at 85% speed. Press H to drop it. Knock out the carrier and the teddy falls where they fell; touch your own dropped teddy to send it home, or it goes home on its own after 20 seconds. First to 3 captures wins, or the leader after ten minutes.
 
 The objective modes use the TDM spawns, respawns and scoreboard. Kills don't score in them, but killstreaks still work. Markers on screen point to each fort, the band or the teddies, with their distance, and the minimap shows them too. The bots play the objective: they split between guarding and taking forts, gather before pushing into a band the other team holds, and raid for the teddy together while one or two guard the stand. Escorts follow the carrier, and hunters chase whoever has your teddy.
 
@@ -41,10 +41,10 @@ While you are knocked out in any mode but DE, press 1–4 to pick your next prim
 | Crouch | Shift (or C) |
 | Fire, aim down sights | Left click, right click |
 | Reload | R |
-| Primary, pistol, nade, last weapon | 1, 2, 3, Q, or the mouse wheel |
+| Primary, pistol, last weapon | 1, 2, Q, or the mouse wheel |
 | Punch (glove uppercut, from any weapon) | Middle click or T |
-| Throw a nade | Select it with 3, then click |
-| Plant or defuse, drop the bomb or the teddy | E, G |
+| Throw your nade (you carry one at a time) | G |
+| Plant or defuse, drop the bomb or the teddy | E, H |
 | Buy menu (DE buy phase) | B to toggle, then 1–9 |
 | Scores, sound, pause | Tab, M, Esc |
 

@@ -37,7 +37,8 @@ const STREAKS=[{at:3,name:'PAPER PLANE',key:'Z'},{at:5,name:'JACK TRAP',key:'X'}
 // Streaks loop once you top out: K.O. 8 counts as 1 again, so 10 earns the first reward again, 12 the second, 14 the third.
 const streakStep=n=>n>0?(n-1)%STREAKS.at(-1).at+1:0
 const EXTRA={jack:'Jack Trap',mega:'Mega Glove',bomb:'Bomb'}
-const SLOTS=['primary','pistol','nade']
+// Nades have no slot: G throws the one you carry (one at a time).
+const SLOTS=['primary','pistol']
 const clamp=(x,l,h)=>Math.max(l,Math.min(h,x)),dist3=(a,b)=>Math.hypot(a.x-b.x,(a.y??0)-(b.y??0),a.z-b.z)
 const seeded=s=>()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}
 
@@ -122,7 +123,7 @@ function spawnPoint(p){
  return best.map(e=>[byPath(e),e[1]]).sort((a,b)=>b[0]-a[0])[0][1]
 }
 function equip(p,slot){
- if(!slot||slot===p.slot||slot==='primary'&&!p.weapons.primary||slot==='nade'&&!p.weapons.nades.length)return false
+ if(!SLOTS.includes(slot)||slot===p.slot||slot==='primary'&&!p.weapons.primary)return false
  p.lastSlot=p.slot;p.slot=slot;p.reload=0;p.cycle=0;p.cd=Math.max(p.cd,.3)
  if(p===watch)sound('swap')
  return true
@@ -344,7 +345,7 @@ function objEvent(e){
   if(e.team!=null&&!e.contested)sound(ours?'safe':'armed',null,{gain:.5})
  }else if(e.type==='take'){
   const mine=e.teddy.team===me.team
-  say(e.p===me?'YOU HAVE THEIR TEDDY':mine?'OUR TEDDY IS TAKEN':'WE HAVE THEIR TEDDY',e.p===me?'BRING IT HOME · G TO DROP':mine?'K.O. '+e.p.name.toUpperCase()+' TO GET IT BACK':'',tc(e.p.team),1.8)
+  say(e.p===me?'YOU HAVE THEIR TEDDY':mine?'OUR TEDDY IS TAKEN':'WE HAVE THEIR TEDDY',e.p===me?'BRING IT HOME · H TO DROP':mine?'K.O. '+e.p.name.toUpperCase()+' TO GET IT BACK':'',tc(e.p.team),1.8)
   sound('bombPickup',e.p,{range:20});if(e.p!==me)sound(mine?'armed':'safe',null,{gain:.6})
  }else if(e.type==='drop'){
   if(!e.teddy)return
@@ -402,7 +403,7 @@ function shoot(p,r=fire(p,level,players,rng)){
  if(world.now>=OPENING)p.shield=0
  const w=WEAPONS[r.weapon],feet={x:p.x,y:p.y,z:p.z}
  // spatial() and world.heard take feet y, like every other source.
- sound(r.sound,p===watch?null:feet,{range:w.melee?14:w.range>80?90:60,gain:p===watch?.8:1})
+ sound(r.sound,p===watch?null:feet,{range:w.melee?14:w.range>80?90:60,gain:(p===watch?.8:1)*(w.melee?1:1.25)})
  hear(feet,r.sound,p);toys?.event('shot',feet)
  // cast() shares the end point object between a tracer and its impact/hit, so that tells where a dart lands.
  // No dart on the watched robot: it would sit in the camera.
@@ -427,7 +428,6 @@ function toss(p,kind){
  const n=throwNade(p,kind,level)
  n.mesh=makeGun(T,kind,p.color).group.clone();n.mesh.scale.setScalar(1.8);scene.add(n.mesh)
  nades.push(n);sound('nadePin',p,{range:10})
- if(p.slot==='nade'&&!p.weapons.nades.length)equip(p,p.weapons.primary?'primary':'pistol')
  return n
 }
 function nadeTick(dt){
@@ -449,7 +449,7 @@ function buy(p,id){
  const w=WEAPONS[id],price=w?w.price:GEAR[id]?.price
  if(mode!=='de'||phase!=='buy'||!p.alive||price==null||p.cash<price)return false
  if(w?.slot==='primary'){if(p.weapons.primary===id||p.bot&&p.weapons.primary)return false;give(p,id)}
- else if(w?.slot==='nade'){if(p.weapons.nades.includes(id)||p.weapons.nades.length>=3)return false;p.weapons.nades.push(id)}
+ else if(w?.slot==='nade'){if(p.weapons.nades.length>=1)return false;p.weapons.nades.push(id)}
  else if(id==='armor'){if(p.armor>=100)return false;p.armor=100}
  else if(id==='kit'){if(p.kit||p.team===attack)return false;p.kit=true}
  else return false
@@ -511,9 +511,6 @@ function playerInput(dt){
   fire:live&&(mouse.fire||!!keys.KeyF),punch:live&&(mouse.punch||!!keys.KeyT),aim:live&&mouse.aim,use:!!keys.KeyE,reload:!!keys.KeyR,yaw:me.yaw,pitch:me.pitch,throw:false})
  aimT+=((me.input.aim&&!me.reload&&!(me.punchT>0)&&me.slot!=='nade'?1:0)-aimT)*Math.min(1,dt*14)
  me.aimT=aimT
- // Nades go on a fresh press of fire.
- if(me.slot==='nade'&&me.input.fire&&!me.throwHeld&&me.cd<=0){toss(me,me.weapons.nades[0]);me.cd=.6}
- me.throwHeld=me.input.fire
 }
 function tick(dt){
  world.now+=dt
@@ -560,7 +557,7 @@ function tick(dt){
   }
   // Quick punch first: it holds the gun for the swing, so one tick never does both.
   if(p.input.punch)shoot(p,punch(p,level,players,rng))
-  if(p.input.fire&&p.slot!=='nade')shoot(p)
+  if(p.input.fire)shoot(p)
  }
  nadeTick(dt);trapTick(dt)
  if(mode==='de'){
@@ -665,7 +662,7 @@ function hudView(t){
   else if(me.hasBomb&&siteAt(me)&&!me.progress)prompt='HOLD E TO PLANT'
   else if(me.team!==attack&&B.state==='planted'&&dist3(me,B)<1.6&&!me.progress)prompt='HOLD E TO DEFUSE'
  }
- if(mode==='teddy'&&me.alive&&me.teddy!=null)prompt=obj.teddies[me.team].state==='home'?'BRING IT HOME · G TO DROP':'GET OUR TEDDY BACK TO SCORE'
+ if(mode==='teddy'&&me.alive&&me.teddy!=null)prompt=obj.teddies[me.team].state==='home'?'BRING IT HOME · H TO DROP':'GET OUR TEDDY BACK TO SCORE'
  return {t,mode,obj:objView(),
   me:{name:me.name,team:me.team,color:me.color,hp:me.hp,armor:me.armor,alive:me.alive,cash:me.cash,kit:me.kit,hasBomb:me.hasBomb,
    x:me.x,y:me.y,z:me.z,yaw:me.yaw,slot:me.slot,nades:[...me.weapons.nades],
@@ -800,10 +797,10 @@ function pause(){
  state='pause';document.exitPointerLock?.();audio?.suspend?.()
  keys={};mouse.fire=mouse.aim=mouse.punch=false
  $('pause').hidden=false;$('headline').textContent='PAUSED';$('resume').textContent='Resume'
- $('stats').textContent='WASD Move  ·  Shift / C Crouch  ·  Space Jump\nLeft Fire  ·  Right Aim  ·  Middle / T Punch  ·  R Reload  ·  1 Primary  2 Pistol  3 Nade  Q Last\nTab Scores  ·  M Sound  ·  Esc Pause\n'+
-  (mode==='de'?'E Plant / defuse  ·  G Drop bomb  ·  B Buy menu (1–9)':'Z Paper plane  ·  X Jack trap  ·  V Mega glove  ·  1–4 while K.O. pick loadout')+
+ $('stats').textContent='WASD Move  ·  Shift / C Crouch  ·  Space Jump\nLeft Fire  ·  Right Aim  ·  Middle / T Punch  ·  R Reload  ·  1 Primary  2 Pistol  Q Last  ·  G Throw nade\nTab Scores  ·  M Sound  ·  Esc Pause\n'+
+  (mode==='de'?'E Plant / defuse  ·  H Drop bomb  ·  B Buy menu (1–9)':'Z Paper plane  ·  X Jack trap  ·  V Mega glove  ·  1–4 while K.O. pick loadout')+
   ({flags:'\nStand in a pillow fort to take it  ·  each fort held scores',hill:'\nStand in the ring around the marching band  ·  alone, you score',
-   teddy:'\nTouch their teddy to grab it  ·  bring it to your stand while yours is home  ·  G Drop teddy'}[mode]||'')
+   teddy:'\nTouch their teddy to grab it  ·  bring it to your stand while yours is home  ·  H Drop teddy'}[mode]||'')
 }
 $('play').onclick=start
 $('home').onclick=()=>{
@@ -875,8 +872,9 @@ window.onkeydown=e=>{
  if(digit)equip(me,SLOTS[digit-1])
  if(k==='KeyQ')equip(me,me.lastSlot)
  if(k==='KeyB'&&mode==='de'&&phase==='buy')buyOpen=!buyOpen
- if(k==='KeyG'&&mode==='de')dropBomb(me,true)
- if(k==='KeyG'&&me.teddy!=null){const T0=obj.drop(me,true);objEvent({type:'drop',teddy:T0,p:me})}
+ if(k==='KeyG'&&me.weapons.nades.length&&me.cd<=0&&!(me.punchT>0)){toss(me,me.weapons.nades[0]);me.cd=.6}
+ if(k==='KeyH'&&mode==='de')dropBomb(me,true)
+ if(k==='KeyH'&&me.teddy!=null){const T0=obj.drop(me,true);objEvent({type:'drop',teddy:T0,p:me})}
  const streak={KeyZ:3,KeyX:5,KeyV:7}[k]
  if(streak)deploy(streak)
 }

@@ -198,7 +198,9 @@ test('a quick punch (middle click) from the pistol hits, never fires the gun, an
  window.onmouseup({button:1})
  for(let n=0;n<40;n++)tick(DT)
  assert.equal(me.punchT,0);draw(0,.016);assert.equal(vm.weapon,'popper','back to the pistol')
- me.weapons.nades=['firecracker'];window.onkeydown({code:'Digit3'});assert.equal(me.slot,'nade','3 is the nade now')
+ me.weapons.nades=['firecracker'];window.onkeydown({code:'Digit3'});assert.equal(me.slot,'pistol','3 does nothing: no nade slot')
+ me.cd=0;window.onkeydown({code:'KeyG'});window.onkeyup({code:'KeyG'})
+ assert.deepEqual(me.weapons.nades,[],'G throws the nade');assert.equal(nades.length,1);assert.equal(me.slot,'pistol','without switching weapons')
 `))
 
 test('Ratchet needs fresh presses and plays each cycle cue once',()=>simulate(`
@@ -405,15 +407,15 @@ test('band hill: the band marches the hill loop, its drum major is the hill',()=
  assert.ok(bad.length===0,bad.join())
 `))
 
-test('steal the teddy: grab, G drops it, K.O. drops it, score at your stand',()=>simulate(`
+test('steal the teddy: grab, H drops it, K.O. drops it, score at your stand',()=>simulate(`
  els.teddy.onclick();start();${FREEZE}${SOLO}
  ${RECORD}
  const [mine,theirs]=obj.teddies
  Object.assign(me,{x:theirs.x,y:theirs.y,z:theirs.z});tick(DT)
  assert.equal(me.teddy,1);assert.equal(theirs.state,'carried');assert.equal(banner.text,'YOU HAVE THEIR TEDDY');assert.ok(heard.includes('bombPickup'))
- assert.equal(hudView(0).prompt,'BRING IT HOME · G TO DROP')
+ assert.equal(hudView(0).prompt,'BRING IT HOME · H TO DROP')
  keys.KeyW=true;playerInput(DT);tick(DT);assert.ok(Math.abs(Math.hypot(me.input.move.x,me.input.move.z)-.85)<1e-6,'carriers run slower');keys.KeyW=false
- window.onkeydown({code:'KeyG'});assert.equal(me.teddy,null);assert.equal(theirs.state,'dropped')
+ window.onkeydown({code:'KeyH'});assert.equal(me.teddy,null);assert.equal(theirs.state,'dropped')
  for(let i=0;i<60*1.3;i++)tick(DT)
  Object.assign(me,{x:theirs.x,y:theirs.y,z:theirs.z});tick(DT);assert.equal(me.teddy,1)
  me.shield=0;hurt(me,999,players[6],'buzzer');assert.equal(theirs.state,'dropped');assert.equal(banner.text,'THEIR TEDDY DROPPED')

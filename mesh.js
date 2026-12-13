@@ -439,8 +439,10 @@ export function buildLevel(T,level,theme='toybox'){
  function roof(b,deco){
   const X=along(b),L=X?b.x1-b.x0:b.z1-b.z0,W=X?b.z1-b.z0:b.x1-b.x0,cx=(b.x0+b.x1)/2,cz=(b.z0+b.z1)/2
   const canvas=deco.roof==='canvas',rise=Math.min(2.6,W*.35),e=canvas?.25:.45,acc=deco.accent??(canvas?0xf2ead2:0xe0577a)
-  box(canvas?0xe9dcb8:0xfff3dc,b,{line:.02})
   const n=canvas?Math.max(2,Math.round(L/1.6)):1,s=(L+2*e)/n
+  // the tent's slab is striped too, so its underside reads as canvas from inside
+  if(canvas)slices(b,n,(c,j)=>box(j%2?acc:0x4f9a5a,c,{line:.015}))
+  else box(0xfff3dc,b,{line:.02})
   for(let j=0;j<n;j++){
    const u=-L/2-e+s*(j+.5),c=canvas?(j%2?acc:0x4f9a5a):acc
    for(const side of [-1,1]){

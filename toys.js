@@ -232,11 +232,12 @@ export function path(points,closed=true){
  }}
 }
 // Every toy (and band member) of a map as plain data: kind, position, facing, options. Band members start along the route.
-export function layout(mapId){
- const P=PLACES[mapId]
- if(!P)return []
- const list=P.toys.map(([kind,x,z,yaw,o={}])=>({kind,x,z,yaw,o}))
- if(P.band)BAND.forEach((kind,i)=>list.push({kind,x:P.band[0][0],z:P.band[0][1],yaw:0,o:{band:i}}))
+// `band` (a route) replaces the map's parade loop, or gives a band to a map without toys (Band Hill).
+export function layout(mapId,band=null){
+ const P=PLACES[mapId],route=band||P?.band
+ if(!P&&!band)return []
+ const list=(P?.toys||[]).map(([kind,x,z,yaw,o={}])=>({kind,x,z,yaw,o}))
+ if(route)BAND.forEach((kind,i)=>list.push({kind,x:route[0][0],z:route[0][1],yaw:0,o:{band:i}}))
  return list
 }
 
@@ -248,14 +249,16 @@ function shape(T,name){
  return c.get(name)
 }
 
-// createToys(T, level, mapId, {sound(name, at)}) -> {group, update(dt, beat), event(kind, at), hit(a, b), reset(), bandAt, toys}
+// createToys(T, level, mapId, {sound(name, at), band, drive}) -> {group, update(dt, beat), event(kind, at), hit(a, b), reset(), bandAt, toys}
 // or null when the map has no toys (the random arena). beat: the band's music clock in beats, or null.
-export function createToys(T,level,mapId,{sound=()=>{}}={}){
- const list=layout(mapId)
+// band: a route replacing the parade loop; drive: () => distance along it, so the game (Band Hill) moves the band
+// itself: then the band never stops to watch and can't be knocked over.
+export function createToys(T,level,mapId,{sound=()=>{},band:bandRoute=null,drive=null}={}){
+ const list=layout(mapId,bandRoute)
  if(!list.length)return null
  const group=new T.Group();group.name='toys'
  const floor=(x,z,y=0)=>{const g=level.groundAt(x,z,y+.3,.05);return g>-1e3?g:y}
- const P=PLACES[mapId],route=P.band&&path(P.band),bandY=route?floor(P.band[0][0],P.band[0][1]):0
+ const BR=bandRoute||PLACES[mapId]?.band,route=BR&&path(BR),bandY=route?floor(BR[0][0],BR[0][1]):0
  // Instance slots per shape.
  const counts=new Map()
  for(const t of list)for(const [,s] of KINDS[t.kind].parts)counts.set(s,(counts.get(s)||0)+1)
@@ -302,7 +305,7 @@ export function createToys(T,level,mapId,{sound=()=>{}}={}){
  function hit(a,b){
   let n=0
   for(const t of toys){
-   if(t.state==='down')continue
+   if(t.state==='down'||drive&&t.o.band!=null)continue
    const r=t.K.h*t.s*.45,cx=t.x,cy=t.y+t.K.h*t.s*.5,cz=t.z
    const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,L=dx*dx+dy*dy+dz*dz||1
    const k=clamp(((cx-a.x)*dx+(cy-a.y)*dy+(cz-a.z)*dz)/L,0,1)
@@ -453,8 +456,8 @@ export function createToys(T,level,mapId,{sound=()=>{}}={}){
   if(beat==null){beat0+=dt*116/60;beat=beat0}else beat0=beat
   // The band marks time on the spot while any member watches or picks itself up.
   if(route){
-   const stop=band.some(t=>t.state!=='idle')
-   bandV=mixv(bandV,stop?0:.9,min(1,dt*2));bandS+=bandV*dt
+   const stop=!drive&&band.some(t=>t.state!=='idle')
+   bandV=mixv(bandV,stop?0:.9,min(1,dt*2));bandS=drive?drive():bandS+bandV*dt
    band.forEach((t,i)=>{
     const row=i?Math.ceil(i/2):0,side=i?(i%2?.45:-.45):0
     route.at(bandS-row*1.3,at)

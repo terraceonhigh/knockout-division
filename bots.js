@@ -224,6 +224,123 @@ export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
   sq.orders.clear()
   if(geo)(t===world.attack?attack:defend)(sq,bots,world)
   else if(mode==='tdm')groups(sq,bots,world)
+  else if(world.obj&&OBJ[world.obj.mode])OBJ[world.obj.mode](sq,bots,world,world.obj)
+ }
+
+ // ---- objective modes (modes.js state in world.obj: public intel, like a HUD marker) ----
+ // Roles are re-dealt every second (nearest robot first); goals follow the objective every tick. Robots outside
+ // the zone they were sent to run in shooting (retreat: keep moving), inside it they hold on a leash.
+ const deal=(sq,world,bots)=>{const pl=sq.plan||={t:-99,roles:new Map()};const due=world.now-pl.t>1||bots.some(p=>!pl.roles.has(p.id));if(due)pl.t=world.now;return {pl,due}}
+ const nearest=(pool,at,n)=>{pool.sort((a,b)=>d3(a,at)-d3(b,at));return pool.splice(0,Math.max(0,n))}
+ const ring=(c,n=6,r=2)=>{
+  const out=[]
+  for(let k=0;k<n;k++){const a=k*TAU/n,q=spot({x:c.x+Math.cos(a)*r,y:c.y,z:c.z+Math.sin(a)*r},q=>d2(q,c)<r+.8&&Math.abs(q.y-c.y)<.3,1.5);if(q)out.push(q)}
+  return out.length?out:[{x:c.x,y:c.y,z:c.z}]
+ }
+ // Where trouble comes from: the first waypoint from a point toward the other team's base.
+ const baseOf=t=>{const a=level.areas.find(a=>a.tag==='spawn'+t);return a?center(a):level.spawnPoints(t)[0]}
+ const facingOut=(c,t)=>{const w=level.route(c,baseOf(1-t));return {x:w.x,y:(w.y??c.y)+1.4,z:w.z}}
+ const zoneOrder=(p,goal,c,r,look,push=30)=>{
+  const inside=d2(p,c)<r-.5&&Math.abs(p.y-c.y)<1.5
+  return {goal,look,hold:inside,hurry:true,retreat:!inside&&d2(p,c)<push}
+ }
+ const fortGeo=new Map()
+ const OBJ={
+  // Fort Flags: guard what we own (one each, two if it is under attack), everyone else takes the nearest fort we
+  // don't own, together; with four or more attackers and two forts to take, two go for the second.
+  flags(sq,bots,world,O){
+   const t=sq.t,{pl,due}=deal(sq,world,bots)
+   const F=O.forts.map((f,i)=>{
+    let g=fortGeo.get(f.name+t)
+    if(!g)fortGeo.set(f.name+t,g={spots:ring(f),look:facingOut(f,t),d:level.pathLength(baseOf(t),f)})
+    return {f,i,...g}
+   })
+   if(due){
+    pl.roles.clear()
+    const pool=[...bots],mine=F.filter(o=>o.f.owner===t),todo=F.filter(o=>o.f.owner!==t).sort((a,b)=>a.d-b.d)
+    const cap=todo.length?Math.max(1,Math.floor(bots.length/2)):bots.length
+    let g=0
+    for(const o of [...mine].sort((a,b)=>b.f.count[1-t]-a.f.count[1-t])){
+     const n=Math.min(cap-g,o.f.count[1-t]>0||Math.abs(o.f.p)<.99?2:1,todo.length?2:Math.ceil(bots.length/Math.max(1,mine.length)))
+     for(const p of nearest(pool,o.f,n))pl.roles.set(p.id,o.i);g+=n
+    }
+    const split=todo.length>=2&&pool.length>=4?2:0
+    if(split)for(const p of nearest(pool,todo[1].f,split))pl.roles.set(p.id,todo[1].i)
+    for(const p of pool)pl.roles.set(p.id,(todo[0]??F[0]).i)
+   }
+   const seat=new Map()
+   for(const p of bots){
+    const o=F[pl.roles.get(p.id)??0],k=seat.get(o.i)??0;seat.set(o.i,k+1)
+    sq.orders.set(p.id,zoneOrder(p,o.spots[(k+p.id)%o.spots.length],o.f,o.f.r,o.look))
+   }
+  },
+  // Band Hill: everyone meets the band where it will be, then walks with it, spread along its route. When the other
+  // team holds it, nobody trickles in alone: gather ~13 m out on the way in, then push together.
+  hill(sq,bots,world,O){
+   const H=O.hill,look={x:H.x,y:H.y+1.4,z:H.z},now=world.now,pl=sq.plan||={gather:null,push:0,stage:new Map()}
+   if(H.owner===1-sq.t){
+    if(pl.gather==null&&now>pl.push)pl.gather=now
+    if(pl.gather!=null&&(bots.filter(p=>d2(p,H)<20).length>=Math.min(3,bots.length)||now-pl.gather>7)){pl.gather=null;pl.push=now+8}
+   }else pl.gather=null
+   bots.forEach((p,i)=>{
+    const far=d2(p,H)
+    const lead=far>H.r?Math.min(12,far/7):1.2,off=((i%5)-2)*1.3
+    const goal=O.ahead(lead+off/.9)
+    let o=zoneOrder(p,goal,H,H.r,null,Infinity)
+    if(pl.gather!=null&&!o.hold&&far>12){
+     let s=pl.stage.get(p.id)
+     if(!s||now-s.t>1){const q=along(poly(p,H),13);s={t:now,q:spot(q,()=>true,2)||q};pl.stage.set(p.id,s)}
+     o={goal:s.q,look,hold:true,hurry:true}
+    }else if(o.hold){const e=sq.intel.filter(e=>now-e.t<4).sort((a,b)=>d3(a,p)-d3(b,p))[0];o.look=e?{x:e.x,y:e.y+1.2,z:e.z}:facingOut(H,sq.t)}
+    else o.look=look
+    sq.orders.set(p.id,o)
+   })
+  },
+  // Steal the Teddy: the carrier runs home (two escorts), our own teddy gets hunted back when taken or touched home
+  // when dropped, two guard the stand, the rest go for theirs.
+  teddy(sq,bots,world,O){
+   const t=sq.t,M=O.teddies[t],E=O.teddies[1-t],{pl,due}=deal(sq,world,bots)
+   const byId=id=>world.players.find(q=>q.id===id)
+   const mate=world.players.find(q=>q.team===t&&q.alive!==false&&q.teddy===1-t),foe=M.state==='carried'?byId(M.carrier):null
+   pl.guard??=ring(M.home,6,3);pl.look??=facingOut(M.home,t);pl.stage??=new Map();pl.push??=0
+   if(due){
+    pl.roles.clear()
+    const pool=bots.filter(p=>p!==mate)
+    if(foe)for(const p of nearest(pool,foe,3))pl.roles.set(p.id,'hunt')
+    else if(M.state==='dropped')for(const p of nearest(pool,M,2))pl.roles.set(p.id,'fetch')
+    if(mate)for(const p of nearest(pool,mate,Math.min(2,pool.length-1)))pl.roles.set(p.id,'escort')
+    // One guard, two once enemies have been seen near the stand.
+    const threat=sq.intel.some(e=>world.now-e.t<5&&d3(e,M.home)<25)
+    for(const p of nearest(pool,M.home,Math.min(mate||threat?2:1,pool.length-(mate?0:1))))pl.roles.set(p.id,'guard')
+    for(const p of pool)pl.roles.set(p.id,mate?'escort':'steal')
+   }
+   // Raids go in together: the thieves gather ~22 m short of the teddy, then push for 15 s.
+   const thieves=bots.filter(p=>p!==mate&&(pl.roles.get(p.id)??'steal')==='steal')
+   const stageOf=p=>{let s=pl.stage.get(p.id);if(!s||world.now-s.t>1){const q=along(poly(p,E),22);s={t:world.now,q:spot(q,()=>true,2)||q};pl.stage.set(p.id,s)}return s.q}
+   if(E.state==='home'&&world.now>pl.push){
+    pl.gather??=world.now
+    const ready=thieves.filter(p=>d3(p,E)<26||d2(p,stageOf(p))<4).length
+    if(ready>=Math.min(3,thieves.length)||world.now-pl.gather>10){pl.gather=null;pl.push=world.now+15}
+   }else if(E.state!=='home')pl.gather=null
+   let g=0
+   for(const p of bots){
+    const r=p===mate?'carry':pl.roles.get(p.id)??'steal'
+    let o
+    if(r==='carry'){
+     const near=d2(p,M.home)<6
+     o=M.state==='home'||!near?{goal:M.home,hurry:true,retreat:true}:{goal:M.home,look:pl.look,hold:true}
+    }else if(r==='hunt'&&foe)o={goal:{x:foe.x,y:foe.y,z:foe.z},hurry:true,retreat:d3(p,foe)>12}
+    else if(r==='fetch'&&M.state==='dropped')o={goal:{x:M.x,y:M.y,z:M.z},hurry:true,retreat:true}
+    else if((r==='escort'||r==='hunt'||r==='fetch')&&mate){
+     const a=(mate.yaw||0)+Math.PI+(g++%2?-.8:.8),f={x:mate.x+Math.sin(a)*2.5,y:mate.y,z:mate.z-Math.cos(a)*2.5}
+     o={goal:spotNear(f,mate),hurry:d2(p,mate)>4,follow:true}
+    }else if(r==='guard'||r==='hunt'||r==='fetch'){const s=pl.guard[p.id%pl.guard.length];o={goal:s,look:pl.look,hold:true,hurry:true}}
+    else if(E.state==='carried')o={goal:M.home,look:pl.look,hold:true}
+    else if(pl.gather!=null&&d3(p,E)>26){const s=stageOf(p);o={goal:s,look:{x:E.x,y:E.y+1.4,z:E.z},hold:true,hurry:true}}
+    else o={goal:{x:E.x,y:E.y,z:E.z},hurry:true,retreat:d3(p,E)<25}
+    sq.orders.set(p.id,o)
+   }
+  }
  }
 
  // Adaptation, once per round from world.lastWin (the team that won the round just played):

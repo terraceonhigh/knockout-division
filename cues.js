@@ -114,6 +114,8 @@ export const cues={
 
  // Killstreaks.
  radar:[['sine',880,880,.28,.137],['sine',1760,1760,.22,.054,.063],['sine',880,880,.24,.043,.215]],
+ // Paper Plane launch: a crisp paper flick, then the soft air-swish of the throw.
+ fwip:[['noise',5200,3000,.03,.07,0,{q:.4,decay:6}],['noise',900,3400,.24,.11,.02,{q:.7,attack:.05,decay:2.2}],['noise',2600,1100,.2,.05,.12,{q:.9,decay:2.5}],['triangle',520,760,.07,.018,.01,{decay:4}]],
  jack:[['triangle',247,370,.081,.105],['triangle',370,494,.093,.111,.071],['noise',3500,650,.075,.08,.125]],
  whistle:[['sine',1860,288,1.49,.155],['triangle',1895,296,1.47,.054],['noise',3600,510,.64,.068,.85]],
  // Bomb: sub-bass drop, long low rumble, bright crack, then falling debris crackle.

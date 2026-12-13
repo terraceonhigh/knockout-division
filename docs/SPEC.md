@@ -22,7 +22,8 @@ over a lower spawn or corridor, with drop-downs, ramps and stairs between levels
 
 Modes: **DM** (free-for-all, 10 robots, first to 30), **TDM** (5v5, first team to 50),
 **DE** (5v5 defusal, real bomb, first to 7 rounds, swap sides after round 6).
-Killstreaks in DM/TDM (3 radar, 5 jack trap, 7 mega glove). Economy + buy menu in DE.
+Objective modes (rules in modes.js, props in modeprops.js, tests in modes.test.js), 5v5 with TDM spawns: **Fort Flags** (domination, three pillow forts), **Band Hill** (king of the hill on the marching band) and **Steal the Teddy** (capture the flag).
+Killstreaks in DM/TDM and the objective modes (3 paper plane, 5 jack trap, 7 mega glove). Economy + buy menu in DE.
 Movement and audio must FEEL good: responsive acceleration, satisfying jumps/landings/slides, punchy weapon audio,
 positional sound you can actually play by (footsteps through floors are muffled, above/below is readable).
 

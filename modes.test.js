@@ -1,0 +1,201 @@
+// Objective modes: the rules in modes.js, and headless 5v5 bot matches per mode on every map.
+// MODES_DEBUG=1 node --test modes.test.js prints each match.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {compile,fromGrid} from './level.js'
+import {maps} from './maps.js'
+import {step,separate} from './physics.js'
+import {WEAPONS,tickWeapon,fire,punch,absorb,throwNade,stepNade,blastDamage} from './weapons.js'
+import {createAI} from './bots.js'
+import {createMode,fortSpots,hillRoute,routeClear,base,MODES,FORT_R,HILL_R,CAP,RETURN,MARCH} from './modes.js'
+import {path} from './toys.js'
+
+const DEBUG=process.env.MODES_DEBUG
+const rand=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}
+const levels=new Map()
+const lvl=id=>{if(!levels.has(id))levels.set(id,compile(maps.find(m=>m.id===id).graph));return levels.get(id)}
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z),d2=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
+const bot=(id,team,at={x:0,y:0,z:0})=>({id,team,alive:true,...at,teddy:null})
+
+// ---------------- rules ----------------
+test('forts: three per map, on the ground floor, B in mid, A and C about as far from their own bases',()=>{
+ for(const m of maps){
+  const L=lvl(m.id),f=fortSpots(L),y0=Math.min(...L.areas.map(a=>a.y))
+  assert.deepEqual(f.map(o=>o.name),['A','B','C'])
+  for(const o of f){
+   assert.ok(Math.abs(o.y-y0)<.05,`${m.id} ${o.name} on the ground floor`)
+   const a=L.areaAt(o.x,o.y+.5,o.z);assert.ok(a&&!/spawn/.test(a.tag||'')&&a.tdm==null,`${m.id} ${o.name} outside spawn rooms`)
+  }
+  assert.equal(L.areaAt(f[1].x,f[1].y+.5,f[1].z).tag,'mid',m.id)
+  const dA=L.pathLength(base(L,0),f[0]),dC=L.pathLength(base(L,1),f[2])
+  assert.ok(Math.abs(dA-dC)<8,`${m.id}: A ${dA.toFixed(0)} m from blue, C ${dC.toFixed(0)} m from red`)
+  assert.ok(L.pathLength(base(L,0),f[0])<L.pathLength(base(L,1),f[0])-15&&L.pathLength(base(L,1),f[2])<L.pathLength(base(L,0),f[2])-15,m.id)
+ }
+ const r=fortSpots(compile(fromGrid(5,true)));assert.equal(r.length,3)
+})
+
+test('fort capture: solo 4 s from neutral, faster with teammates, contested freezes, enemy forts neutralise first',()=>{
+ const o=createMode('flags',lvl('toybox')),A=o.forts[0],sc=[0,0],dt=1/30
+ const blue=bot(0,0,A),blue2=bot(1,0,A),red=bot(5,1,A),far=bot(6,1,{x:999,y:0,z:999})
+ const run=(ps,s)=>{for(let i=0;i<Math.round(s/dt);i++)o.tick(dt,ps,sc)}
+ run([blue,far],CAP-.2);assert.equal(A.owner,null)
+ run([blue,far],.3);assert.equal(A.owner,0,'one robot takes a neutral fort in ~4 s')
+ // Contested: nothing moves.
+ const p0=A.p;red.x=A.x;run([blue,red],3);assert.equal(A.p,p0);assert.ok(A.contested);assert.equal(A.owner,0)
+ // Red alone: neutralise (4 s), then capture (4 s more).
+ run([red],CAP+.1);assert.equal(A.owner,null);run([red],CAP+.1);assert.equal(A.owner,1)
+ // Two blues take it back faster than one: 8 s solo -> 8/1.5 s.
+ run([blue,blue2],2*CAP/1.5+.1);assert.equal(A.owner,0)
+ assert.equal(A.count[0],2)
+ // Height matters: standing on a deck above the zone doesn't count.
+ const up={...bot(7,1,A),y:A.y+3.3};run([up],CAP);assert.equal(A.owner,0)
+})
+
+test('fort points: each held fort scores one point every 2 s; first to the goal wins',()=>{
+ const o=createMode('flags',lvl('yard')),sc=[0,0]
+ o.forts[0].owner=0;o.forts[0].p=-1;o.forts[1].owner=0;o.forts[1].p=-1;o.forts[2].owner=1;o.forts[2].p=1
+ for(let i=0;i<10*30;i++)o.tick(1/30,[],sc)
+ assert.equal(sc[0],10);assert.equal(sc[1],5)
+ assert.equal(MODES.flags.goal,100)
+})
+
+test('band hill: the zone rides the drum major round its loop through mid; alone scores, contested freezes',()=>{
+ for(const m of maps){
+  const L=lvl(m.id),r=hillRoute(L,m.id)
+  assert.ok(routeClear(L,r),`${m.id} band route clear of walls and props`)
+  const P=path(r),at={}
+  for(let s=0;s<P.total;s+=1){P.at(s,at);const a=L.areaAt(at.x,.5,at.z);assert.equal(a?.tag,'mid',`${m.id} route stays in mid at ${at.x},${at.z}`)}
+  assert.ok(P.total>=30,`${m.id} loop ${P.total} m`)
+ }
+ const o=createMode('hill',lvl('park'),{mapId:'park'}),H=o.hill,sc=[0,0],P=path(o.route),at={}
+ const s0=H.s
+ for(let i=0;i<300;i++){o.tick(1/30,[],sc);P.at(H.s,at);assert.ok(Math.hypot(at.x-H.x,at.z-H.z)<1e-9)}
+ assert.ok(Math.abs(H.s-s0-10*MARCH)<1e-6,'marches at the band speed')
+ const a=bot(0,0,{x:H.x+HILL_R-.5,y:H.y,z:H.z}),b=bot(5,1,{x:H.x-HILL_R+.5,y:H.y,z:H.z})
+ const hold=(ps,s)=>{for(let i=0;i<s*30;i++){o.tick(1/30,ps,sc);for(const p of ps){p.x=H.x+(p.team?-1:1);p.z=H.z}}}
+ hold([a],5.02);assert.equal(sc[0],5);assert.equal(H.owner,0)
+ hold([a,b],4);assert.equal(sc[0],5);assert.equal(sc[1],0);assert.ok(H.contested);assert.equal(H.owner,null)
+ hold([b],3.02);assert.equal(sc[1],3)
+ // Out of the zone: nothing.
+ const c=bot(1,0,{x:H.x+HILL_R+1,y:H.y,z:H.z});const n=sc[0];for(let i=0;i<60;i++){c.x=H.x+HILL_R+1;c.z=H.z;o.tick(1/30,[c],sc)}
+ assert.equal(sc[0],n)
+})
+
+test('teddy: grab, carry, K.O. drops it, a teammate returns it, auto-return after 20 s, score only with your own teddy home',()=>{
+ const L=lvl('bunk'),o=createMode('teddy',L),[T0,T1]=o.teddies,sc=[0,0],dt=1/30
+ assert.ok(T0.home.z>20&&T1.home.z<-30,'each teddy in its own spawn room')
+ const red=bot(5,1,T0.home),blue=bot(0,0,{x:0,y:0,z:0})
+ o.tick(dt,[red,blue],sc);assert.equal(T0.state,'carried');assert.equal(red.teddy,0)
+ // Touching your own teddy at home does nothing.
+ const blueAtHome=bot(1,0,T0.home);o.tick(dt,[red,blueAtHome],sc);assert.equal(T1.state,'home')
+ // Carry to the middle, K.O.: it drops on the floor there.
+ Object.assign(red,{x:0,y:0,z:0});o.tick(dt,[red],sc);assert.equal(T0.x,0)
+ red.alive=false;o.tick(dt,[red],sc);assert.equal(T0.state,'dropped');assert.equal(red.teddy,null);assert.equal(T0.y,0)
+ // Red can pick it up again; blue touching it sends it home.
+ Object.assign(blue,{x:.5,z:0});o.tick(dt,[blue],sc);assert.equal(T0.state,'home');assert.equal(T0.z,T0.home.z)
+ // Dropped and left alone: home after 20 s.
+ red.alive=true;Object.assign(red,T0.home);o.tick(dt,[red],sc);Object.assign(red,{x:-20,y:0,z:-2});o.tick(dt,[red],sc);o.drop(red)
+ assert.equal(T0.state,'dropped')
+ for(let i=0;i<Math.round((RETURN-.5)/dt);i++)o.tick(dt,[],sc)
+ assert.equal(T0.state,'dropped');for(let i=0;i<30;i++)o.tick(dt,[],sc);assert.equal(T0.state,'home')
+ // Score: red brings blue's teddy to red's stand while red's teddy is home.
+ Object.assign(red,T0.home);o.tick(dt,[red],sc);assert.equal(red.teddy,0)
+ // Blue has red's teddy meanwhile: no score at red's stand until it is back.
+ const thief=bot(2,0,T1.home);o.tick(dt,[red,thief],sc);assert.equal(T1.state,'carried')
+ Object.assign(red,T1.home);Object.assign(thief,{x:0,y:0,z:0});o.tick(dt,[red,thief],sc);assert.equal(sc[1],0);assert.equal(T0.state,'carried')
+ thief.alive=false;o.tick(dt,[red,thief],sc)
+ const runner=bot(6,1,{x:T1.x+.3,y:T1.y,z:T1.z});o.tick(dt,[red,runner],sc);assert.equal(T1.state,'home')
+ o.tick(dt,[red],sc);assert.equal(sc[1],1);assert.equal(T0.state,'home');assert.equal(red.teddy,null)
+ assert.equal(MODES.teddy.goal,3)
+})
+
+// ---------------- headless matches ----------------
+function robot(id,team,rng){
+ const gun=['buzzer','ratchet','clapper'][Math.floor(rng()*3)],w=WEAPONS[gun]
+ return {id,name:'R'+id,team,bot:true,x:0,y:0,z:0,vx:0,vy:0,vz:0,yaw:0,pitch:0,onGround:true,crouch:0,sliding:0,height:1.8,
+  hp:100,armor:0,alive:true,dead:0,kills:0,deaths:0,slot:'primary',weapons:{pistol:'popper',primary:gun,nades:['firecracker']},
+  ammo:{popper:{mag:12,reserve:36},[gun]:{mag:w.mag,reserve:w.reserve}},cd:0,reload:0,cycle:0,recoil:{pitch:0,yaw:0},kick:0,
+  firedT:9,hurtT:9,lastHurtBy:null,progress:0,teddy:null,input:{move:{x:0,z:0}}}
+}
+export function play(map,mode,{seed=1,secs=120,dt=1/30,skill='contender',level=lvl(map)}={}){
+ const rng=rand(seed),ai=createAI({level,mode,skill,rng}),obj=createMode(mode,level,{mapId:map})
+ const players=[...Array(10)].map((_,i)=>robot(i,i<5?0:1,rng)),scores=[0,0],nades=[]
+ const st={stuck:0,stuckAt:[],kills:0,events:{},shots:0,inZone:0,samples:0}
+ const world={level,mode,players,me:null,now:0,attack:0,round:0,roundTime:0,buyTime:0,heard:[],smokes:[],bomb:{},obj,
+  buy:()=>false,say(){},
+  throwNade(p,kind){const i=p.weapons.nades.indexOf(kind);if(i<0)return null;p.weapons.nades.splice(i,1);const n=throwNade(p,kind,level);nades.push(n);return n}}
+ const live=()=>players.filter(p=>p.alive)
+ // main.js spawnPoint, short form: the team's spawn grid, never on a robot, away from foes.
+ function spawn(p){
+  const foes=live().filter(q=>q.team!==p.team),pts=level.spawnPoints(p.team)
+  const score=s=>live().some(q=>q!==p&&d2(q,s)<2)?-1e3:Math.min(60,...foes.map(q=>dist(q,s)))+rng()*6
+  const pt=pts.reduce((a,b)=>score(b)>score(a)?b:a)
+  Object.assign(p,{x:pt.x,y:pt.y,z:pt.z,vx:0,vy:0,vz:0,hp:100,alive:true,dead:0,onGround:true,crouch:0,height:1.8,cd:0,reload:0,
+   progress:0,blind:0,recoil:{pitch:0,yaw:0},yaw:pt.yaw??0,pitch:0,anchor:null,input:{move:{x:0,z:0},yaw:pt.yaw??0,pitch:0}})
+  const g=p.weapons.primary;p.ammo={popper:{mag:12,reserve:36},[g]:{mag:WEAPONS[g].mag,reserve:WEAPONS[g].reserve}};p.weapons.nades=['firecracker'];p.slot='primary'
+ }
+ function hurt(q,dmg,by,weapon){
+  if(!q.alive)return
+  q.hp-=absorb(q,dmg,weapon);q.lastHurtBy=by.id;q.hurtT=0
+  if(q.hp<=0){q.alive=false;q.hp=0;q.dead=0;q.deaths++;st.kills++;if(by!==q)by.kills++;if(q.teddy!=null)obj.drop(q)}
+ }
+ const hear=(x,y,z,kind,team,id)=>world.heard.push({x,y,z,kind,team,id,t:world.now})
+ for(const p of players)spawn(p)
+ while(world.now<secs&&Math.max(...scores)<obj.goal){
+  world.now+=dt
+  world.heard=world.heard.filter(e=>world.now-e.t<1.2)
+  for(const t of [0,1])ai.team(t,world,dt)
+  for(const p of players)ai.think(p,world,dt)
+  for(const p of live()){
+   if(p.input.slot&&p.input.slot!==p.slot){p.slot=p.input.slot;p.reload=0;p.cycle=0;p.cd=Math.max(p.cd,.3)}
+   if(p.teddy!=null)p.input.sprint=false
+   p.blind=Math.max(0,(p.blind||0)-dt);p.hurtT+=dt;if(p.hurtT>4)p.hp=Math.min(100,p.hp+dt*20)
+   for(const e of step(p,dt,level))if(e.type==='step'&&!e.soft||e.type==='land')hear(e.x,e.y,e.z,e.type,p.team,p.id)
+  }
+  separate(players,level)
+  for(const p of live()){
+   tickWeapon(p,dt)
+   const r=p.input.punch?punch(p,level,players,rng):p.input.fire?fire(p,level,players,rng):null
+   if(!r?.fired)continue
+   st.shots++;hear(p.x,p.y+1.5,p.z,r.sound,p.team,p.id)
+   for(const h of r.hits)hurt(h.target,h.dmg,p,r.weapon)
+  }
+  for(const n of nades)for(const e of stepNade(n,dt,level))if(e.type==='boom')for(const q of live())if(q.team!==n.team||q===n.owner){const d=blastDamage(e,q,level);if(d>0)hurt(q,d,n.owner,'firecracker')}
+  for(let i=nades.length;i--;)if(nades[i].done)nades.splice(i,1)
+  for(const e of obj.tick(dt,players,scores)){const k=e.type+(e.team??e.teddy?.team??'');st.events[k]=(st.events[k]||0)+1}
+  for(const p of players)if(!p.alive&&(p.dead+=dt)>3)spawn(p)
+  // Share of living robots inside an objective zone (hill), sampled each second.
+  if(mode==='hill'&&Math.round(world.now/dt)%30===0)for(const p of live()){st.samples++;if(d2(p,obj.hill)<HILL_R&&Math.abs(p.y-obj.hill.y)<1.6)st.inZone++}
+  for(const p of live()){
+   const want=Math.hypot(p.input.move.x,p.input.move.z)>.3
+   if(!want||!p.anchor||dist(p,p.anchor)>.5){p.anchor={x:p.x,y:p.y,z:p.z,t:world.now};continue}
+   if(world.now-p.anchor.t>3){st.stuck++;st.stuckAt.push(`${p.id}@${level.callout(p.x,p.y,p.z)} ${p.x.toFixed(1)},${p.z.toFixed(1)}`);p.anchor=null}
+  }
+ }
+ if(DEBUG)console.log(map,mode,seed,JSON.stringify({t:world.now.toFixed(0),scores,kills:[0,1].map(t=>players.filter(p=>p.team===t).reduce((s,p)=>s+p.kills,0)),events:st.events,inZone:st.samples&&(st.inZone/st.samples).toFixed(2),stuck:st.stuckAt}))
+ return {scores,st,obj,players,t:world.now}
+}
+
+const MAPS=['toybox','yard','bunk','park']
+const SECS={flags:100,hill:100,teddy:180},SEEDS={flags:[3,8],hill:[3,8],teddy:[3,8,13]}
+for(const mode of ['flags','hill','teddy'])for(const map of MAPS){
+ test(`${MODES[mode].short} ${map}: bots play the objective, both teams score, nobody gets stuck`,()=>{
+  const runs=SEEDS[mode].map(seed=>play(map,mode,{seed,secs:SECS[mode]}))
+  for(const t of [0,1])assert.ok(runs.some(r=>r.scores[t]>0),`team ${t} never scored: ${runs.map(r=>r.scores.join('-')).join(', ')}`)
+  for(const r of runs){
+   assert.equal(r.st.stuck,0,r.st.stuckAt.join('; '))
+   assert.ok(r.st.kills>3,'they still fight')
+  }
+  if(mode==='flags')for(const r of runs)assert.ok((r.st.events.capture0||0)+(r.st.events.capture1||0)>=2,JSON.stringify(r.st.events))
+  if(mode==='hill')for(const r of runs)assert.ok(r.st.inZone/r.st.samples>.15,`only ${(100*r.st.inZone/r.st.samples).toFixed(0)}% of robots with the band`)
+  if(mode==='teddy')for(const r of runs)assert.ok((r.st.events.take0||0)+(r.st.events.take1||0)>=2,JSON.stringify(r.st.events))
+ })
+}
+
+test('objective modes run on a seeded random arena',()=>{
+ const level=compile(fromGrid(6,true))
+ for(const mode of ['flags','hill','teddy']){
+  const r=play(null,mode,{level,secs:30,seed:2})
+  assert.ok(r.t>=29||Math.max(...r.scores)>=r.obj.goal)
+ }
+})

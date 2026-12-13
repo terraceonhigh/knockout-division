@@ -17,6 +17,7 @@ button,input,select{font:inherit;background:var(--paper);border:3px solid var(--
 button:hover,select:hover,input:hover{transform:translate(-1px,-1px);box-shadow:6px 6px 0 var(--ink)}
 button:active{transform:translate(3px,3px);box-shadow:1px 1px 0 var(--ink)}
 .mode{text-align:left;flex:1;position:relative}.mode{padding:1em 1.1em}.mode em{font-style:normal;font-family:Impact,sans-serif;font-size:.85em;letter-spacing:.14em;color:var(--red)}.mode b{font-size:1.75em;display:block;line-height:1.05;margin-top:.15em}.mode span{display:block;margin-top:.35em;font-size:.82em;line-height:1.25}
+.modes2{margin-top:-.6em}.modes2 .mode{padding:.6em 1.1em}.modes2 .mode b{font-size:1.4em}
 .active{background:var(--gold)}.active:after{content:'★';position:absolute;right:.6em;top:.4em;font-size:1.4em;color:var(--red)}
 label{flex:1}select,input{display:block;width:100%;margin-top:.45em;padding:.7em;font-weight:900}input{cursor:text}
 #roll{align-self:end;padding:.62em .8em;font-size:1.2em}
@@ -38,13 +39,18 @@ h2{font-size:58px;color:var(--gold);margin:0;-webkit-text-stroke:2px var(--ink);
 <button class="mode" id="tdm"><em>TDM</em><b>Team KO</b><span>5&nbsp;v&nbsp;5 · race&nbsp;to&nbsp;50</span></button>
 <button class="mode" id="de"><em>DE</em><b>Defusal</b><span>5&nbsp;v&nbsp;5 · bomb · 7&nbsp;rounds</span></button>
 </div>
+<div class="row modes2">
+<button class="mode" id="flags"><em>DOM</em><b>Fort Flags</b><span>Hold 3 pillow forts · race&nbsp;to&nbsp;100</span></button>
+<button class="mode" id="hill"><em>KOTH</em><b>Band Hill</b><span>Stand with the marching band</span></button>
+<button class="mode" id="teddy"><em>CTF</em><b>Steal the Teddy</b><span>Bring their teddy home · first&nbsp;to&nbsp;3</span></button>
+</div>
 <div class="row">
 <label><small>02 / Arena</small><select id="map"><option value="toybox">Toy Box</option><option value="yard">Backyard</option><option value="bunk">Bunk Room</option><option value="park">Playground</option><option value="random">Random blocks</option></select></label>
 <label><small>03 / Bots</small><select id="skill"><option value="rookie">Rookie</option><option value="contender" selected>Contender</option><option value="champion">Champion</option></select></label>
 </div>
 <div class="row" id="seedRow" hidden><label><small>Map seed</small><input id="seed" maxlength="8" value="0427"></label><button id="roll" title="Random seed">⚄</button></div>
 <button id="play" class="go">Ring the bell <span>➜</span></button>
-<div id="hint"><div>WASD move<br>Shift sprint · Space jump<br>C crouch / slide<br>Mouse aim &amp; fire · R reload</div><div>1 primary · 2 pistol<br>3 nade · Q last · Middle/T punch<br>E plant/defuse · B buy<br>Tab scores · M sound · Esc</div></div>
+<div id="hint"><div>WASD move<br>Shift sprint · Space jump<br>C crouch / slide<br>Mouse aim &amp; fire · R reload</div><div>1 primary · 2 pistol<br>3 nade · Q last · Middle/T punch<br>E plant/defuse · G drop · B buy<br>Tab scores · M sound · Esc</div></div>
 </section>
 <section id="pause" hidden><div><h2 id="headline"></h2><div id="stats"></div><button id="resume">Resume</button><button id="home">Main menu</button></div></section>
 <script>

@@ -26,7 +26,7 @@
 //       x?,z?,y? (dropped position for the minimap), attack (team id that carries it),
 //       action:null|'plant'|'defuse', progress:0..1, kit?},
 //  callout:'Book Bridge',
-//  streak:{count, rewards:[{at:3, name:'RADAR', key:'Z', ready, active?}]},   DM/TDM only
+//  streak:{count, rewards:[{at:3, name:'PAPER PLANE', key:'Z', ready, active?}]},   DM, TDM and the objective modes (not DE)
 //  map:{areas:[{x0,z0,x1,z1,y,label?,tag?}], sites:[{name,x,z,y}], levels?:[y...]}  (a compiled level works as-is)
 //  dots:[{x,y,z,color, kind:'mate'|'enemy'|'ping', yaw?}],   main decides who is visible (radar, sight, team)
 //  mapRange:meters shown from centre to edge (default 22),
@@ -35,6 +35,12 @@
 //                            DE: shop while alive. DM/TDM: loadout picker while K.O. (no prices, owned = selected)
 //  chat:[{name, color, text, age}],  bot team callouts; fades 4..5 s
 //  prompt:null|string,       small hint under the crosshair ('PRESS E TO PICK UP')
+//  obj:null|{kind:'flags'|'hill'|'teddy',                objective modes (modes.js); colours null = neutral
+//    forts?:[{name, x,y,z, r, color, capColor (team taking it), progress:0..1, contested}],
+//    hill?:{x,y,z, r, color, contested, here, owner},
+//    teddies?:[{team, color, state:'home'|'carried'|'dropped', carrier?, mine, x,y,z, home:{x,y,z}, left?:seconds}],
+//    action?:{label, progress:0..1, color},             capture bar while I stand in a zone
+//    markers:[{sx,sy (0..1 of the screen), behind, label, color, dist (m), contested?, small?}]}  world markers
 // }
 //
 // relAngle(me, x, z) -> the `dir` for a damage arc from a source at (x,z).
@@ -101,7 +107,8 @@ export function drawHud(ctx,w,h,view){
  const shop=v.buy&&(alive||v.mode!=='de'),menu=shop||v.scoreboard
  if(alive)hitmarker(w,h,v.hit)
  if(alive&&!menu)damageArcs(w,h,v.damage)
- topBar(w,v);bombStatus(w,h,v,alive);feed(w,v.feed);minimap(v)
+ if(v.obj&&!menu)markers(w,h,v.obj.markers,v.t)
+ topBar(w,v);bombStatus(w,h,v,alive);objStatus(w,h,v,alive);feed(w,v.feed);minimap(v)
  if(v.callout)text(String(v.callout).toUpperCase(),20*S+90*S,(mmSize()+40)*S,15,YEL)
  chat(h,v.chat)
  if(alive){health(h,me,v.mode);ammo(w,h,me);streaks(w,h,v.streak)}
@@ -216,6 +223,58 @@ function bombStatus(w,h,v,alive){
   bar(X-90*S,Y+12*S,180*S,10*S,b.progress,b.action==='plant'?RED:BLUE)
  }
 }
+// Objective strip under the top bar: fort badges, the band's holder, or both teddies; plus the capture bar.
+const NEU='#d9cfb4',ccol=c=>c==null?NEU:css(c)
+function badge(x,y,r,fill,label,ring=null,k=0,blink=false){
+ circle(x,y,r,fill)
+ if(ring!=null&&k>0){c.beginPath();c.arc(x,y,r+3*S,-Math.PI/2,-Math.PI/2+Math.PI*2*clamp(k,0,1));c.lineWidth=4*S;c.strokeStyle=css(ring);c.stroke()}
+ if(blink){c.beginPath();c.arc(x,y,r+3*S,0,Math.PI*2);c.lineWidth=4*S;c.strokeStyle=YEL;c.stroke()}
+ text(label,x,y+1*S,r*.95/S,PAPER)
+}
+function objStatus(w,h,v,alive){
+ const o=v.obj;if(!o)return
+ const X=w/2,y=100*S,t=num(v.t),blink=Math.sin(t*10)>0
+ if(o.kind==='flags'&&o.forts){
+  o.forts.forEach((f,i)=>badge(X+(i-(o.forts.length-1)/2)*48*S,y,17*S,ccol(f.color),f.name,f.color==null?f.capColor:null,num(f.progress),f.contested&&blink))
+ }else if(o.kind==='hill'&&o.hill){
+  const H=o.hill,msg=H.contested?'BAND CONTESTED':H.color==null?'BAND · NOBODY':'BAND · '+(H.owner===v.me.team?'WE HOLD IT':'THEY HOLD IT')
+  const ww=tw(msg,14)+44*S
+  caption(X-ww/2,y-14*S,ww,28*S,H.contested?(blink?YEL:PAPER):ccol(H.color),.25)
+  text(msg,X,y,14,H.contested||H.color==null?INK:PAPER,'center',H.color!=null&&!H.contested)
+ }else if(o.kind==='teddy'&&o.teddies){
+  for(const d of o.teddies){
+   const side=d.team?1:-1,s=d.state==='home'?'HOME':d.state==='carried'?'TAKEN'+(d.carrier?' · '+String(d.carrier).toUpperCase():''):'DROPPED · '+Math.ceil(num(d.left))
+   const msg=(d.mine?'OUR':'THEIR')+' TEDDY · '+s,ww=tw(msg,12)+30*S,x=X+side*(ww/2+8*S)-ww/2
+   caption(x,y-12*S,ww,24*S,d.state==='home'?css(d.color):d.state==='carried'&&blink?YEL:PAPER,.25)
+   text(msg,x+ww/2,y,12,d.state==='home'?PAPER:INK,'center',d.state==='home')
+  }
+ }
+ const a=o.action
+ if(alive&&a){
+  const Y=h/2+52*S
+  caption(X-110*S,Y-14*S,220*S,46*S,PAPER,.15,true)
+  text(String(a.label||''),X,Y,15,css(a.color??INK))
+  bar(X-90*S,Y+12*S,180*S,10*S,num(a.progress),css(a.color??INK))
+ }
+}
+// World markers: a comic diamond with a label and the distance, pinned to the screen edge when off screen.
+function markers(w,h,list,t){
+ if(!list?.length)return
+ for(const m of list){
+  let x=num(m.sx,.5)*w,y=num(m.sy,.5)*h
+  if(m.behind){x=w-x;y=h-70*S}
+  const pad=40*S,edge=x<pad||x>w-pad||y<110*S||y>h-80*S||m.behind
+  x=clamp(x,pad,w-pad);y=clamp(y,130*S,h-80*S)
+  const r=(m.small?10:14)*S,fill=m.contested&&Math.sin(num(t)*10)>0?YEL:ccol(m.color)
+  c.globalAlpha=edge?.8:1
+  poly([x,y-r*1.2,x+r,y,x,y+r*1.2,x-r,y]);c.fillStyle=fill;c.fill();c.lineWidth=3*S;c.strokeStyle=INK;c.stroke()
+  const L=String(m.label||'')
+  if(L.length<=2)text(L,x,y+1*S,m.small?11:15,PAPER)
+  else text(L,x,y-r*1.2-9*S,12,PAPER)
+  if(Number.isFinite(m.dist))text(Math.round(m.dist)+' m',x,y+r*1.2+10*S,11,PAPER)
+  c.globalAlpha=1
+ }
+}
 function feed(w,list){
  if(!list?.length)return
  let y=14*S
@@ -277,6 +336,17 @@ function minimap(v){
  const b=v.bomb
  if(b&&Number.isFinite(b.x)&&(b.state==='planted'||b.state==='dropped'&&v.me.team===b.attack)){
   const[x,y]=P(b.x,b.z),on=Math.sin(num(v.t)*8)>0;c.fillStyle=on?RED:YEL;c.fillRect(x-5*S,y-5*S,10*S,10*S);c.lineWidth=2*S;c.strokeStyle=INK;c.strokeRect(x-5*S,y-5*S,10*S,10*S)
+ }
+ const o=v.obj
+ if(o?.forts)for(const f of o.forts){const[x,y]=P(f.x,f.z);circle(x,y,10*S,ccol(f.color));text(f.name,x,y+1*S,12,PAPER)}
+ if(o?.hill){
+  const H=o.hill,[x,y]=P(H.x,H.z)
+  c.beginPath();c.arc(x,y,num(H.r,5)*k,0,Math.PI*2);c.fillStyle='rgba(255,210,63,.18)';c.fill()
+  c.lineWidth=3*S;c.strokeStyle=H.contested?YEL:ccol(H.color);c.stroke()
+ }
+ if(o?.teddies)for(const d of o.teddies){
+  const[hx,hy]=P(num(d.home?.x),num(d.home?.z));c.lineWidth=2*S;c.strokeStyle=css(d.color);c.strokeRect(hx-6*S,hy-6*S,12*S,12*S)
+  const[x,y]=P(d.x,d.z);circle(x,y,6*S,css(d.color));circle(x-4*S,y-5*S,2.5*S,css(d.color));circle(x+4*S,y-5*S,2.5*S,css(d.color))
  }
  for(const d of v.dots||[]){
   const[x,y]=P(d.x,d.z),dy=num(d.y)-my,col=css(d.color)

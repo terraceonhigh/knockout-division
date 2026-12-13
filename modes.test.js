@@ -186,7 +186,7 @@ export function play(map,mode,{seed=1,secs=120,dt=1/30,skill='contender',level=l
   for(const n of nades)for(const e of stepNade(n,dt,level))if(e.type==='boom')for(const q of live())if(q.team!==n.team||q===n.owner){const d=blastDamage(e,q,level);if(d>0)hurt(q,d,n.owner,'firecracker')}
   for(let i=nades.length;i--;)if(nades[i].done)nades.splice(i,1)
   for(const e of obj.tick(dt,players,scores)){const k=e.type+(e.team??e.teddy?.team??'');st.events[k]=(st.events[k]||0)+1}
-  for(const p of players)if(!p.alive&&(p.dead+=dt)>3)spawn(p)
+  for(const p of players)if(!p.alive&&(p.dead+=dt)>(mode==='teddy'?15:3))spawn(p)
   // Share of living robots inside an objective zone (hill), sampled each second.
   if(mode==='hill'&&Math.round(world.now/dt)%30===0)for(const p of live()){st.samples++;if(d2(p,obj.hill)<HILL_R&&Math.abs(p.y-obj.hill.y)<1.6)st.inZone++}
   for(const p of live()){

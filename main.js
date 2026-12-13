@@ -27,7 +27,7 @@ const NAMES=['YOU','Piston','Flex','Torque','Zip','Rusty','Gasket','Crank','Rive
 const DM_COLORS=[0xf23222,0x2fa860,0xffb923,0x9a52d0,0x00bdae,0xff6e26,0xff8fa8,0x197cff,0x8a5a2b,0x5ad1ff]
 const GOAL={dm:30,tdm:50,de:7},TIME={dm:480,tdm:600,de:105}
 for(const k in MODES){GOAL[k]=MODES[k].goal;TIME[k]=MODES[k].time}
-const BUY_TIME=10,FUSE=40,PLANT=3.2,DEFUSE=7,KIT_DEFUSE=3.5,POST=4,RESPAWN=3,BLAST=9,OPENING=3,DT=1/60,BASE_FOV=82,AMB=.3
+const BUY_TIME=10,FUSE=40,PLANT=3.2,DEFUSE=7,KIT_DEFUSE=3.5,POST=4,RESPAWN=3,TEDDY_RESPAWN=15,BLAST=9,OPENING=3,DT=1/60,BASE_FOV=82,AMB=.3
 const SHOP=['buzzer','ratchet','clapper','longspring','firecracker','talc','flashcap','armor','kit']
 const CASH={win:2400,loss:800,plant:300,kill:.5,cap:9000}
 const GEAR={armor:{name:'Armor',price:650},kit:{name:'Defuse Kit',price:400}}
@@ -179,7 +179,7 @@ function start(){
  bombMesh.visible=false
  ai=createAI({level,mode,skill,rng})
  bomb={carrier:null,x:0,y:0,z:0,dropped:false,planted:false,site:null,fuse:0,defuser:null,state:'carried',beep:0,planter:null}
- world={level,mode,players,me,now:0,attack:0,bomb,round:0,roundTime:0,buyTime:0,heard:[],smokes:[],buy,throwNade:toss,say:teamSay,obj}
+ world={get nades(){return nades},level,mode,players,me,now:0,attack:0,bomb,round:0,roundTime:0,buyTime:0,heard:[],smokes:[],buy,throwNade:toss,say:teamSay,obj}
  scores=[0,0];round=0;feed=[];chat=[];arcs=[];nades=[];traps=[];banner=hitMark=null;radar=hurtFlash=aimT=0;matchOver=false;hillSaid=-9
  state='play';cam.fov=BASE_FOV
  if(mode==='de')newRound()
@@ -445,7 +445,8 @@ function buy(p,id){
  const w=WEAPONS[id],price=w?w.price:GEAR[id]?.price
  if(mode!=='de'||phase!=='buy'||!p.alive||price==null||p.cash<price)return false
  if(w?.slot==='primary'){if(p.weapons.primary===id||p.bot&&p.weapons.primary)return false;give(p,id)}
- else if(w?.slot==='nade'){if(p.weapons.nades.length>=1)return false;p.weapons.nades.push(id)}
+ // Two of a kind per purchase; one kind at a time (buying more of the same tops it back up to two).
+ else if(w?.slot==='nade'){const n=p.weapons.nades;if(n.length&&n[0]!==id||n.length>=2)return false;n.length=0;n.push(id,id)}
  else if(id==='armor'){if(p.armor>=100)return false;p.armor=100}
  else if(id==='kit'){if(p.kit||p.team===attack)return false;p.kit=true}
  else return false
@@ -459,6 +460,8 @@ function shop(i){
  me.loadout=LOADOUTS[i];sound('buy');return true
 }
 const shopOpen=()=>mode==='de'?buyOpen&&phase==='buy'&&me.alive:!me.alive
+// Steal the Teddy: a K.O. sits out 15 s, so a raid or a defence that wins a fight has time to use it.
+const respawnT=()=>mode==='teddy'?TEDDY_RESPAWN:RESPAWN
 function teamSay(team,text){
  if(mode==='dm'||team!==me.team)return
  const who=players.find(p=>p.bot&&p.alive&&p.team===team)||players.find(p=>p.bot&&p.team===team)
@@ -570,7 +573,7 @@ function tick(dt){
   }
  }else{
   if(obj)for(const e of obj.tick(dt,players,scores))objEvent(e)
-  for(const p of players)if(!p.alive&&p.dead>RESPAWN){arm(p);spawn(p,spawnPoint(p))}
+  for(const p of players)if(!p.alive&&p.dead>respawnT()){arm(p);spawn(p,spawnPoint(p))}
   checkGoals()
  }
  spectate()
@@ -669,7 +672,7 @@ function hudView(t){
    x:me.x,y:me.y,z:me.z,yaw:me.yaw,slot:me.slot,nades:[...me.weapons.nades],
    weapon:{id,name:w.name,mag:nade?me.weapons.nades.filter(k=>k===id).length:a?.mag,magSize:nade?1:w.mag||undefined,reserve:a?.reserve??0,auto:w.auto,
     reload:me.reload>0&&w.reload?1-me.reload/w.reload:0,cycle:w.cycle?1-me.cycle/w.cycle:null,cues:w.cycle?[.12/w.cycle]:[]}},
-  spectating:me.alive?null:{...(watch!==me&&{name:watch.name}),color:watch.color,...(mode!=='de'&&{respawn:Math.max(0,RESPAWN-me.dead)})},
+  spectating:me.alive?null:{...(watch!==me&&{name:watch.name}),color:watch.color,...(mode!=='de'&&{respawn:Math.max(0,respawnT()-me.dead)})},
   crosshair:{spread:spreadOf(me),fov:cam.fov,ads:aimT,scoped:id==='longspring'&&aimT>.85,zoom:w.zoom},
   hit:hitMark,damage:arcs.map(v=>({dir:relAngle(me,v.x,v.z),age:v.age})),hurt:hurtFlash,flash:clamp(watch.blind/2,0,1),
   feed,banner,top,
@@ -679,7 +682,7 @@ function hudView(t){
   streak:mode==='de'?null:{count:streakStep(me.streak),rewards:STREAKS.map(s=>({at:s.at,name:s.name,key:s.key,ready:me.rewards.includes(s.at),active:s.at===3&&radar>0}))},
   map:level,dots,mapRange:24,
   scoreboard:keys.Tab?{title:(level.name+' · '+(obj?obj.short:mode)).toUpperCase(),rows:scoreRows()}:null,
-  buy:shopOpen()?{time:mode==='de'?world.buyTime:Math.max(0,RESPAWN-me.dead),items:(mode==='de'?SHOP:LOADOUTS).map((id,i)=>({key:String(i+1),
+  buy:shopOpen()?{time:mode==='de'?world.buyTime:Math.max(0,respawnT()-me.dead),items:(mode==='de'?SHOP:LOADOUTS).map((id,i)=>({key:String(i+1),
    name:WEAPONS[id]?.name||GEAR[id].name,price:mode==='de'?WEAPONS[id]?.price??GEAR[id].price:0,kind:KIND[id],
    owned:mode==='de'?me.weapons.primary===id||me.weapons.nades.includes(id)||id==='armor'&&me.armor>=100||id==='kit'&&me.kit:me.loadout===id}))
    // Attackers cannot carry a kit: leave the card out (it is last, so the other keys keep their numbers).

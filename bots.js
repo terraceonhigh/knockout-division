@@ -803,8 +803,49 @@ export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
    if(q)fight(p,q,b,world,inp,dt,o)
    else roam(p,b,world,inp,dt,o)
   }
+  dodge(p,world,b,inp,now,dt)
   unstick(p,b,inp,now,dt)
   beltSteer(level,p)
+ }
+
+ // Live grenades (world.nades). A bot notices one it can see, or that lands within 4 m, and reacts after its
+ // reaction time; rookies miss about half. A firecracker it's inside: run to the nearest spot out of range or
+ // behind cover (walls stop the blast), still aiming. An enemy flashcap: turn its back. Own team's nades don't
+ // hurt it (only the thrower), so it only flees those it threw itself.
+ function dodge(p,world,b,inp,now,dt){
+  const live=(world.nades||[]).filter(n=>!n.done&&n.kind!=='talc')
+  if(!live.length){b.seenN=null;b.flee=null;return}
+  const seen=b.seenN||=new Map(),eye={x:p.x,y:eyeY(p),z:p.z}
+  let run=null,away=null
+  for(const n of live){
+   const fire=n.kind==='firecracker'
+   if(fire?n.team===p.team&&n.owner!==p:n.team===p.team)continue
+   const d=d3(p,n),r=(fire?n.radius:WEAPONS.flashcap.radius)+1
+   if(d>r+4)continue
+   if(!seen.has(n)){if(d>4&&level.ray(eye,n)<1)continue;seen.set(n,{t:now,ok:S.util>=.7||R()<.5})}
+   const s=seen.get(n);if(!s.ok||now-s.t<S.react*1.2)continue
+   if(fire){if(d<r&&level.ray({x:n.x,y:n.y+.1,z:n.z},{x:p.x,y:p.y+.9,z:p.z})>=1&&(!run||d3(p,n)<d3(p,run)))run=n}
+   else away=n
+  }
+  if(away){turn(p,inp,yawTo(away,p),0,dt);inp.fire=false}
+  // Mid-plant or mid-defuse it stays on the job.
+  if(!run||inp.use){b.flee=null;return}
+  if(!b.flee||b.flee.n!==run||now-b.flee.t>.25){
+   // ponytail: 16 straight-line probes; a route-aware search if bots get cornered in twisty rooms.
+   const r=run.radius+1,c={x:run.x,y:run.y+.1,z:run.z},safe=(x,z)=>Math.hypot(x-run.x,z-run.z)>r||level.ray(c,{x,y:p.y+.9,z})<1
+   let best=null
+   for(let i=0;i<16;i++){
+    const a=i/16*Math.PI*2,dx=Math.cos(a),dz=Math.sin(a)
+    for(let k=1;k<=10;k++){
+     const x=p.x+dx*k,z=p.z+dz*k
+     if(level.ray({x:p.x,y:p.y+.5,z:p.z},{x,y:p.y+.5,z})<1||Math.abs(level.groundAt(x,z,p.y+.6)-p.y)>.6)break
+     if(safe(x,z)){if(!best||k<best.k||k===best.k&&Math.hypot(x-run.x,z-run.z)>Math.hypot(best.x-run.x,best.z-run.z))best={x,z,k};break}
+    }
+   }
+   const ax=p.x-run.x,az=p.z-run.z
+   b.flee={n:run,t:now,x:best?best.x:p.x+ax,z:best?best.z:p.z+az}
+  }
+  go(inp,b.flee.x-p.x,b.flee.z-p.z);inp.use=false
  }
 
  function throwing(p,world,b,inp,dt){
@@ -907,8 +948,8 @@ export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
   if(fresh&&now-fresh.t<2.5&&now-b.nadeT>8&&p.weapons?.nades?.includes('firecracker')){
    const d=d3(p,fresh)
    // "Nade out": one firecracker per contact; a teammate's call claims that spot for a few seconds.
-   const sq=squads.get(p.team),taken=sq?.nades?.some(c=>now<c.until&&d3(c,fresh)<8)
-   const pt={...fresh,y:fresh.y+.3},aim=!taken&&d>6&&d<22&&R()<S.util*dt*1.5&&lob(p,pt)
+   const sq=squads.get(p.team),taken=sq?.nades?.some(c=>now<c.until&&d3(c,fresh)<WEAPONS.firecracker.radius)
+   const pt={...fresh,y:fresh.y+.3},aim=!taken&&d>WEAPONS.firecracker.radius+1&&d<24&&R()<S.util*dt*1.5&&lob(p,pt)
    if(aim){
     b.throw={kind:'firecracker',pt,aim,t0:now};b.nadeT=now
     if(sq&&mode!=='dm'){sq.nades=(sq.nades||[]).filter(c=>now<c.until);sq.nades.push({x:pt.x,y:pt.y,z:pt.z,until:now+4});say(world,sq,'nade'+p.id,`Nade out ${level.callout(pt.x,pt.y,pt.z)||''}`.trim())}

@@ -198,7 +198,10 @@ test('nades bounce off walls, roll to rest and detonate after the fuse', ()=>{
  assert.deepEqual(stepNade(n,1/60,L),[],'detonates once')
  // Damage falls off with distance, cover blocks it.
  const at=(x,z)=>blastDamage(boom,dummy(z,{x}),L)
- assert.ok(at(boom.x,boom.z+1)>at(boom.x,boom.z+3));assert.equal(at(boom.x,boom.z+9),0)
+ assert.ok(at(boom.x,boom.z+1)>at(boom.x,boom.z+3));assert.equal(at(boom.x,boom.z+boom.radius+1),0)
+ // Big enough to clear a hallway: a K.O. at 6 m along it, still a hit at 9 m.
+ const flat={ray:()=>1},e0={x:0,y:0,z:0,radius:WEAPONS.firecracker.radius},hall=d=>blastDamage(e0,dummy(-d),flat)
+ assert.ok(hall(5)>=100,'K.O. at 5 m: '+hall(5));assert.ok(hall(7)>0&&hall(7)<60,'7 m: '+hall(7))
  assert.equal(blastDamage({...boom,z:-7,y:.1},dummy(-3),L),0)
  // Talc smokes, Flashcap blinds those facing it more than those turned away.
  const s=throwNade(p,'talc',L);let e=[];while(!s.done)e.push(...stepNade(s,1/30,L))

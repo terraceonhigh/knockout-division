@@ -327,7 +327,7 @@ test('far explosions do not shake the camera, gunfire is placed at the shooter\'
  const n=toss(bot,'firecracker');n.t=n.fuse;nadeTick(DT);fx.update(.016)
  assert.equal(n.done,true);assert.ok(Math.hypot(fx.offset.pitch,fx.offset.yaw,fx.offset.roll)<.002,JSON.stringify(fx.offset))
  const src=[];const real=spatial;spatial=(l,s,c,r)=>(src.push(s),real(l,s,c,r));playSound=()=>{}
- Object.assign(bot,{x:me.x+3,z:me.z,slot:'pistol',cd:0,trig:false});bot.input.fire=true;shoot(bot)
+ Object.assign(bot,{x:me.x+3,z:me.z,slot:'pistol',cd:0,trig:false,alive:true,hp:100});bot.input.fire=true;shoot(bot)
  assert.ok(src.length>0);assert.equal(src.at(-1).y,bot.y,'feet y')
 `))
 
@@ -419,7 +419,7 @@ test('steal the teddy: grab, run slower, K.O. drops it, score at your stand',()=
  keys.KeyW=true;playerInput(DT);tick(DT);assert.ok(Math.abs(Math.hypot(me.input.move.x,me.input.move.z)-.93)<1e-6,'carriers run slower');keys.KeyW=false
  window.onkeydown({code:'KeyH'});window.onkeydown({code:'KeyG'});assert.equal(me.teddy,1,'no key drops the teddy')
  me.shield=0;hurt(me,999,players[6],'buzzer');assert.equal(theirs.state,'dropped');assert.equal(banner.text,'THEIR TEDDY DROPPED')
- for(let i=0;i<60*3.2;i++)tick(DT)
+ for(let i=0;i<60*15.2;i++)tick(DT)  // Steal the Teddy respawns in 15 s
  assert.ok(me.alive);Object.assign(me,{x:theirs.x,y:theirs.y,z:theirs.z});tick(DT);assert.equal(me.teddy,1)
  Object.assign(me,{x:mine.home.x,y:mine.home.y,z:mine.home.z});tick(DT)
  assert.equal(scores[0],1);assert.equal(theirs.state,'home');assert.equal(banner.text,'TEDDY CAPTURED!')
@@ -446,4 +446,24 @@ test('DM: the killstreak ladder loops after the top reward',()=>simulate(`
  assert.equal(me.streak,14)
  assert.deepEqual(me.rewards,[3,5,7,3,5,7],'10, 12 and 14 earn the ladder again')
  assert.equal(streakStep(8),1);assert.equal(streakStep(7),7);assert.equal(streakStep(0),0)
+`))
+
+test('bots see a live firecracker and get out of the blast or behind cover; DE nades come two of a kind',()=>simulate(`
+ start();${SOLO}
+ const q=players[3],r=WEAPONS.firecracker.radius
+ let at=null
+ for(let i=0;i<400&&!at;i++){const s=level.randomPoint(rng),e={x:s.x+2,y:s.y+.3,z:s.z};if(level.ray({x:s.x,y:s.y+1.4,z:s.z},e)>=1&&Math.abs(level.groundAt(e.x,e.z,s.y+.5)-s.y)<.1)at=s}
+ assert.ok(at,'an open spot')
+ Object.assign(q,{x:at.x,y:at.y,z:at.z,alive:true,hp:100,armor:0,yaw:0,dead:0,shield:0})
+ Object.assign(me,{x:at.x+60,z:at.z+60,alive:true})
+ me.weapons.nades=['firecracker'];const n=toss(me,'firecracker');Object.assign(n,{x:at.x+2,y:at.y+.3,z:at.z,vx:0,vy:0,vz:0})
+ let fled=false
+ for(let t=0;t<n.fuse+.2;t+=DT){tick(DT);fled||=!!q.brain?.flee}
+ assert.ok(fled,'it noticed and ran')
+ assert.equal(q.alive,true,'and lived: '+q.hp)
+ // DE: a purchase gives two of a kind; a different kind is refused while you hold some.
+ mode='de';phase='buy';Object.assign(me,{cash:5000,alive:true});me.weapons.nades=[]
+ assert.ok(buy(me,'flashcap'));assert.deepEqual(me.weapons.nades,['flashcap','flashcap'])
+ assert.equal(buy(me,'talc'),false,'one kind at a time');me.weapons.nades.pop()
+ assert.ok(buy(me,'flashcap'));assert.deepEqual(me.weapons.nades,['flashcap','flashcap'],'tops back up to two')
 `))

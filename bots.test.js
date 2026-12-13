@@ -32,13 +32,13 @@ function sim({level,mode,seed=1,skill='contender',skill1=skill,n=10}){
  const players=[...Array(n)].map((_,i)=>robot(i,mode==='dm'?100+i:i<n/2?0:1))
  const st={shots:0,blind:0,hits:0,wall:0,stuck:0,stuckAt:[],kills:0,said:[],nades:0,thinkMs:0,ticks:0,fire:[]}
  const nades=[]
- const world={level,mode,players,me:null,now:0,attack:0,round:0,roundTime:0,buyTime:0,heard:[],smokes:[],
+ const world={nades,level,mode,players,me:null,now:0,attack:0,round:0,roundTime:0,buyTime:0,heard:[],smokes:[],
   bomb:{carrier:null,x:0,y:0,z:0,dropped:false,planted:false,site:null,fuse:0,defuser:null},
   buy(p,id){
    const w=WEAPONS[id],price=w?w.price:PRICE[id]
    if(price==null||p.cash<price)return false
    if(w?.slot==='primary'){if(p.weapons.primary)return false;p.weapons.primary=id;p.ammo[id]={mag:w.mag,reserve:w.reserve}}
-   else if(w?.slot==='nade'){if(p.weapons.nades.includes(id)||p.weapons.nades.length>=3)return false;p.weapons.nades.push(id)}
+   else if(w?.slot==='nade'){const n=p.weapons.nades;if(n.length&&n[0]!==id||n.length>=2)return false;n.length=0;n.push(id,id)}
    else if(id==='armor'){if(p.armor>=100)return false;p.armor=100}
    else if(id==='kit'){if(p.kit||p.team===world.attack)return false;p.kit=true}
    else return false

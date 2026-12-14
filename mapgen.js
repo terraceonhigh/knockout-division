@@ -2,8 +2,9 @@
 // marching band's loop, used by the parade and Band Hill) and `tourStart` (Band Hill's starting metre).
 //
 // 1. Graph by rules, on a lattice. One half is laid out and mirrored across z=0 (team 0 spawns at +z, team 1 at -z),
-//    so both teams get the same map. Per half: a spawn room with a side room either side (TDM spawns), a site room
-//    at each outer corner (west A, east B), a cross corridor between them (the defenders' rotation), a mid lane from
+//    so both teams get the same map. Per half: a site room at each outer corner (west A, east B), a side room behind
+//    each site (TDM spawns), a spawn room between the side rooms, a cross corridor between the sites (the defenders'
+//    rotation), a mid lane from
 //    the cross corridor to mid, a dog-legged exit from the cross corridor to the spawn, and an outer lane from each
 //    site room toward the mirror line. Shared, on the mirror line: mid, and a junction room each side (the "spoke")
 //    that joins both halves' lanes and opens into mid. The two lanes of a side are not in line (they meet the junction
@@ -16,7 +17,7 @@
 //    south-west), each out one junction, round a quarter of the ring (lane, site room, cross corridor) and back in by
 //    the next spoke, every spoke used once outward and once inward. It keeps to the right of each doorway's centre
 //    line, so out and back never share a lane, and it crosses mid four times. Spawn and side rooms are never on it.
-// 4. Dressing: themed cover props from the existing decor sets, placed by rejection sampling clear of doorways,
+// 4. Dressing: wall materials and floor colours per room, themed cover props from the existing decor sets, placed by rejection sampling clear of doorways,
 //    door-to-door lines, the tour, plant spots and room centres, on one half and mirrored.
 // 5. Validation (compile + checks, see validate()); a failed draw retries with the next rng stream, deterministically.
 import {compile} from './level.js'

@@ -3,7 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {compile} from './level.js'
-import {generate,validate} from './mapgen.js'
+import {generate,validate,arrive} from './mapgen.js'
 import {path} from './toys.js'
 
 const SEEDS=Array.from({length:50},(_,i)=>String(i))
@@ -23,6 +23,9 @@ test('every seed gives a valid map: tags, connectivity, timings, spawn sight, to
   for(const x of L.sites)assert.ok(x.z<0,`seed ${s} site ${x.name} on the defenders' half`)
   assert.ok(L.sites[0].x<0&&L.sites[1].x>0,'A west, B east')
   assert.ok(g.tourStart>=0&&g.tourStart<path(g.tour).total)
+  // Band Hill starts where both teams, running from their spawns, reach the moving hill together.
+  const P=path(g.tour),[a0,a1]=[0,1].map(t=>arrive(L,P,g.tourStart,L.spawnPoints(t)))
+  assert.ok(Math.abs(a0-a1)<.3,`seed ${s}: hill reached at ${a0.toFixed(2)} vs ${a1.toFixed(2)} s`)
  }
 })
 
@@ -51,6 +54,7 @@ test('maps are mirror images across z=0: rooms, doorways, props, the tour and pa
 
 test('the same seed gives the same map; different seeds differ; any string seeds',()=>{
  for(const s of ['0','17','0427','hello'])assert.deepEqual(generate(s),generate(s))
+ assert.deepEqual(generate(7),generate('7'))
  assert.notDeepEqual(generate('1').areas,generate('2').areas)
  const themes=new Set(SEEDS.map(s=>gen(s).g.theme));assert.deepEqual([...themes].sort(),['toybox','yard'])
 })

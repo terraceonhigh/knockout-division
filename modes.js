@@ -67,6 +67,12 @@ export const OBJ_SPAWNS={toybox:{hill:['lid','hingeW','case','paint'],teddy:TB},
 // Steal the Teddy: while a team's teddy is away from its stand (carried or dropped), that team respawns in its side
 // rooms only, never beside the empty stand, so the thief's getaway isn't cut off by defenders fresh out of respawn.
 export function objSpawns(level,t,mapId,mode,obj=null){
+ // Band Hill spawns like Brawl: anywhere (the DM points and both teams' rooms), never in or by the ring; the caller
+ // then picks the one farthest from foes. Team rooms made the opening lean toward whichever side the band set off to.
+ if(mode==='hill'){
+  const H=obj?.hill,pts=[...level.spawnPoints('dm'),...level.spawnPoints(0),...level.spawnPoints(1)]
+  return H?pts.filter(p=>Math.hypot(p.x-H.x,p.z-H.z)>HILL_R+3):pts
+ }
  const all=level.spawnPoints(t),room=p=>level.areaAt(p.x,p.y+.5,p.z)
  if(mode==='teddy'&&obj?.teddies&&obj.teddies[t].state!=='home'){
   const only=OBJ_SPAWNS[mapId]?.stolen??OBJ_SPAWNS[mapId]?.teddy,side=all.filter(p=>room(p)?.tag!=='spawn'+t&&(!only||only.includes(room(p)?.id)))

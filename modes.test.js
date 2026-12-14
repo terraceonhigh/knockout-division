@@ -63,7 +63,7 @@ test('fort points: each held fort scores one point every 2 s; first to the goal 
 // floor, clear of walls and props, and never so near an objective spawn point that a respawn lands in the ring.
 test('band hill: the zone rides the drum major on a tour of the map; alone scores, contested freezes',()=>{
  for(const m of maps){
-  const L=lvl(m.id),r=hillRoute(L,m.id),b=[0,1].map(t=>base(L,t)),spawns=[0,1].flatMap(t=>objSpawns(L,t,m.id,'hill'))
+  const L=lvl(m.id),r=hillRoute(L,m.id),b=[0,1].map(t=>base(L,t)),spawns=[0,1].flatMap(t=>L.spawnPoints(t))
   assert.ok(routeClear(L,r,.75),`${m.id} band route clear of walls and props`)
   const P=path(r),at={},rooms=new Set(),near=[0,0],mid=L.areas.find(a=>a.tag==='mid')
   let crossings=0,was=null
@@ -72,6 +72,7 @@ test('band hill: the zone rides the drum major on a tour of the map; alone score
    assert.ok(a&&a.y===0&&!/spawn/.test(a.tag||''),`${m.id} band at ${at.x.toFixed(1)},${at.z.toFixed(1)}`)
    rooms.add(a.id)
    for(const p of spawns)assert.ok(Math.hypot(p.x-at.x,p.z-at.z)>HILL_R+2,`${m.id} band by a spawn point at ${at.x.toFixed(1)},${at.z.toFixed(1)}`)
+   // Brawl-style hill spawns skip any point near the band's current spot (checked below), so only team rooms are fixed.
    const d0=L.pathLength(b[0],q),d1=L.pathLength(b[1],q);if(d0<d1-10)near[0]++;if(d1<d0-10)near[1]++
    if(was!==null&&(a===mid)!==was&&a===mid)crossings++;was=a===mid
   }
@@ -332,4 +333,14 @@ test('objective props do not z-fight with any map',async()=>{
    }
   }
  }finally{bakeTrace.on=false}
+})
+
+test('Band Hill spawns like Brawl: anywhere on the map, never in or by the ring',()=>{
+ for(const m of maps){
+  const L=lvl(m.id),o=createMode('hill',L,{mapId:m.id}),H=o.hill
+  for(let i=0;i<400;i++){o.tick(1/2,[],[0,0]);const S=[0,1].map(t=>objSpawns(L,t,m.id,'hill',o))
+   assert.deepEqual(S[0],S[1],'both teams share the list')
+   for(const p of S[0])assert.ok(Math.hypot(p.x-H.x,p.z-H.z)>HILL_R+3,`${m.id}: a spawn in the ring`)
+   assert.ok(S[0].length>=6,`${m.id}: ${S[0].length} spawn points left`)}
+ }
 })

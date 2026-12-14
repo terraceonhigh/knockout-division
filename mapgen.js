@@ -5,12 +5,14 @@
 //    so both teams get the same map. Per half: a site room at each outer corner (west A, east B), a side room behind
 //    each site (TDM spawns), a spawn room between the side rooms, a cross corridor between the sites (the defenders'
 //    rotation), a mid lane from
-//    the cross corridor to mid, a dog-legged exit from the cross corridor to the spawn, and an outer lane from each
-//    site room toward the mirror line. Shared, on the mirror line: mid, and a junction room each side (the "spoke")
-//    that joins both halves' lanes and opens into mid. The two lanes of a side are not in line (they meet the junction
-//    on its side wall), so no sightline runs from one half's site down to the other's. An optional inner room per
-//    side links lane, junction and site. Every room borders its neighbours on a shared wall, so each edge is a
-//    doorway on that wall. Sizes, widths and the optional pieces are drawn from a seeded rng.
+//    the cross corridor to mid, a dog-legged exit from the cross corridor to the spawn, and an L-shaped outer lane
+//    from each site room toward the mirror line: a long arm under the site, then a short foot turning in to the
+//    junction. Shared, on the mirror line: mid, and a junction room each side (the "spoke") that joins both halves'
+//    lane feet on its side wall and opens into mid. The L keeps the junction and mid out of sight of the sites, so
+//    attackers gather unseen and the fight is at the lane, the site's choke (as on the hand-made maps, where the
+//    attackers own the approach). The two feet of a side meet the junction on its side wall, out of line, so no
+//    sightline runs from one half's site to the other's. Every room borders its neighbours on a shared wall, so each
+//    edge is a doorway on that wall. Sizes and widths are drawn from a seeded rng.
 // 2. Spawns are tagged nodes: spawn0/spawn1, tdm:0|1 side rooms; every room centre is a DM spawn (level.js).
 //    DE sites are the site rooms on the defenders' (team 1, -z) half; their mirrors are ordinary rooms.
 // 3. The tour is a closed walk on the graph: four petals out of mid (north-west, north-east, south-east,
@@ -25,15 +27,16 @@ import {path} from './toys.js'
 import {routeClear,HILL_R,MARCH} from './modes.js'
 import {WALK} from './physics.js'
 
-const V=6,LANE=1,PAD=1.2 // timing reference speed (level.test.js); tour offset from a door's centre; tour point depth
+// timing reference speed (level.test.js); tour offset from a door's centre; tour point depth; a lane foot's doorway
+const V=6,LANE=1,PAD=1.2,DW=4.6
 const rngOf=s=>()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}
 const hash=s=>{let h=2166136261;for(const c of String(s))h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0}
 
 const NAMES={
  toybox:{spawn:'Toy Chest',side:['Sticker Shelf','Puzzle Shelf'],site:['Block Fort','Train Depot'],cross:'Ruler Walk',exit:'Lid Hatch',
-  midlane:'Crayon Lane',mid:'Play Mat',lane:['Marble Run','Ribbon Road'],spoke:['Button Tin','Bead Box'],inner:['Jigsaw Nook','Kite Nook']},
+  midlane:'Crayon Lane',mid:'Play Mat',lane:['Marble Run','Ribbon Road'],spoke:['Button Tin','Bead Box'],foot:['Marble Bend','Ribbon Bend']},
  yard:{spawn:'Garden Shed',side:['Potting Bench','Tool Rack'],site:['Sandpit','Paddling Pool'],cross:'Flagstone Path',exit:'Side Gate',
-  midlane:'Lawn Strip',mid:'Lawn',lane:['Hedge Walk','Fence Run'],spoke:['Bird Table','Barrow Bay'],inner:['Herb Bed','Bulb Bed']}
+  midlane:'Lawn Strip',mid:'Lawn',lane:['Hedge Walk','Fence Run'],spoke:['Bird Table','Barrow Bay'],foot:['Hedge Corner','Fence Corner']}
 }
 // Cover props per theme: [kind, w, d, h] (sizes as the hand-made maps use them).
 const COVER={
@@ -44,16 +47,16 @@ const TALL={toybox:['crayon',.9,.9,4.5],yard:['barrel',1.2,1.2,1.4]}
 // Area dressing (docs/RENO.md): wall materials and floor colours only. Partial paint is left out: on runs of arbitrary
 // length its bands can meet a neighbouring block's outline (z-fighting).
 const DECO={
- toybox:{site:[{floor:0xf6b9a8,wall:'letters'},{floor:0xb9c3cf,wall:'domino'}],lane:{wall:'domino'},mid:{wall:'letters'},spawn:[{floor:0xc9d8f0},{floor:0xf3cfc9}]},
+ toybox:{site:[{floor:0xf6b9a8,wall:'letters'},{floor:0xb9c3cf,wall:'domino'}],lane:{wall:'domino'},foot:{wall:'domino'},mid:{wall:'letters'},spawn:[{floor:0xc9d8f0},{floor:0xf3cfc9}]},
  yard:{site:[{floor:0xf1d08a},{floor:0x9fd6e8}],lane:{},mid:{},spawn:[{},{}]}
 }
 
-// Draws one layout. pick(list) chooses a value; with no rng it takes the first (a known-good layout).
+// Draws one layout. pick(list) chooses a value; with no rng it takes the last (a known-good layout).
 function draw(rng){
- const pick=a=>rng?a[Math.floor(rng()*a.length)]:a[0]
- const side=()=>({Lx:pick([22,24,26]),sw:pick([14,16]),lw:pick([6,8]),inner:pick([false,false,true]),innerDoors:pick([['lane','site'],['spoke','site'],['lane','spoke']])})
+ const pick=a=>rng?a[Math.floor(rng()*a.length)]:a[a.length-1]
+ const side=()=>({Lx:pick([20,22]),sw:pick([14,16]),lw:DW+1,fw:pick([6,7])})
  const g=pick([2,3])
- return {theme:pick(['toybox','yard']),W:side(),E:side(),Zs0:pick([10,12,14]),sd:pick([14,16]),cj:pick([0,1,2]),ml:pick([6,8]),mw:pick([12,14,16]),
+ return {theme:pick(['toybox','yard']),W:side(),E:side(),Zs0:12,sd:pick([14,16]),cj:pick([0,1]),ml:pick([6,8]),mw:pick([10,12]),
   g,sh:g+pick([6,7]),exSide:pick([1,-1]),wall:pick([3.6,4])}
 }
 
@@ -83,8 +86,8 @@ function build(p){
  // Shared: mid and the junctions.
  area('mid',N.mid,-mw/2,-md/2,mw/2,md/2,0,{tag:'mid',deco:D.mid})
  for(const s of ['W','E']){
-  const {Lx,lw}=p[s],k=sgn[s],i=s==='W'?0:1
-  area('spoke'+s,`${SIDE[s]} ${N.spoke[i]}`,...(k<0?[-(Lx-lw/2),-sh,-mw/2,sh]:[mw/2,-sh,Lx-lw/2,sh]),0)
+  const {Lx,lw,fw}=p[s],k=sgn[s],i=s==='W'?0:1,jx=Lx-lw/2-fw
+  area('spoke'+s,`${SIDE[s]} ${N.spoke[i]}`,...(k<0?[-jx,-sh,-mw/2,sh]:[mw/2,-sh,jx,sh]),0)
   door('spoke'+s,'mid',0,6)
  }
  for(const h of [1,-1]){
@@ -95,31 +98,27 @@ function build(p){
   area('exit'+q,`${HALF[h]} ${N.exit}`,ex-ew/2,cz+cw/2,ex+ew/2,Zs1,h)
   door('midlane'+q,'mid',0,99);door('midlane'+q,'cross'+q,0,99);door('cross'+q,'exit'+q,ex,99);door('exit'+q,'spawn'+q,ex,99)
   for(const s of ['W','E']){
-   const {Lx,sw,lw}=p[s],k=sgn[s],i=s==='W'?0:1
+   const {Lx,sw,lw,fw}=p[s],k=sgn[s],i=s==='W'?0:1
    const [sx0,sx1]=k<0?[-Lx-sw/2,-Lx+sw/2]:[Lx-sw/2,Lx+sw/2] // the site's x span (and its side room's)
    const tag=h<0?{tag:s==='W'?'siteA':'siteB'}:{}
    area('site'+s+q,`${HALF[h]} ${N.site[i]}`,sx0,Zs0,sx1,Zs1,h,{...tag,deco:D.site[i]})
    area('lane'+s+q,`${HALF[h]} ${N.lane[i]}`,...(k<0?[-Lx-lw/2,g,-Lx+lw/2,Zs0]:[Lx-lw/2,g,Lx+lw/2,Zs0]),h,{deco:D.lane})
+   area('foot'+s+q,`${HALF[h]} ${N.foot[i]}`,...(k<0?[-Lx+lw/2,g,-Lx+lw/2+fw,g+DW+1]:[Lx-lw/2-fw,g,Lx-lw/2,g+DW+1]),h,{deco:D.foot})
    // The side room runs out to the site's outer wall and opens into its far corner (the defenders' walk in).
    area('side'+s+q,`${HALF[h]} ${N.side[i]}`,sx0,Zs1,sx1,Zs1+sz,h,{tdm:t})
-   door('lane'+s+q,'site'+s+q,k*Lx,99);door('lane'+s+q,'spoke'+s,zc((g+sh)/2),99);door('site'+s+q,'cross'+q,zc(cz),99)
+   // The foot is one doorway deep (DW) at the lane's mirror end, and the lane is long: no line runs from the site down
+   // the lane, through the foot and into the junction.
+   door('lane'+s+q,'site'+s+q,k*Lx,99);door('lane'+s+q,'foot'+s+q,0,99);door('foot'+s+q,'spoke'+s,0,99)
+   door('site'+s+q,'cross'+q,zc(cz),99)
    door('spawn'+q,'side'+s+q,zc(Zs1+sz/2),4);door('side'+s+q,'site'+s+q,k*(Lx+sw/2-2.5),3)
-   if(p[s].inner&&Zs0-sh>=4){
-    area('inner'+s+q,`${HALF[h]} ${N.inner[i]}`,...(k<0?[-(Lx-lw/2),sh,-mw/2,Zs0]:[mw/2,sh,Lx-lw/2,Zs0]),h)
-    for(const d of p[s].innerDoors){
-     if(d==='lane')door('inner'+s+q,'lane'+s+q,zc((sh+Zs0)/2),3)
-     if(d==='spoke')door('inner'+s+q,'spoke'+s,k*(Lx-lw/2+mw/2)/2,3)
-     if(d==='site')door('inner'+s+q,'site'+s+q,k*(Lx-lw/4-sw/4),3)
-    }
-   }
   }
  }
  return {areas,links,byId,cz}
 }
 
 // The tour as area sequences (petals out of mid), then a polyline keeping LANE m right of every doorway's centre.
-const PETALS=[['mid','midlanes','crosss','siteWs','laneWs','spokeW'],['mid','spokeE','laneEs','siteEs','crosss','midlanes'],
- ['mid','midlanen','crossn','siteEn','laneEn','spokeE'],['mid','spokeW','laneWn','siteWn','crossn','midlanen']]
+const PETALS=[['mid','midlanes','crosss','siteWs','laneWs','footWs','spokeW'],['mid','spokeE','footEs','laneEs','siteEs','crosss','midlanes'],
+ ['mid','midlanen','crossn','siteEn','laneEn','footEn','spokeE'],['mid','spokeW','footWn','laneWn','siteWn','crossn','midlanen']]
 function tourOf({links,byId}){
  const seq=PETALS.flat(),pts=[]
  for(let i=0;i<seq.length;i++){

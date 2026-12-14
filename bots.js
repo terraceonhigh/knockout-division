@@ -1004,6 +1004,11 @@ export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
   if(o?.retreat||d>30&&o?.goal&&d2(p,o.goal)>2){const w=liftStep(level,p,level.route(p,o.goal),world.now);if(w)go(inp,w.x-p.x,w.z-p.z);return}
   if(o?.follow&&fwd>0)fwd*=.5
   const low=p.hp<35&&(b.nVis>1||(q.hp??100)>p.hp+25)
+  // Losing a fight with talc in hand (outside DE): smoke the gap, a third of the way to them, and back off behind it.
+  if(low&&mode!=='de'&&d>6&&now-b.nadeT>8&&p.weapons?.nades?.includes('talc')){
+   const g={x:p.x+(q.x-p.x)/3,y:p.y+.3,z:p.z+(q.z-p.z)/3},aim=lob(p,g)
+   if(aim){b.throw={kind:'talc',pt:g,aim,t0:now};b.nadeT=now;return}
+  }
   if(low)fwd=-1
   const precise=id==='ratchet'||id==='longspring'||d>12&&id!=='clapper'&&id!=='glove'
   if(!still&&!low&&!post)fwd=1
@@ -1024,15 +1029,18 @@ export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
    const aim=pt&&!mates&&(!fl||d3(p,pt)>10&&d3(pt,o.util.at)<12)&&lob(p,pt)
    if(aim){b.utilKey=o.util.key;b.throw={kind:o.util.kind,pt,aim,t0:now};return}
   }
-  // Firecracker onto a fresh, unseen contact.
-  if(fresh&&now-fresh.t<2.5&&now-b.nadeT>8&&p.weapons?.nades?.includes('firecracker')){
-   const d=d3(p,fresh)
+  // A firecracker onto a fresh, unseen contact; outside DE (where flashes wait for the squad's plays) a flashcap too,
+  // popped well clear of me and of any teammate already past me toward it, then the push (throwing() looks away).
+  const kind=p.weapons?.nades?.includes('firecracker')?'firecracker':mode!=='de'&&p.weapons?.nades?.includes('flashcap')?'flashcap':null
+  if(fresh&&now-fresh.t<2.5&&now-b.nadeT>8&&kind){
+   const d=d3(p,fresh),fl=kind==='flashcap'
    // "Nade out": one firecracker per contact; a teammate's call claims that spot for a few seconds.
-   const sq=squads.get(p.team),taken=sq?.nades?.some(c=>now<c.until&&d3(c,fresh)<WEAPONS.firecracker.radius)
-   const pt={...fresh,y:fresh.y+.3},aim=!taken&&d>WEAPONS.firecracker.radius+1&&d<24&&R()<S.util*dt*1.5&&lob(p,pt)
+   const sq=squads.get(p.team),taken=!fl&&sq?.nades?.some(c=>now<c.until&&d3(c,fresh)<WEAPONS.firecracker.radius)
+   const pt={...fresh,y:fresh.y+.3},mates=fl&&world.players.some(q=>q!==p&&q.team===p.team&&q.alive!==false&&d3(q,pt)<Math.min(13,d))
+   const aim=!taken&&!mates&&d>(fl?10:WEAPONS.firecracker.radius+1)&&d<24&&R()<S.util*dt*1.5&&lob(p,pt)
    if(aim){
-    b.throw={kind:'firecracker',pt,aim,t0:now};b.nadeT=now
-    if(sq&&mode!=='dm'){sq.nades=(sq.nades||[]).filter(c=>now<c.until);sq.nades.push({x:pt.x,y:pt.y,z:pt.z,until:now+4});say(world,sq,'nade'+p.id,`Nade out ${level.callout(pt.x,pt.y,pt.z)||''}`.trim())}
+    b.throw={kind,pt,aim,t0:now};b.nadeT=now
+    if(!fl&&sq&&mode!=='dm'){sq.nades=(sq.nades||[]).filter(c=>now<c.until);sq.nades.push({x:pt.x,y:pt.y,z:pt.z,until:now+4});say(world,sq,'nade'+p.id,`Nade out ${level.callout(pt.x,pt.y,pt.z)||''}`.trim())}
     return
    }
   }

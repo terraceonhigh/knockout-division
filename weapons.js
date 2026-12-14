@@ -30,9 +30,9 @@ export const WEAPONS={
   falloff:{near:10,far:22,mult:1.3},auto:false,zoom:4,sound:'longspring',killReward:100,speed:.9,pen:.95},
  // Hallway-clearing: K.O.s (100+) out to ~5.5 m, still hurts at 7 m, nothing past 8 m or behind cover.
  // (10 m, or 250 dmg, starved DE attackers of plants on Backyard and Bunk Beds.)
- firecracker:nade('Firecracker',300,{dmg:200,radius:8,fuse:1.6,sound:'firecracker'}),
- talc:nade('Talc',300,{radius:4.2,fuse:1.8,dur:15,sound:'puff'}),
- flashcap:nade('Flashcap',200,{radius:18,fuse:1.4,sound:'flash'}),
+ firecracker:nade('Firecracker',600,{dmg:200,radius:8,fuse:1.6,sound:'firecracker'}),
+ talc:nade('Talc',600,{radius:4.2,fuse:1.8,dur:15,sound:'puff'}),
+ flashcap:nade('Flashcap',400,{radius:18,fuse:1.4,sound:'flash'}),
 }
 export const cycleEvents=[{t:.12,type:'clack'},{t:.52,type:'latch'}]
 const clamp=(x,l,h)=>Math.max(l,Math.min(h,x)),G=19
@@ -247,6 +247,9 @@ export function stepNade(n,dt,level){
  return ev
 }
 // Firecracker damage to q from a 'boom' event (cover blocks it entirely).
+// Outside DE every life comes with two nades matched to the primary; the Long Spring brings none.
+export const GUN_NADES={buzzer:'flashcap',clapper:'firecracker',ratchet:'talc'}
+export const gunNades=g=>GUN_NADES[g]?[GUN_NADES[g],GUN_NADES[g]]:[]
 export function blastDamage(e,q,level){
  const c={x:q.x,y:q.y+.9,z:q.z},d=Math.hypot(c.x-e.x,c.y-e.y,c.z-e.z)
  if(d>=e.radius||level.ray({x:e.x,y:e.y+.1,z:e.z},c)<1)return 0

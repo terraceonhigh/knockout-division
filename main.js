@@ -2,7 +2,7 @@ import * as T from './vendor/three.js'
 import {compile,fromGrid} from './level.js'
 import {maps} from './maps.js'
 import {step,separate,eyeHeight} from './physics.js'
-import {WEAPONS,weaponId,spreadOf,tickWeapon,fire,punch,absorb,throwNade,stepNade,blastDamage,flashAmount} from './weapons.js'
+import {WEAPONS,gunNades,weaponId,spreadOf,tickWeapon,fire,punch,absorb,throwNade,stepNade,blastDamage,flashAmount} from './weapons.js'
 import {createAI} from './bots.js'
 import {buildLevel,setupScene,toon,geo,baker,TEAM_COLORS} from './mesh.js'
 import {makeRobot,animateRobot,makeViewModel,makeGun,koPop} from './robots.js'
@@ -79,7 +79,7 @@ function give(p,id){const w=WEAPONS[id];p.weapons.primary=id;p.ammo[id]={mag:w.m
 function strip(p){Object.assign(p,{weapons:{pistol:'popper',primary:null,nades:[]},ammo:{popper:{mag:12,reserve:36}},armor:0,kit:false})}
 function refill(p){for(const id in p.ammo)p.ammo[id]={mag:WEAPONS[id].mag,reserve:WEAPONS[id].reserve}}
 function arm(p){
- strip(p);give(p,p.bot?LOADOUTS[Math.floor(rng()*3)]:p.loadout);p.weapons.nades=['firecracker']
+ strip(p);give(p,p.bot?LOADOUTS[Math.floor(rng()*3)]:p.loadout);p.weapons.nades=gunNades(p.weapons.primary)
 }
 function spawn(p,pt){
  Object.assign(p,{x:pt.x,y:pt.y,z:pt.z,vx:0,vy:0,vz:0,hp:100,alive:true,dead:0,onGround:true,crouch:0,height:1.8,
@@ -510,7 +510,7 @@ function deploy(p,at,aim){
   if(aim&&Math.hypot(aim.x-p.x,aim.z-p.z)<=24&&level.ray(eyeP,{x:aim.x,y:eyeP.y,z:aim.z})>=1)({x,z}=aim)
   else{const d=Math.max(0,level.ray(eyeP,end)*24-1);x=p.x+s*d;z=p.z-c*d}
   const g=level.groundAt(x,z,p.y+1)
-  traps.push({kind:'mega',owner:p,x,y:g>-Infinity?g:p.y,z,t:1.5,mesh:toy([[p.color,'ball',0,0,0,6,5.5,5.5],[0xffedbe,'tube',0,-3,0,4.2,1.2,4.2]])})
+  traps.push({kind:'mega',owner:p,x,y:g>-Infinity?g:p.y,z,t:1.5,mesh:toy([[p.color,'ball',0,0,0,6,5.5,5.5],[0xffedbe,'tube',0,3,0,4.2,1.2,4.2]])})
   sound('whistle',{x,y:p.y,z},{range:60})
   if(p===me)say('MEGA GLOVE INCOMING','',0xf23222,1.4)
   else if(p.team!==me.team&&Math.hypot(x-me.x,z-me.z)<30)say('MEGA GLOVE INCOMING','GET OUT OF THERE',0xf23222,1.4)
@@ -852,13 +852,16 @@ function requestLook(){
 }
 function lock(){
  keys={};mouse.fire=mouse.aim=mouse.punch=dragLook=captured=false
- // Capturing the mouse goes fullscreen too (only a click may ask: start, resume, rematch).
+ capture()
+}
+// Capturing the mouse goes fullscreen too, in the same click (only a click may ask); pausing leaves both at once.
+function capture(){
  if(!document.fullscreenElement&&document.documentElement?.requestFullscreen)document.documentElement.requestFullscreen().catch(()=>{})
  requestLook()
 }
 function pause(){
  if(state!=='play')return
- state='pause';document.exitPointerLock?.();audio?.suspend?.()
+ state='pause';document.exitPointerLock?.();if(document.fullscreenElement)document.exitFullscreen?.().catch(()=>{});audio?.suspend?.()
  keys={};mouse.fire=mouse.aim=mouse.punch=false
  $('pause').hidden=false;$('headline').textContent='PAUSED';$('resume').textContent='Resume'
  $('stats').textContent='WASD Move  ·  Shift / C Crouch  ·  Space Jump\nLeft Fire  ·  Right Aim  ·  Middle / T Punch  ·  R Reload  ·  1 Primary  2 Pistol  Q Last  ·  G Throw nade\nTab Scores  ·  M Sound  ·  Esc Pause\n'+
@@ -891,12 +894,14 @@ document.onpointerlockchange=()=>{
  else if(was)pause()
 }
 window.onblur=pause
+// Esc that the browser spends on fullscreen (not on the mouse lock) pauses too.
+document.onfullscreenchange=()=>{if(!document.fullscreenElement)pause()}
 window.oncontextmenu=e=>e.preventDefault()
 view.onmousedown=e=>{
  if(e.button===1)e.preventDefault?.() // middle click punches; no browser autoscroll
  if(state!=='play')return
  if(!document.pointerLockElement){
-  if(e.button===0)requestLook()
+  if(e.button===0)capture()
   if(dragLook&&e.button===0)return
  }
  if(e.button===0){if(!me.alive&&mode==='de')spectate(true);else mouse.fire=true}

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import {compile,fromGrid} from './level.js'
 import {maps} from './maps.js'
 import {step,separate,WALK} from './physics.js'
-import {WEAPONS,tickWeapon,fire,punch,absorb,throwNade,stepNade,blastDamage} from './weapons.js'
+import {WEAPONS,gunNades,tickWeapon,fire,punch,absorb,throwNade,stepNade,blastDamage,flashAmount} from './weapons.js'
 import {createAI} from './bots.js'
 import {createMode,fortSpots,hillRoute,routeClear,base,MODES,FORT_R,HILL_R,CAP,RETURN,MARCH,GRAB,TOUCH,HOME_R,carrySlow,objSpawns} from './modes.js'
 import {path} from './toys.js'
@@ -141,17 +141,17 @@ test('teddy: grabbing shields the thief; a robbed team respawns in its side room
 function robot(id,team,rng){
  const gun=['buzzer','ratchet','clapper'][Math.floor(rng()*3)],w=WEAPONS[gun]
  return {id,name:'R'+id,team,bot:true,x:0,y:0,z:0,vx:0,vy:0,vz:0,yaw:0,pitch:0,onGround:true,crouch:0,sliding:0,height:1.8,
-  hp:100,armor:0,alive:false,dead:0,kills:0,deaths:0,slot:'primary',weapons:{pistol:'popper',primary:gun,nades:['firecracker']},
+  hp:100,armor:0,alive:false,dead:0,kills:0,deaths:0,slot:'primary',weapons:{pistol:'popper',primary:gun,nades:gunNades(gun)},
   ammo:{popper:{mag:12,reserve:36},[gun]:{mag:w.mag,reserve:w.reserve}},cd:0,reload:0,cycle:0,recoil:{pitch:0,yaw:0},kick:0,
   firedT:9,hurtT:9,lastHurtBy:null,progress:0,teddy:null,input:{move:{x:0,z:0}}}
 }
 export function play(map,mode,{seed=1,secs=120,dt=1/30,skill='contender',level=lvl(map)}={}){
  const rng=rand(seed),ai=createAI({level,mode,skill,rng}),obj=createMode(mode,level,{mapId:map})
  const players=[...Array(10)].map((_,i)=>robot(i,i<5?0:1,rng)),scores=[0,0],nades=[]
- const st={stuck:0,stuckAt:[],kills:0,events:{},shots:0,inZone:0,samples:0}
+ const st={stuck:0,stuckAt:[],kills:0,events:{},shots:0,inZone:0,samples:0,thrown:{}}
  const world={level,mode,players,me:null,now:0,attack:0,round:0,roundTime:0,buyTime:0,heard:[],smokes:[],bomb:{},obj,
   buy:()=>false,say(){},
-  throwNade(p,kind){const i=p.weapons.nades.indexOf(kind);if(i<0)return null;p.weapons.nades.splice(i,1);const n=throwNade(p,kind,level);nades.push(n);return n}}
+  throwNade(p,kind){const i=p.weapons.nades.indexOf(kind);if(i<0)return null;st.thrown[kind]=(st.thrown[kind]||0)+1;p.weapons.nades.splice(i,1);const n=throwNade(p,kind,level);nades.push(n);return n}}
  const live=()=>players.filter(p=>p.alive)
  // main.js spawnPoint, same rules: never on a robot, out of sight of foes within 45 m, then far from foes (each point
  // scored once; the top six refined by path). Robots start knocked out, so the opening pass places one by one. The
@@ -167,7 +167,7 @@ export function play(map,mode,{seed=1,secs=120,dt=1/30,skill='contender',level=l
   Object.assign(p,{x:pt.x,y:pt.y,z:pt.z,vx:0,vy:0,vz:0,hp:100,alive:true,dead:0,onGround:true,crouch:0,height:1.8,cd:0,reload:0,
    progress:0,blind:0,shield:world.now?2:3,recoil:{pitch:0,yaw:0},yaw:pt.yaw??0,pitch:0,anchor:null,input:{move:{x:0,z:0},yaw:pt.yaw??0,pitch:0}})
   // A fresh random primary every life, like main.js arm().
-  const g=p.weapons.primary=['buzzer','ratchet','clapper'][Math.floor(rng()*3)];p.ammo={popper:{mag:12,reserve:36},[g]:{mag:WEAPONS[g].mag,reserve:WEAPONS[g].reserve}};p.weapons.nades=['firecracker'];p.slot='primary'
+  const g=p.weapons.primary=['buzzer','ratchet','clapper'][Math.floor(rng()*3)];p.ammo={popper:{mag:12,reserve:36},[g]:{mag:WEAPONS[g].mag,reserve:WEAPONS[g].reserve}};p.weapons.nades=gunNades(g);p.slot='primary'
  }
  function hurt(q,dmg,by,weapon){
   if(!q.alive||q.shield>0&&by!==q)return
@@ -196,7 +196,12 @@ export function play(map,mode,{seed=1,secs=120,dt=1/30,skill='contender',level=l
    st.shots++;hear(p.x,p.y+1.5,p.z,r.sound,p.team,p.id)
    for(const h of r.hits)hurt(h.target,h.dmg,p,r.weapon)
   }
-  for(const n of nades)for(const e of stepNade(n,dt,level))if(e.type==='boom')for(const q of live())if(q.team!==n.team||q===n.owner){const d=blastDamage(e,q,level);if(d>0)hurt(q,d,n.owner,'firecracker')}
+  for(const n of nades)for(const e of stepNade(n,dt,level)){
+   if(e.type==='flash')for(const q of live())q.blind=Math.max(q.blind||0,3.5*flashAmount(e,q,level))
+   if(e.type==='smoke')world.smokes.push({x:e.x,y:e.y,z:e.z,r:e.radius,until:world.now+e.dur})
+   if(e.type==='boom')for(const q of live())if(q.team!==n.team||q===n.owner){const d=blastDamage(e,q,level);if(d>0)hurt(q,d,n.owner,'firecracker')}
+  }
+  world.smokes=world.smokes.filter(s=>s.until>world.now)
   for(let i=nades.length;i--;)if(nades[i].done)nades.splice(i,1)
   for(const e of obj.tick(dt,players,scores)){const k=e.type+(e.team??e.teddy?.team??'');st.events[k]=(st.events[k]||0)+1}
   for(const p of players)if(!p.alive&&(p.dead+=dt)>15)spawn(p)
@@ -259,6 +264,14 @@ for(const mode of ['flags','hill','teddy'])for(const map of MAPS){
 
 // Cheap geometry checks behind the balance: both sides reach the band's starting point together, both raids run as far,
 // and every objective spawn subset keeps each team's spawn room and the same number of points.
+test('outside DE each gun brings its own pair of nades, and bots throw all three kinds',()=>{
+ assert.deepEqual(gunNades('buzzer'),['flashcap','flashcap']);assert.deepEqual(gunNades('clapper'),['firecracker','firecracker'])
+ assert.deepEqual(gunNades('ratchet'),['talc','talc']);assert.deepEqual(gunNades('longspring'),[])
+ const t={};for(const map of ['toybox','park'])for(const [k,v] of Object.entries(play(map,'flags',{seed:3,secs:240,skill:'champion'}).st.thrown))t[k]=(t[k]||0)+v
+ console.log('thrown',JSON.stringify(t))
+ for(const k of ['firecracker','flashcap','talc'])assert.ok(t[k]>0,`bots throw ${k}: ${JSON.stringify(t)}`)
+})
+
 test('objective parity: band start reached together, teddy raids as long, even spawn subsets',()=>{
  for(const m of maps){
   const L=lvl(m.id),o=createMode('hill',L,{mapId:m.id})

@@ -324,7 +324,7 @@ test('far explosions do not shake the camera, gunfire is placed at the shooter\'
  start();${FREEZE}${SOLO}
  const bot=players[3],far=[...Array(400)].map(()=>level.randomPoint(rng)).find(q=>Math.hypot(q.x-me.x,q.z-me.z)>32)
  Object.assign(bot,{x:far.x,y:far.y,z:far.z,alive:true});draw(0,.016);fx.clear()
- const n=toss(bot,'firecracker');n.t=n.fuse;nadeTick(DT);fx.update(.016)
+ bot.weapons.nades=['firecracker'];const n=toss(bot,'firecracker');n.t=n.fuse;nadeTick(DT);fx.update(.016)
  assert.equal(n.done,true);assert.ok(Math.hypot(fx.offset.pitch,fx.offset.yaw,fx.offset.roll)<.002,JSON.stringify(fx.offset))
  const src=[];const real=spatial;spatial=(l,s,c,r)=>(src.push(s),real(l,s,c,r));playSound=()=>{}
  Object.assign(bot,{x:me.x+3,z:me.z,slot:'pistol',cd:0,trig:false,alive:true,hp:100});bot.input.fire=true;shoot(bot)

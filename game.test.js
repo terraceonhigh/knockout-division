@@ -27,7 +27,7 @@ function simulate(checks){
  const document={getElementById:el,pointerLockElement:null,exitPointerLock:noop}
  const mock={T:{...Three,WebGLRenderer:class{render(){}setSize(){}setPixelRatio(){}}},...mods,document,window:{},innerWidth:1280,innerHeight:720,
   devicePixelRatio:1,requestAnimationFrame:noop,AudioContext:class{resume(){}},assert,bad,els}
- new Function(...Object.keys(mock),code+'\naudio={resume(){}};rng=seeded(7);\n'+checks)(...Object.values(mock))
+ new Function(...Object.keys(mock),code+'\naudio={resume(){}};rng=seeded(7);\nconst DEFAULTS=[mode,skill];mode=\'dm\';skill=\'contender\';\n'+checks)(...Object.values(mock))
 }
 // Shared snippets run inside main.js scope.
 const FREEZE=`ai={think(){},team(){}};for(const p of players)if(p.bot)p.input={move:{x:0,z:0}};`
@@ -527,4 +527,12 @@ test('Jack Trap: a spent one pops its jester and then goes; one nobody trips fiz
  for(let i=0;i<60*.6;i++)tick(DT)
  draw(3,.5);assert.equal(pops.length,0);assert.ok(!k.mesh.parent)
  assert.ok(bad.length===0,bad.join())
+`))
+
+test('the menu opens on the starter game: Team KO against Rookies, and Rookie games have no killstreaks',()=>simulate(`
+ assert.deepEqual(DEFAULTS,['tdm','rookie'])
+ mode='tdm';$('skill').value='rookie';start();${FREEZE}
+ const foe=players.find(p=>p.team!==me.team)
+ for(let i=0;i<7;i++){spawn(foe,spawnPoint(foe));foe.shield=0;hurt(foe,999,me,'ratchet')}
+ assert.equal(me.streak,7);assert.deepEqual(me.rewards,[],'no rewards at Rookie');assert.equal(hudView(0).streak,null)
 `))

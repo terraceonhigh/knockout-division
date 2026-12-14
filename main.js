@@ -42,7 +42,8 @@ const SLOTS=['primary','pistol']
 const clamp=(x,l,h)=>Math.max(l,Math.min(h,x)),dist3=(a,b)=>Math.hypot(a.x-b.x,(a.y??0)-(b.y??0),a.z-b.z)
 const seeded=s=>()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}
 
-let state='menu',mode='dm',mapId='toybox',seed='0427',skill='contender',rng=Math.random
+// The menu opens on the starter game: Team KO against Rookies.
+let state='menu',mode='tdm',mapId='toybox',seed='0427',skill='rookie',rng=Math.random
 let level,levelGroup,players=[],me,world,ai,watch,vm,bombMesh
 let phase='live',clock=0,round=0,scores=[0,0],attack=0,post=0,matchOver=false,bomb={}
 let nades=[],traps=[],pops=[],planes=[],planeModels=new Map(),feed=[],chat=[],arcs=[],banner=null,hitMark=null,hurtFlash=0,radar=0,buyOpen=false,aimT=0
@@ -379,7 +380,8 @@ function kill(q,by,wid,head){
   else{
    if(mode==='tdm')scores[by.team]++
    const s=STREAKS.find(s=>s.at===streakStep(by.streak))
-   if(s){by.rewards.push(s.at);if(by===me)sound('radar')}
+   // Rookie games have no killstreaks for anybody: nothing piles onto whoever is already losing.
+   if(s&&skill!=='rookie'){by.rewards.push(s.at);if(by===me)sound('radar')}
   }
  }
  feed.unshift({killer:by?.name??q.name,killerColor:(by??q).color,victim:q.name,victimColor:q.color,
@@ -723,7 +725,7 @@ function hudView(t){
   bomb:mode==='de'?{state:B.state,carrier:carrier?.name,where:level.callout(B.x,B.y,B.z),site:B.site,fuse:B.fuse,fuseMax:FUSE,x:B.x,y:B.y,z:B.z,
    attack,action:actor.progress>0?(actor.team===attack?'plant':'defuse'):null,progress:clamp(actor.progress/need,0,1),kit:actor.kit}:null,
   callout:level.callout(watch.x,watch.y,watch.z),
-  streak:mode==='de'?null:{count:streakStep(me.streak),rewards:STREAKS.map(s=>({at:s.at,name:s.name,key:s.key,ready:me.rewards.includes(s.at),active:s.at===3&&radar>0}))},
+  streak:mode==='de'||skill==='rookie'?null:{count:streakStep(me.streak),rewards:STREAKS.map(s=>({at:s.at,name:s.name,key:s.key,ready:me.rewards.includes(s.at),active:s.at===3&&radar>0}))},
   map:level,dots,mapRange:24,
   scoreboard:keys.Tab?{title:(level.name+' · '+(obj?obj.short:mode)).toUpperCase(),rows:scoreRows()}:null,
   buy:shopOpen()?{time:mode==='de'?(phase==='buy'?world.buyTime:liveBuy()):Math.max(0,respawnT()-me.dead),items:(mode==='de'?SHOP:LOADOUTS).map((id,i)=>({key:String(i+1),

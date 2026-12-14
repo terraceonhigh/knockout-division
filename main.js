@@ -1,5 +1,6 @@
 import * as T from './vendor/three.js'
-import {compile,fromGrid} from './level.js'
+import {compile} from './level.js'
+import {generate} from './mapgen.js'
 import {maps} from './maps.js'
 import {step,separate,eyeHeight} from './physics.js'
 import {WEAPONS,weaponId,spreadOf,tickWeapon,fire,punch,absorb,throwNade,stepNade,blastDamage,flashAmount} from './weapons.js'
@@ -153,7 +154,7 @@ function start(){
  audio?.resume?.()
  mapId=$('map').value||mapId;skill=$('skill').value||skill;seed=String($('seed').value||seed)
  $('art').hidden=$('menu').hidden=$('pause').hidden=$('endbar').hidden=true
- const graph=mapId==='random'?fromGrid(seed,mode!=='dm'):maps.find(m=>m.id===mapId).graph
+ const graph=mapId==='random'?generate(seed):maps.find(m=>m.id===mapId).graph
  level=compile(graph)
  const old=[levelGroup,vm?.group,toys?.group,objProps?.group,...[...planeModels.values()].map(m=>m.group),...players.map(p=>p.model.g),...[...nades,...traps,...pops].map(o=>o.mesh)]
  old.forEach(drop);fx.clear()
@@ -161,8 +162,9 @@ function start(){
  scene.add(levelGroup=buildLevel(T,level,level.theme))
  obj=createMode(mode,level,{mapId})
  scene.add((objProps=createObjectiveProps(T,obj,TEAM_COLORS)).group)
- // Band Hill: the band marches the hill's loop through mid, moved by the match clock (even on the random arena).
- toys=createToys(T,level,mapId,{sound:(n,at)=>sound(n,at,{range:14,gain:n==='boink'?.6:.3}),...(mode==='hill'&&{band:obj.route,drive:()=>obj.hill.s})})
+ // Band Hill: the band marches the hill's loop through mid, moved by the match clock. A generated map's band parades
+ // its baked tour in every mode.
+ toys=createToys(T,level,mapId,{sound:(n,at)=>sound(n,at,{range:14,gain:n==='boink'?.6:.3}),...(mode==='hill'?{band:obj.route,drive:()=>obj.hill.s}:level.graph.tour&&{band:level.graph.tour})})
  if(toys)scene.add(toys.group)
  band?.stop();band=toys?.bandAt?createBand(playSound):null
  players=NAMES.map((_,i)=>robot(i))

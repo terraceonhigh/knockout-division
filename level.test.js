@@ -2,8 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {compile,fromGrid,STEP} from './level.js'
 import {maps} from './maps.js'
+import {generate} from './mapgen.js'
 const V=6,DT=.05,UP=3.3 // reference run speed (m/s) for the timing targets
-const levels=maps.map(m=>[m,compile(m.graph)])
+// The hand-made maps, then two generated ones (the menu's Random map, mapgen.js): flat, so no decks, drops or ramps.
+const levels=[...maps.map(m=>[m,compile(m.graph)]),...['7','19'].map(s=>{const g=generate(s);return [{id:'gen'+s,name:'Generated '+s,graph:g,flat:true},compile(g)]})]
 const center=a=>({x:(a.x0+a.x1)/2,y:a.y,z:(a.z0+a.z1)/2})
 const tagged=(L,tag)=>L.areas.find(a=>a.tag===tag)
 function reach(L,start){
@@ -49,12 +51,12 @@ for(const [m,L] of levels){
   for(const t of ['spawn0','spawn1','siteA','siteB','mid'])assert.ok(tagged(L,t),t)
   assert.equal(L.sites.length,2)
   for(const s of L.sites)assert.ok(s.area.x1-s.area.x0>=6&&s.area.z1-s.area.z0>=6)
-  assert.ok(L.links.some(l=>l.kind==='drop')&&L.links.some(l=>l.kind==='ramp'||l.kind==='stairs'))
+  if(!m.flat)assert.ok(L.links.some(l=>l.kind==='drop')&&L.links.some(l=>l.kind==='ramp'||l.kind==='stairs'))
   for(const l of L.links)if(l.kind==='drop')assert.ok(l.A.y-l.B.y>=1.6,'drops must be too tall to jump back up')
   for(const r of L.ramps)assert.ok((r.y1-r.y0)/(r.axis==='x'?r.x1-r.x0:r.z1-r.z0)<=.6,'ramp too steep')
   const stacked=L.areas.some(u=>L.areas.some(d=>d!==u&&u.x0<d.x1&&d.x0<u.x1&&u.z0<d.z1&&d.z0<u.z1&&u.y-u.thick-d.y>=2.4))
-  assert.ok(stacked,'needs an area directly over another with >=2.4 m clearance')
-  assert.ok(L.levels.length>=2&&L.spawnPoints(0).length>=5&&L.spawnPoints(1).length>=5&&L.spawnPoints('dm').length>=8)
+  if(!m.flat)assert.ok(stacked&&L.levels.length>=2,'needs an area directly over another with >=2.4 m clearance')
+  assert.ok(L.spawnPoints(0).length>=5&&L.spawnPoints(1).length>=5&&L.spawnPoints('dm').length>=8)
   // Three lanes leave the attacker spawn.
   const s0=tagged(L,'spawn0')
   assert.ok(L.links.filter(l=>l.a===s0.id||l.b===s0.id).length>=3,'three lanes out of attacker spawn')

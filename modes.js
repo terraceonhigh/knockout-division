@@ -145,6 +145,7 @@ export function routeClear(level,pts,r=.6){
 }
 export function hillRoute(level,mapId){
  if(HILL_ROUTES[mapId])return HILL_ROUTES[mapId]
+ if(level.graph?.tour)return level.graph.tour // a generated map's band tour (mapgen.js)
  const mid=level.areas.find(a=>a.tag==='mid'),c=mid?centre(mid):{x:0,z:0}
  for(const h of [8,6,4,3,2,1.5]){
   const pts=[[c.x-h,c.z-h],[c.x+h,c.z-h],[c.x+h,c.z+h],[c.x-h,c.z+h]]
@@ -210,7 +211,8 @@ export function createMode(mode,level,{mapId=null}={}){
   const place=s=>{route.at(s,at);Object.assign(obj.hill,{x:at.x,z:at.z,yaw:at.yaw,s})}
   // The parade starts where both teams reach it together (HILL_START), else where both bases are equally far away.
   const b0=base(level,0),b1=base(level,1)
-  let s0=HILL_START[mapId]??0,top=mapId in HILL_START?-1:Infinity
+  const given=HILL_START[mapId]??level.graph?.tourStart
+  let s0=given??0,top=given!=null?-1:Infinity
   for(let s=0;top>=0&&s<route.total;s+=2){route.at(s,at);const q={x:at.x,y,z:at.z},v=Math.abs(level.pathLength(b0,q)-level.pathLength(b1,q));if(v<top){top=v;s0=s}}
   place(s0)
   // Where the drum major will be `ahead` seconds from now (bots walk to meet the band).

@@ -14,7 +14,7 @@
 //    solid too: no camera ever looks up from under the floor.
 // Limits: planes are bucketed by normal (to ~0.1°), so two faces tilted a hair apart are not compared; occlusion is
 // only by single convex parts (a spot hidden by two parts together still counts); decals and hulls never hide anything.
-//   node tools/zfight.js [map ...]   prints every fight per map with the code that made each side ('random' = arenas)
+//   node tools/zfight.js [map ...]   prints every fight per map with the code that made each side ('random' = generated maps, mapgen.js)
 export const EPS=.009
 // Depth resolution at distance z is about z²·K (24-bit buffer, near .04 m, main.js); a pixel spans about PX rad.
 export const K=1/(.04*2**24),PX=1e-3
@@ -119,10 +119,10 @@ export const describe=s=>{
  return `at ${s.at.map(v=>v.toFixed(2)).join(',')} facing ${s.normal.map(v=>+v.toFixed(2)).join(',')}: ${s.key.split('|').map(look).join(' vs ')}, gap ${(s.gap*1000).toFixed(1)} mm, ${(s.area*1e4).toFixed(0)} cm²`
 }
 if(typeof process!=='undefined'&&process.argv[1]&&import.meta.url.endsWith(process.argv[1].split('/').pop())){
- const T=await import('../vendor/three.js'),{compile,fromGrid}=await import('../level.js'),{maps}=await import('../maps.js'),{buildLevel,bakeTrace}=await import('../mesh.js')
+ const T=await import('../vendor/three.js'),{compile}=await import('../level.js'),{generate}=await import('../mapgen.js'),{maps}=await import('../maps.js'),{buildLevel,bakeTrace}=await import('../mesh.js')
  bakeTrace.on=bakeTrace.src=true
  const want=process.argv.slice(2)
- for(const m of [...maps,...[1,2,3].map(s=>({id:'random'+s,graph:fromGrid(String(s),s%2===1)}))]){
+ for(const m of [...maps,...[1,2,7,19].map(s=>({id:'random'+s,graph:generate(s)}))]){
   if(want.length&&!want.some(w=>m.id.startsWith(w)))continue
   const lv=compile(m.graph),spots=summarize(zfights(T,buildLevel(T,lv,lv.theme),{ground:groundOf(lv)}))
   console.log(`${m.id}: ${spots.length} spots`)

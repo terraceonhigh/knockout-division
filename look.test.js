@@ -195,7 +195,7 @@ test('walls of neighbouring rooms never overlap once each draws its own face',()
 // stand at least STANDOFF off what it lies on (docs/RENO.md).
 import {bakeTrace,STANDOFF} from './mesh.js'
 import {zfights,summarize,describe,groundOf,EPS} from './tools/zfight.js'
-import {fromGrid} from './level.js'
+import {generate} from './mapgen.js'
 test('z-fight detector flags a coplanar pair and passes the same pair a standoff apart',()=>{
  bakeTrace.on=true
  try{
@@ -211,7 +211,7 @@ test('z-fight detector flags a coplanar pair and passes the same pair a standoff
 test('no z-fighting anywhere on any map or generated arena',()=>{
  bakeTrace.on=true
  try{
-  const levels=[...maps.map(m=>[m.id,m.graph]),...['1','2','7'].flatMap(s=>[[`random ${s}`,fromGrid(s,false)],[`random ${s} de`,fromGrid(s,true)]])]
+  const levels=[...maps.map(m=>[m.id,m.graph]),...['1','2','7','19'].map(s=>[`random ${s}`,generate(s)])]
   for(const [id,graph] of levels){
    const lv=compile(graph),spots=summarize(zfights(T,buildLevel(T,lv,lv.theme),{ground:groundOf(lv)}))
    assert.deepEqual(spots.map(describe),[],`${id}: z-fighting (run node tools/zfight.js ${id.split(' ')[0]} for the parts involved)`)

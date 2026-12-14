@@ -277,7 +277,7 @@ test('footsteps follow travel, mute silences new cues, the bomb beeps faster nea
 
 test('the first-person glove and gun use the player colour in every mode',()=>simulate(`
  for(const [m,c] of [['dm',0xf23222],['tdm',TEAM_COLORS[0]],['de',TEAM_COLORS[0]]]){
-  els[m].onclick();start()
+  $(m).onclick();start()
   assert.equal(me.color,c);assert.equal(vm.glove.material.color.getHex(),c)
   assert.equal(cam.children.filter(o=>o===vm.group).length,1)
   assert.equal(cam.children.length,1,'old view model removed')
@@ -286,7 +286,7 @@ test('the first-person glove and gun use the player colour in every mode',()=>si
 
 test('death cam pops up with the spring, HUD view stays finite in every state',()=>simulate(`
  for(const m of ['dm','tdm','de']){
-  els[m].onclick();start();${FREEZE}
+  $(m).onclick();start();${FREEZE}
   keys.Tab=true;draw(0,.016);keys.Tab=false
   me.shield=0;hurt(me,999,players[6],'popper');assert.equal(me.alive,false)
   me.dead=.12;draw(1,.016);assert.ok(cam.position.y>me.y+1.9,'head pops '+cam.position.y)
@@ -405,6 +405,18 @@ test('band hill: the band marches the hill tour, its drum major is the hill',()=
  assert.ok(Math.hypot(toys.bandAt.x-obj.hill.x,toys.bandAt.z-obj.hill.z)<1e-6,'drum major on the hill centre')
  assert.ok(level.areaAt(obj.hill.x,.5,obj.hill.z)&&obj.hill.y===0,'out on its tour, on the ground floor')
  els.map.value='random';start();assert.ok(toys?.bandAt,'a band on the random arena too');tick(DT);draw(0,.016)
+ assert.ok(bad.length===0,bad.join())
+`))
+
+test('random map: a generated arena from the seed, its band parading the baked tour in every mode',()=>simulate(`
+ $('map').value='random';$('seed').value='31'
+ for(const m of ['dm','tdm','de','flags','teddy']){
+  $(m).onclick();start()
+  assert.equal(level.name,'Random 31');assert.ok(level.graph.tour&&toys?.bandAt,m+': band')
+  for(let i=0;i<30;i++)tick(DT)
+  draw(0,.016)
+ }
+ const g=level.graph;$('seed').value='32';start();assert.notDeepEqual(level.graph.areas,g.areas,'a new seed, a new map')
  assert.ok(bad.length===0,bad.join())
 `))
 

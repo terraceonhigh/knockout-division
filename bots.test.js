@@ -8,6 +8,7 @@ import {maps as hand} from './maps.js'
 import {step,separate} from './physics.js'
 import {WEAPONS,gunNades,tickWeapon,fire,punch,absorb,throwNade,stepNade,blastDamage,flashAmount} from './weapons.js'
 import {createAI,SKILLS} from './bots.js'
+import {spawnFlip} from './modes.js'
 
 const DEBUG=process.env.BOTS_DEBUG
 // The hand-made maps plus two generated ones (the menu's Random map, mapgen.js).
@@ -200,12 +201,12 @@ function playDE(map,{seed=1,rounds=12,skill='contender',dt=1/30,level=lvl(map)}=
 // ---- TDM / DM: respawns, a fixed duration ----
 function playFFA(map,mode,{seed=1,secs=120,dt=1/30,skill='contender',skill1=skill}={}){
  const level=lvl(map),s=sim({level,mode,seed,skill,skill1}),{world,players,st}=s
- const pts=t=>level.spawnPoints(mode==='dm'?'dm':t)
+ const F=mode==='tdm'?spawnFlip(level):null,pts=t=>level.spawnPoints(mode==='dm'?'dm':F?F.side(t):t)
  const far=p=>{const ps=pts(p.team);return ps.reduce((a,b)=>{const m=q=>Math.min(...s.live().filter(o=>o.team!==p.team).map(o=>dist(o,q)),99);return m(b)>m(a)?b:a})}
  for(const p of players){p.weapons.primary='buzzer';p.weapons.nades=gunNades('buzzer');p.ammo.buzzer={mag:28,reserve:112};p.slot='primary';s.spawn(p,mode==='dm'?far(p):pts(p.team)[p.id%5])}
  const near=[]
  while(world.now<secs){
-  s.tick(dt)
+  s.tick(dt);if(F?.tick(players,dt))st.flips=(st.flips||0)+1
   for(const p of players)if(!p.alive&&(p.dead+=dt)>3){s.spawn(p,mode==='dm'?far(p):pts(p.team)[p.id%5]);p.weapons.nades=gunNades('buzzer');p.ammo.buzzer={mag:28,reserve:112};p.ammo.popper={mag:12,reserve:36}}
   if(mode==='tdm'&&Math.round(world.now/dt)%30===0)for(const p of s.live())if(world.now-p.spawnT>5){
    const m=Math.min(...s.live().filter(q=>q!==p&&q.team===p.team).map(q=>dist(p,q)))

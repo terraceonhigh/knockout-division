@@ -8,7 +8,7 @@ import {generate} from './mapgen.js'
 import {step,separate,WALK} from './physics.js'
 import {WEAPONS,gunNades,tickWeapon,fire,punch,absorb,throwNade,stepNade,blastDamage,flashAmount} from './weapons.js'
 import {createAI} from './bots.js'
-import {createMode,fortSpots,hillRoute,routeClear,base,MODES,FORT_R,HILL_R,CAP,RETURN,MARCH,GRAB,TOUCH,HOME_R,carrySlow,objSpawns} from './modes.js'
+import {spawnFlip,createMode,fortSpots,hillRoute,routeClear,base,MODES,FORT_R,HILL_R,CAP,RETURN,MARCH,GRAB,TOUCH,HOME_R,carrySlow,objSpawns} from './modes.js'
 import {path} from './toys.js'
 
 const DEBUG=process.env.MODES_DEBUG
@@ -348,4 +348,22 @@ test('Band Hill spawns like Brawl: anywhere on the map, never in or by the ring'
    for(const p of S[0])assert.ok(Math.hypot(p.x-H.x,p.z-H.z)>HILL_R+3,`${m.id}: a spawn in the ring`)
    assert.ok(S[0].length>=6,`${m.id}: ${S[0].length} spawn points left`)}
  }
+})
+
+test('TDM spawn flip: a team pushed deep for 5 s swaps spawn sides, at most once per 20 s',()=>{
+ const L=lvl('toybox'),F=spawnFlip(L),home=t=>L.spawnPoints(t)[0]
+ const team=(t,at)=>[0,1,2,3,4].map(i=>({team:t,alive:true,x:at.x+i*.3,z:at.z}))
+ // Blue pushed deep into red's spawn half: red is the pushed team.
+ const ps=[...team(0,home(1)),...team(1,home(1))]
+ let flips=0;for(let t=0;t<4.9;t+=.1)flips+=F.tick(ps,.1)
+ assert.equal(flips,0,'not before 5 s');assert.equal(F.side(0),0)
+ for(let t=0;t<.3;t+=.1)flips+=F.tick(ps,.1)
+ assert.equal(flips,1);assert.equal(F.side(0),1);assert.equal(F.side(1),0)
+ // Everyone fighting at blue's old home now pushes the swapped red team: still no second flip inside 20 s.
+ for(let t=0;t<19;t+=.1)flips+=F.tick(ps.map(p=>({...p,...home(0)})),.1)
+ assert.equal(flips,1,'20 s between flips')
+ // An even fight in mid never flips.
+ const G=spawnFlip(L),m={x:(home(0).x+home(1).x)/2,z:(home(0).z+home(1).z)/2}
+ let g=0;for(let t=0;t<30;t+=.1)g+=G.tick([...team(0,{x:m.x-1,z:m.z}),...team(1,{x:m.x+1,z:m.z})],.1)
+ assert.equal(g,0)
 })

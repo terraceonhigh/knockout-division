@@ -283,3 +283,29 @@ export function createMode(mode,level,{mapId=null}={}){
  }
  return obj
 }
+
+// TDM spawn flip: when a team is pushed deep (3+ foes, and 60%+ of the living foes, in the third of the map by its
+// spawns, for 5 s), the teams
+// swap spawn sides, so the pushed team comes back in behind the push instead of into it. 20 s between flips.
+// side(t) is the spawn set team t uses now; tick() returns true on the tick it flips.
+export const FLIP_HOLD=5,FLIP_GAP=20
+export function spawnFlip(level){
+ const mid=t=>{const S=level.spawnPoints(t);return {x:S.reduce((a,p)=>a+p.x,0)/S.length,z:S.reduce((a,p)=>a+p.z,0)/S.length}}
+ const home=[mid(0),mid(1)],d=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
+ let swapped=false,hold=0,gap=0
+ return {
+  side:t=>swapped?1-t:t,
+  tick(players,dt){
+   gap=Math.max(0,gap-dt)
+   // Pushed: the half around whichever spawn set a team uses now.
+   const pushed=[0,1].some(t=>{
+    const h=home[swapped?1-t:t],o=home[swapped?t:1-t],foes=players.filter(q=>q.alive&&q.team!==t)
+    const deep=foes.filter(q=>d(q,h)<.67*d(q,o)).length
+    return deep>=3&&deep>=.6*foes.length
+   })
+   hold=pushed?hold+dt:0
+   if(hold>=FLIP_HOLD&&gap<=0){swapped=!swapped;hold=0;gap=FLIP_GAP;return true}
+   return false
+  }
+ }
+}

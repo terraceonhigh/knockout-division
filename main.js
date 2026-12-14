@@ -13,7 +13,7 @@ import {createSound} from './audio.js'
 import {spatial} from './spatial.js'
 import {createToys} from './toys.js'
 import {createBand} from './band.js'
-import {createMode,MODES,isObjective,carrySlow,objSpawns} from './modes.js'
+import {createMode,MODES,isObjective,carrySlow,objSpawns,spawnFlip} from './modes.js'
 import {createObjectiveProps,makePlane,planePose,makeJack,JACK_POP,JACK_BURST} from './modeprops.js'
 // Integrator: menu, match state machine (DM/TDM/DE and the objective modes in modes.js: Fort Flags, Band Hill,
 // Steal the Teddy), bomb, economy, killstreaks, input, camera, audio and HUD wiring.
@@ -44,7 +44,7 @@ const clamp=(x,l,h)=>Math.max(l,Math.min(h,x)),dist3=(a,b)=>Math.hypot(a.x-b.x,(
 const seeded=s=>()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}
 
 // The menu opens on the starter game: Team KO against Rookies.
-let state='menu',mode='tdm',mapId='toybox',seed='0427',skill='rookie',rng=Math.random
+let flip=null,state='menu',mode='tdm',mapId='toybox',seed='0427',skill='rookie',rng=Math.random
 let level,levelGroup,players=[],me,world,ai,watch,vm,bombMesh
 let phase='live',clock=0,round=0,scores=[0,0],attack=0,post=0,matchOver=false,bomb={}
 let nades=[],traps=[],pops=[],planes=[],planeModels=new Map(),feed=[],chat=[],arcs=[],banner=null,hitMark=null,hurtFlash=0,radar=0,buyOpen=false,aimT=0
@@ -113,7 +113,7 @@ function spawnPoint(p){
   return list[i%list.length]
  }
  // DM: the area centres alone leave only ~9 points out of each other's sight, so add random floor points.
- const list=mode==='dm'?[...level.spawnPoints('dm'),...Array.from({length:24},()=>level.randomPoint(rng))]:obj?objSpawns(level,p.team,mapId,mode,obj):level.spawnPoints(p.team),live=players.filter(q=>q.alive&&q!==p),foes=live.filter(q=>q.team!==p.team)
+ const list=mode==='dm'?[...level.spawnPoints('dm'),...Array.from({length:24},()=>level.randomPoint(rng))]:obj?objSpawns(level,p.team,mapId,mode,obj):level.spawnPoints(flip?flip.side(p.team):p.team),live=players.filter(q=>q.alive&&q!==p),foes=live.filter(q=>q.team!==p.team)
  // Cheap pass (overlap, sight, straight-line distance) ranks everything; path length only refines the best six.
  const score=s=>{
   if(live.some(q=>Math.hypot(q.x-s.x,q.z-s.z)<2&&Math.abs(q.y-s.y)<1.5))return -2e3+rng()
@@ -182,6 +182,7 @@ function start(){
  bombMesh.visible=false
  ai=createAI({level,mode,skill,rng})
  bomb={carrier:null,x:0,y:0,z:0,dropped:false,planted:false,site:null,fuse:0,defuser:null,state:'carried',beep:0,planter:null}
+ flip=mode==='tdm'?spawnFlip(level):null
  world={get nades(){return nades},level,mode,players,me,now:0,attack:0,bomb,round:0,roundTime:0,buyTime:0,heard:[],smokes:[],buy,throwNade:toss,say:teamSay,obj,deploy,
   get traps(){return traps},get planes(){return planes}}
  scores=[0,0];round=0;feed=[];chat=[];arcs=[];nades=[];traps=[];banner=hitMark=null;radar=hurtFlash=aimT=0;matchOver=false;hillSaid=-9
@@ -581,6 +582,7 @@ function tick(dt){
   return spectate()
  }
  if(mode!=='de')clock-=dt
+ if(flip?.tick(players,dt))say('SPAWNS FLIPPED','',0xffd23f,1.2)
  else if(phase==='live'&&!bomb.planted)world.roundTime-=dt
  for(const p of players){
   if(!p.alive)continue

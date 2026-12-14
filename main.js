@@ -864,7 +864,7 @@ function pause(){
  state='pause';document.exitPointerLock?.();if(document.fullscreenElement)document.exitFullscreen?.().catch(()=>{});audio?.suspend?.()
  keys={};mouse.fire=mouse.aim=mouse.punch=false
  $('pause').hidden=false;$('headline').textContent='PAUSED';$('resume').textContent='Resume'
- $('stats').textContent='WASD Move  ·  Shift / C Crouch  ·  Space Jump\nLeft Fire  ·  Right Aim  ·  Middle / T Punch  ·  R Reload  ·  1 Primary  2 Pistol  Q Last  ·  G Throw nade\nTab Scores  ·  M Sound  ·  Esc Pause\n'+
+ $('stats').textContent='WASD Move  ·  Shift / C Crouch  ·  Space Jump\nLeft Fire  ·  Right Aim  ·  Middle / T Punch  ·  R Reload  ·  1 Primary  2 Pistol  ·  G Throw nade\nTab Scores  ·  Esc Pause\n'+
  (mode==='de'?'E Interact (plant / defuse)  ·  B Buy menu (1–9)':'Z Paper plane  ·  X Jack trap  ·  V Mega glove  ·  1–4 while K.O. pick loadout')+
   ({flags:'\nStand in a pillow fort to take it  ·  each fort held scores',hill:'\nStand in the ring around the marching band  ·  alone, you score',
    teddy:'\nTouch their teddy to grab it  ·  bring it to your stand while yours is home  ·  a K.O. drops it'}[mode]||'')
@@ -933,14 +933,12 @@ window.onkeydown=e=>{
  const k=e.code
  if(['Tab','Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(k))e.preventDefault?.()
  if(k==='Escape')return pause()
- if(k==='KeyM'&&!e.repeat){muted=!muted;ambience?.set(ambGain=muted?0:AMB);say(muted?'SOUND OFF':'SOUND ON','',null,1);return}
  keys[k]=true
  if(e.repeat)return
  const digit=/^Digit([1-9])$/.exec(k)?.[1]
  if(digit&&shopOpen())return shop(+digit-1)
  if(!me.alive)return
  if(digit)equip(me,SLOTS[digit-1])
- if(k==='KeyQ')equip(me,me.lastSlot)
  if(k==='KeyB'&&mode==='de'&&phase==='buy')buyOpen=!buyOpen
  if(k==='KeyG'&&me.weapons.nades.length&&me.cd<=0&&!(me.punchT>0)){toss(me,me.weapons.nades[0]);me.cd=.6}
  const streak={KeyZ:3,KeyX:5,KeyV:7}[k]

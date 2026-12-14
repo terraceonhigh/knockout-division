@@ -260,15 +260,13 @@ test('pointer lock failure falls back to drag look, retry and Escape pause',()=>
  els.resume.onclick();assert.equal(state,'play')
 `))
 
-test('footsteps follow travel, mute silences new cues, the bomb beeps faster near zero',()=>simulate(`
+test('footsteps follow travel, M and Q do nothing, the bomb beeps faster near zero',()=>simulate(`
  els.de.onclick();start();${FREEZE}${LIVE}${RECORD}
  window.onkeydown({code:'KeyW'})
  for(let i=0;i<60;i++)tick(DT)
  assert.ok(heard.some(n=>/^step/.test(n)),heard.join())
- window.onkeydown({code:'KeyM'});const n=heard.length
- for(let i=0;i<60;i++)tick(DT)
- sound('land');assert.equal(heard.length,n)
- window.onkeydown({code:'KeyM'});window.onkeyup({code:'KeyW'})
+ const slot=me.slot;window.onkeydown({code:'KeyM'});window.onkeydown({code:'KeyQ'});assert.equal(muted,false,'M does not mute');assert.equal(me.slot,slot,'Q does not swap')
+ window.onkeyup({code:'KeyW'})
  Object.assign(bomb,{planted:true,state:'planted',site:'A',fuse:20,beep:0,x:me.x,y:me.y,z:me.z,carrier:null})
  for(const p of players)p.hasBomb=false
  tick(DT);assert.ok(heard.includes('bombBeep'));assert.ok(bomb.beep>.4)

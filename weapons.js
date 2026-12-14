@@ -17,8 +17,10 @@ export const WEAPONS={
  buzzer:{name:'Buzzer',slot:'primary',price:1250,mag:28,reserve:112,rate:.075,dmg:21,head:2,pellets:1,spread:.018,adsSpread:.01,
   moveSpread:.022,airSpread:.09,bloom:.004,recoil:{up:.012,side:.01,recover:8},reload:1.9,range:50,
   falloff:{near:8,far:26,mult:.7},auto:true,zoom:1.2,sound:'buzzer',killReward:600,speed:1.04,pen:.6},
- ratchet:{name:'Ratchet',slot:'primary',price:2700,mag:12,reserve:48,rate:.52,cycle:.52,dmg:56,head:2.5,pellets:1,spread:.004,
-  adsSpread:.0015,moveSpread:.06,airSpread:.14,bloom:0,recoil:{up:.05,side:.012,recover:5},reload:2.3,range:90,
+ // Semi-auto (user, 2026-12): fires as fast as you click (capped ~11/s), set apart from the Long Spring's bolt.
+ // 3 body hits or one headshot; each shot blooms and kicks, so spamming at range misses.
+ ratchet:{name:'Ratchet',slot:'primary',price:2700,mag:12,reserve:48,rate:.09,dmg:38,head:2.7,pellets:1,spread:.004,
+  adsSpread:.0015,moveSpread:.06,airSpread:.14,bloom:.012,recoil:{up:.045,side:.012,recover:6},reload:2.3,range:90,
   falloff:{near:25,far:60,mult:.85},auto:false,zoom:1.4,sound:'ratchet',killReward:300,speed:.96,pen:.78},
  // Buffed hard (user, 2026-12): one-shots to ~9 m, still two-shots at mid range, faster pump, tighter pattern.
  clapper:{name:'Clapper',slot:'primary',price:1100,mag:7,reserve:35,rate:.7,dmg:22,head:1.5,pellets:9,spread:.044,

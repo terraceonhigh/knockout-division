@@ -478,7 +478,7 @@ function teamSay(team,text){
 // ---------- killstreaks (DM/TDM and the objective modes; players and bots alike) ----------
 // One Paper Plane per team (in DM each robot is its own team) at a time: its team sees every enemy on the minimap and the
 // bots share the sightings. radar is what the human gets from the plane of their own side.
-const PLANE_TIME=14
+const PLANE_TIME=14,MEGA_R=11.7
 function planeModel(owner){
  let m=planeModels.get(owner.team)
  if(!m){m=makePlane(T);m.group.visible=false;m.group.scale.setScalar(2);scene.add(m.group);planeModels.set(owner.team,m)}
@@ -535,12 +535,13 @@ function trapTick(dt){
  syncRadar()
  traps=traps.filter(o=>{
   o.t-=dt
-  const r=o.kind==='jack'?1.8:4.3,foes=players.filter(q=>q.alive&&q.team!==o.owner.team&&dist3(q,o)<r)
+  // Mega Glove: 250 at the centre falling off evenly to nothing at MEGA_R (a K.O. out to ~7 m); through walls and armor.
+  const r=o.kind==='jack'?1.8:MEGA_R,foes=players.filter(q=>q.alive&&q.team!==o.owner.team&&dist3(q,o)<r)
   if(o.kind==='mega'&&o.mesh)o.mesh.position.set(o.x,o.y+3+Math.max(0,o.t)*14,o.z)
   if(o.kind==='jack'&&!foes.length&&o.t>0||o.kind==='mega'&&o.t>0)return true
   // A jack nobody tripped in a minute just lets its spring go: a small puff, no bang, no damage.
   if(o.kind==='jack'&&!foes.length){fx.impact({x:o.x,y:o.y+.3,z:o.z},0xffffff,'buzzer');drop(o.mesh);return false}
-  for(const q of foes)hurt(q,250,o.owner,o.kind)
+  for(const q of foes)hurt(q,o.kind==='mega'?250*(1-dist3(q,o)/MEGA_R):250,o.owner,o.kind)
   // A tripped jack hits at once; its jester then springs up and wobbles (pops, above) and the bang comes with it.
   if(o.kind==='jack')pops.push({jack:o.jack,mesh:o.mesh,s:0,burst:false,x:o.x,y:o.y,z:o.z})
   else{sound('smash',o,{range:50});fx.boom({x:o.x,y:o.y+.4,z:o.z});fx.burst({x:o.x,y:o.y+2.5,z:o.z},'WHAM!',0xffcf3c,2);drop(o.mesh)}

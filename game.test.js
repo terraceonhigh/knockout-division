@@ -59,9 +59,12 @@ test('DM: streak rewards, respawn, killstreak payloads and match end',()=>simula
  const v=players[2];Object.assign(v,{x:jack.x+1,y:jack.y,z:jack.z,shield:0});tick(DT)
  assert.equal(v.alive,false);assert.equal(traps.length,0)
  deploy(7);const mega=traps[0];assert.equal(mega.kind,'mega')
- const w=players[3];Object.assign(w,{x:mega.x,y:mega.y,z:mega.z+1,shield:0})
+ // K.O. out to ~7 m, falling off beyond, nothing past 11.7 m.
+ const w=players[3],far=players[4],out=players[2];Object.assign(w,{x:mega.x,y:mega.y,z:mega.z+6.8,shield:0})
+ Object.assign(far,{x:mega.x,y:mega.y,z:mega.z-9,hp:100,armor:0,shield:0});Object.assign(out,{x:mega.x+12,y:mega.y,z:mega.z,hp:100,shield:0})
  for(let i=0;i<100;i++)tick(DT)
- assert.equal(w.alive,false);assert.equal(traps.length,0);assert.equal(me.kills,9)
+ assert.equal(w.alive,false);assert.ok(far.alive&&far.hp<60&&far.hp>30,'hurt at 9 m: '+far.hp);assert.equal(out.hp,100)
+assert.equal(traps.length,0);assert.equal(me.kills,9)
  me.shield=0;hurt(me,999,players[4],'buzzer');assert.equal(me.alive,false);assert.equal(me.streak,0)
  draw(1,.016);assert.ok(bad.length===0,bad.join())
  for(let i=0;i<60*3.2;i++)tick(DT)
@@ -181,9 +184,9 @@ test('weapon damage, headshot multiplier, armor and the KO banner',()=>simulate(
  els.de.onclick();start();${FREEZE}${SOLO}${LINE}
  const q=players[5];give(me,'ratchet');me.slot='primary'
  line(q,6);aimAt(q,1);shoot(me)
- assert.equal(q.hp,100-56);assert.equal(me.ammo.ratchet.mag,11)
+ const D=WEAPONS.ratchet.dmg;assert.equal(q.hp,100-D);assert.equal(me.ammo.ratchet.mag,11)
  me.cd=0;me.trig=false;me.recoil={pitch:0,yaw:0};q.hp=100;q.armor=100;shoot(me)
- assert.ok(Math.abs(q.hp-(100-56+56*.22))<1e-9,'armor soaks 22%: '+q.hp);assert.ok(Math.abs(q.armor-(100-56*.22*2))<1e-9)
+ assert.ok(Math.abs(q.hp-(100-D+D*.22))<1e-9,'armor soaks 22%: '+q.hp);assert.ok(Math.abs(q.armor-(100-D*.22*2))<1e-9)
  me.cd=0;me.trig=false;me.recoil={pitch:0,yaw:0};q.hp=100;q.armor=0;aimAt(q,1.75);shoot(me)
  assert.equal(q.alive,false);assert.equal(feed[0].head,true);assert.equal(banner.text,'HEADSHOT!');assert.equal(me.cash,800+150)
  line(q,1.5);me.cd=0;me.trig=false;aimAt(q,1);shoot(me,punch(me,level,players,rng))
@@ -211,23 +214,24 @@ test('a quick punch (middle click) from the pistol hits, never fires the gun, an
  assert.deepEqual(me.weapons.nades,[],'G throws the nade');assert.equal(nades.length,1);assert.equal(me.slot,'pistol','without switching weapons')
 `))
 
-test('Ratchet needs fresh presses and plays each cycle cue once',()=>simulate(`
+test('Ratchet is semi-auto: each fresh press fires, as fast as you click',()=>simulate(`
  start();${FREEZE}${SOLO}
  give(me,'ratchet');me.slot='primary';me.cd=0
  ${RECORD}
  document.pointerLockElement=view
  view.onmousedown({button:0})
  for(let n=0;n<10;n++)tick(.025)
- assert.equal(me.ammo.ratchet.mag,11);assert.ok(me.cycle>0)
+ assert.equal(me.ammo.ratchet.mag,11);assert.equal(me.cycle||0,0,'no bolt to work')
  view.onmousedown({button:0})
  for(let n=0;n<36;n++)tick(.025)
  assert.equal(me.ammo.ratchet.mag,11,'holding the trigger does not refire')
- assert.deepEqual(heard,['ratchet','clack','latch'])
+ assert.deepEqual(heard,['ratchet'])
  window.onmouseup({button:0});tick(.025)
  window.onkeydown({code:'KeyF'});tick(.025);assert.equal(me.ammo.ratchet.mag,10)
- for(let n=0;n<25;n++)tick(.025)
+ window.onkeyup({code:'KeyF'});tick(.025);window.onkeydown({code:'KeyF'});for(let n=0;n<4;n++)tick(.025)
+ assert.equal(me.ammo.ratchet.mag,9,'a quick second click fires again')
  window.onkeydown({code:'KeyF',repeat:true});tick(.025)
- assert.equal(me.ammo.ratchet.mag,10)
+ assert.equal(me.ammo.ratchet.mag,9)
  draw(0,.016);assert.ok(vm.weapon==='ratchet')
 `))
 

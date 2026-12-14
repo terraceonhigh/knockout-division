@@ -37,7 +37,7 @@ test('every weapon has every table key', ()=>{
   'recoil','reload','range','falloff','auto','zoom','sound','killReward']
  for(const [id,w] of Object.entries(WEAPONS))for(const k of keys)assert.ok(k in w,id+'.'+k)
  for(const id of ['glove','popper','buzzer','ratchet','clapper','longspring','firecracker','talc','flashcap'])assert.ok(WEAPONS[id],id)
- assert.equal(WEAPONS.popper.price,0);assert.equal(WEAPONS.glove.slot,'melee');assert.equal(WEAPONS.ratchet.rate,.52)
+ assert.equal(WEAPONS.popper.price,0);assert.equal(WEAPONS.glove.slot,'melee');assert.equal(WEAPONS.ratchet.cycle,undefined,'the Ratchet has no bolt cycle')
 })
 
 test('headshot deals the head multiplier, body does not', ()=>{
@@ -76,7 +76,8 @@ test('crouching shrinks the hitbox; teammates take no damage and the dead are sk
 })
 
 test('rifle and SMG time-to-kill sit in the arcade window at mid range', ()=>{
- const ttk=(id,d)=>{const w=WEAPONS[id];return (Math.ceil(100/(w.dmg*falloff(w,d)))-1)*w.rate}
+ // Semi-autos at a quick human click (0.15 s), never faster than the gun allows.
+ const ttk=(id,d)=>{const w=WEAPONS[id];return (Math.ceil(100/(w.dmg*falloff(w,d)))-1)*Math.max(w.rate,w.auto?0:.15)}
  for(const d of [10,20])for(const id of ['ratchet','buzzer']){
   const t=ttk(id,d);assert.ok(t>=.3&&t<=.6,`${id} at ${d} m: ${t}`)
  }
@@ -138,18 +139,6 @@ test('recoil kicks up then recovers', ()=>{
  for(let i=0;i<60;i++)tickWeapon(p,1/60)
  assert.ok(p.recoil.pitch<mid*.1&&p.recoil.pitch<.003)
  assert.equal(p.kick,0)
-})
-
-test('Ratchet cycle emits clack at 0.12 s and latch at 0.52 s, at any frame rate', ()=>{
- assert.deepEqual(cycleEvents.map(e=>[e.t,e.type]),[[.12,'clack'],[.52,'latch']])
- for(const dt of [1/30,1/60,1/144]){
-  const p=shooter();fire(p,open(),[])
-  const got=[];let t=0
-  while(t<.7){t+=dt;for(const e of tickWeapon(p,dt))got.push([e.type,t])}
-  assert.deepEqual(got.map(g=>g[0]),['clack','latch'])
-  assert.ok(Math.abs(got[0][1]-.12)<=dt+1e-9&&Math.abs(got[1][1]-.52)<=dt+1e-9)
-  assert.equal(p.cycle,0)
- }
 })
 
 test('semi-auto needs a trigger release, auto keeps firing; ammo and reload', ()=>{

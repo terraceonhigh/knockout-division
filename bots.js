@@ -24,9 +24,9 @@ import {WALK,CROUCH} from './physics.js'
 // wob: the hand-shake floor the error never tracks below (rad), head: chance to go for the head.
 // turn: rad/s. comp: recoil compensation. cs: counter-strafe chance. util: utility use. disc: plan discipline.
 export const SKILLS={
- rookie:   {react:.6, err:.13, track:2.2,lag:.9,wob:.05, turn:4.5,fov:1.75,head:.06,comp:0,  cs:.1,crouch:0,  strafe:1.3,util:.3, disc:.4, wait:6, hear:.75,burst:.18,sniper:false},
- contender:{react:.34,err:.075,track:3.4,lag:.6,wob:.036,turn:7,  fov:2.0, head:.18,comp:.5, cs:.6,crouch:.3, strafe:.9,util:.7, disc:.75,wait:10,hear:1,  burst:.28,sniper:false},
- champion: {react:.2, err:.04, track:5,  lag:.3,wob:.027,turn:10, fov:2.2, head:.3, comp:.85,cs:.95,crouch:.6,strafe:.7,util:.95,disc:.95,wait:13,hear:1.2,burst:.38,sniper:true},
+ rookie:   {react:.6, err:.13, track:2.2,lag:.9,wob:.05, turn:4.5,fov:1.75,head:.06,comp:0,  cs:.1,crouch:0,  strafe:1.3,util:.3, disc:.4, wait:6, hear:.75,burst:.18,click:.2,sniper:false},
+ contender:{react:.34,err:.075,track:3.4,lag:.6,wob:.036,turn:7,  fov:2.0, head:.18,comp:.5, cs:.6,crouch:.3, strafe:.9,util:.7, disc:.75,wait:10,hear:1,  burst:.28,click:.14,sniper:false},
+ champion: {react:.2, err:.04, track:5,  lag:.3,wob:.027,turn:10, fov:2.2, head:.3, comp:.85,cs:.95,crouch:.6,strafe:.7,util:.95,disc:.95,wait:13,hear:1.2,burst:.38,click:.11,sniper:true},
 }
 // Hearing range in meters per world.heard kind (unknown kinds: 20).
 export const EARS={step:16,land:18,jump:9,reload:8,shot:45,pistol:40,buzzer:45,ratchet:50,shotgun:45,longspring:60,punch:10,
@@ -988,7 +988,8 @@ export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
    const s=((m.x-p.x)*ex+(m.z-p.z)*ez)/el;return s>0&&s<el-.5&&Math.abs((m.x-p.x)*ez-(m.z-p.z)*ex)/el<.6})())
   if(ok&&tight&&!ally){
    if(w.melee)inp.punch=d<2.1
-   else if(!w.auto)inp.fire=!p.trig
+   // Semi-autos: one click per S.click seconds at most, like a finger (the Ratchet fires as fast as it's clicked).
+   else if(!w.auto){if(!p.trig&&world.now-(b.clickT??-9)>=S.click){inp.fire=true;b.clickT=world.now}}
    else if(d>14){b.burst-=dt;if(b.burst<-.25)b.burst=S.burst*(.7+.6*R());inp.fire=b.burst>0}
    else inp.fire=true
   }

@@ -93,6 +93,7 @@ test('TDM: team kills count, 50 ends the match, spawns stay on their side',()=>s
 test('DE: purchase, automatic rounds, side swap after round 6, first to 7',()=>simulate(`
  els.de.onclick();start()
  assert.equal(phase,'buy');assert.ok(buyOpen)
+ window.onkeydown({code:'KeyE'});assert.ok(!buyOpen,'E closes the shop');window.onkeyup({code:'KeyE'});window.onkeydown({code:'KeyE'});assert.ok(buyOpen,'and opens it');window.onkeyup({code:'KeyE'})
  const c=players.find(p=>p.hasBomb);assert.deepEqual([bomb.x,bomb.y,bomb.z],[c.x,c.y,c.z],'bomb starts on its carrier')
  ${RECORD}
  me.cash=3000

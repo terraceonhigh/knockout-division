@@ -549,7 +549,7 @@ function playerInput(dt){
  let x=f*s+r*c,z=r*s-f*c;const l=Math.hypot(x,z);if(l>1){x/=l;z/=l}
  const live=me.alive&&!(mode==='de'&&phase==='buy')
  Object.assign(me.input,{move:{x,z},crouch:!!(keys.ShiftLeft||keys.ShiftRight||keys.KeyC),jump:!!keys.Space,
-  fire:live&&(mouse.fire||!!keys.KeyF),punch:live&&(mouse.punch||!!keys.KeyT),aim:live&&mouse.aim,use:!!keys.KeyE,reload:!!keys.KeyR,yaw:me.yaw,pitch:me.pitch,throw:false})
+  fire:live&&(mouse.fire||!!keys.KeyF),punch:live&&mouse.punch,aim:live&&mouse.aim,use:!!keys.KeyE,reload:!!keys.KeyR,yaw:me.yaw,pitch:me.pitch,throw:false})
  aimT+=((me.input.aim&&!me.reload&&!(me.punchT>0)&&me.slot!=='nade'?1:0)-aimT)*Math.min(1,dt*14)
  me.aimT=aimT
 }
@@ -864,8 +864,8 @@ function pause(){
  state='pause';document.exitPointerLock?.();if(document.fullscreenElement)document.exitFullscreen?.().catch(()=>{});audio?.suspend?.()
  keys={};mouse.fire=mouse.aim=mouse.punch=false
  $('pause').hidden=false;$('headline').textContent='PAUSED';$('resume').textContent='Resume'
- $('stats').textContent='WASD Move  ·  Shift / C Crouch  ·  Space Jump\nLeft Fire  ·  Right Aim  ·  Middle / T Punch  ·  R Reload  ·  1 Primary  2 Pistol  ·  G Throw nade\nTab Scores  ·  Esc Pause\n'+
- (mode==='de'?'E Interact (plant / defuse)  ·  B Buy menu (1–9)':'Z Paper plane  ·  X Jack trap  ·  V Mega glove  ·  1–4 while K.O. pick loadout')+
+ $('stats').textContent='WASD Move  ·  Shift / C Crouch  ·  Space Jump\nLeft Fire  ·  Right Aim  ·  Middle Punch  ·  R Reload  ·  1 Primary  2 Pistol  ·  G Throw nade\nTab Scores  ·  Esc Pause\n'+
+ (mode==='de'?'E Interact (plant / defuse)  ·  B / E Buy menu (1–9)':'Z Paper plane  ·  X Jack trap  ·  V Mega glove  ·  1–4 while K.O. pick loadout')+
   ({flags:'\nStand in a pillow fort to take it  ·  each fort held scores',hill:'\nStand in the ring around the marching band  ·  alone, you score',
    teddy:'\nTouch their teddy to grab it  ·  bring it to your stand while yours is home  ·  a K.O. drops it'}[mode]||'')
 }
@@ -939,7 +939,8 @@ window.onkeydown=e=>{
  if(digit&&shopOpen())return shop(+digit-1)
  if(!me.alive)return
  if(digit)equip(me,SLOTS[digit-1])
- if(k==='KeyB'&&mode==='de'&&phase==='buy')buyOpen=!buyOpen
+ // E opens the shop too: in buy time there is nothing to plant or defuse.
+ if((k==='KeyB'||k==='KeyE')&&mode==='de'&&phase==='buy')buyOpen=!buyOpen
  if(k==='KeyG'&&me.weapons.nades.length&&me.cd<=0&&!(me.punchT>0)){toss(me,me.weapons.nades[0]);me.cd=.6}
  const streak={KeyZ:3,KeyX:5,KeyV:7}[k]
  if(streak)deploy(streak)

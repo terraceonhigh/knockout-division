@@ -110,7 +110,7 @@ const NAMES=['YOU','Piston','Flex','Torque','Zip','Rusty','Gasket','Crank','Rive
 const DM_COLORS=[0xf23222,0x2fa860,0xffb923,0x9a52d0,0x00bdae,0xff6e26,0xff8fa8,0x197cff,0x8a5a2b,0x5ad1ff]
 const GOAL={dm:30,tdm:50,de:7},TIME={dm:480,tdm:600,de:105}
 for(const k in MODES){GOAL[k]=MODES[k].goal;TIME[k]=MODES[k].time}
-const BUY_TIME=10,FUSE=40,PLANT=3.2,DEFUSE=7,KIT_DEFUSE=3.5,POST=4,RESPAWN=3,OBJ_RESPAWN=15,BLAST=9,OPENING=3,DT=1/60,BASE_FOV=82,AMB=.3
+const BUY_TIME=10,LIVE_BUY=30,FUSE=40,PLANT=3.2,DEFUSE=7,KIT_DEFUSE=3.5,POST=4,RESPAWN=3,OBJ_RESPAWN=15,BLAST=9,OPENING=3,DT=1/60,BASE_FOV=82,AMB=.3
 const SHOP=['buzzer','ratchet','clapper','longspring','firecracker','talc','flashcap','armor','kit']
 const CASH={win:2400,loss:800,plant:300,kill:.5,cap:9000}
 const GEAR={armor:{name:'Armor',price:650},kit:{name:'Defuse Kit',price:400}}
@@ -527,7 +527,7 @@ function nadeTick(dt){
 }
 function buy(p,id){
  const w=WEAPONS[id],price=w?w.price:GEAR[id]?.price
- if(mode!=='de'||phase!=='buy'||!p.alive||price==null||p.cash<price)return false
+ if(!canBuy()||!p.alive||price==null||p.cash<price)return false
  if(w?.slot==='primary'){if(p.weapons.primary===id||p.bot&&p.weapons.primary)return false;give(p,id)}
  // Two of a kind per purchase; one kind at a time (buying more of the same tops it back up to two).
  else if(w?.slot==='nade'){const n=p.weapons.nades;if(n.length&&n[0]!==id||n.length>=2)return false;n.length=0;n.push(id,id)}
@@ -543,7 +543,10 @@ function shop(i){
  if(!LOADOUTS[i])return false
  me.loadout=LOADOUTS[i];sound('buy');return true
 }
-const shopOpen=()=>mode==='de'?buyOpen&&phase==='buy'&&me.alive:!me.alive
+// DE: the shop stays open for the first LIVE_BUY seconds of the live round as well (B only then: E is plant/defuse).
+const liveBuy=()=>phase==='live'&&!bomb.planted?Math.max(0,LIVE_BUY-(TIME.de-world.roundTime)):0
+const canBuy=()=>mode==='de'&&(phase==='buy'||liveBuy()>0)
+const shopOpen=()=>mode==='de'?buyOpen&&canBuy()&&me.alive:!me.alive
 // Objective modes (Fort Flags, Band Hill, Steal the Teddy): a K.O. sits out 15 s, so a side that wins a fight has time to use it.
 const respawnT=()=>isObjective(mode)?OBJ_RESPAWN:RESPAWN
 function teamSay(team,text){
@@ -652,7 +655,7 @@ function tick(dt){
  for(const p of players)if(p.bot)ai.think(p,world,dt)
  for(const p of players)if(!p.alive)p.dead+=dt
  if(mode==='de'&&phase==='buy'){
-  if((world.buyTime-=dt)<=0){world.buyTime=0;phase='live';buyOpen=false;sound('roundStart');say('FIGHT!','',0xffd23f,1)}
+  if((world.buyTime-=dt)<=0){world.buyTime=0;phase='live';sound('roundStart');say('FIGHT!','',0xffd23f,1)}
   return spectate()
  }
  if(mode!=='de')clock-=dt
@@ -806,7 +809,7 @@ function hudView(t){
   streak:mode==='de'?null:{count:streakStep(me.streak),rewards:STREAKS.map(s=>({at:s.at,name:s.name,key:s.key,ready:me.rewards.includes(s.at),active:s.at===3&&radar>0}))},
   map:level,dots,mapRange:24,
   scoreboard:keys.Tab?{title:(level.name+' · '+(obj?obj.short:mode)).toUpperCase(),rows:scoreRows()}:null,
-  buy:shopOpen()?{time:mode==='de'?world.buyTime:Math.max(0,respawnT()-me.dead),items:(mode==='de'?SHOP:LOADOUTS).map((id,i)=>({key:String(i+1),
+  buy:shopOpen()?{time:mode==='de'?(phase==='buy'?world.buyTime:liveBuy()):Math.max(0,respawnT()-me.dead),items:(mode==='de'?SHOP:LOADOUTS).map((id,i)=>({key:String(i+1),
    name:WEAPONS[id]?.name||GEAR[id].name,price:mode==='de'?WEAPONS[id]?.price??GEAR[id].price:0,kind:KIND[id],
    owned:mode==='de'?me.weapons.primary===id||me.weapons.nades.includes(id)||id==='armor'&&me.armor>=100||id==='kit'&&me.kit:me.loadout===id}))
    // Attackers cannot carry a kit: leave the card out (it is last, so the other keys keep their numbers).
@@ -1023,7 +1026,7 @@ window.onkeydown=e=>{
  if(!me.alive)return
  if(digit)equip(me,SLOTS[digit-1])
  // E opens the shop too: in buy time there is nothing to plant or defuse.
- if((k==='KeyB'||k==='KeyE')&&mode==='de'&&phase==='buy')buyOpen=!buyOpen
+ if((k==='KeyB'||k==='KeyE'&&phase==='buy')&&canBuy())buyOpen=!buyOpen
  if(k==='KeyG'&&me.weapons.nades.length&&me.cd<=0&&!(me.punchT>0)){toss(me,me.weapons.nades[0]);me.cd=.6}
  const streak={KeyZ:3,KeyX:5,KeyV:7}[k]
  if(streak)deploy(streak)

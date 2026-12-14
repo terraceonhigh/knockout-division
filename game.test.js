@@ -94,6 +94,12 @@ test('DE: purchase, automatic rounds, side swap after round 6, first to 7',()=>s
  els.de.onclick();start()
  assert.equal(phase,'buy');assert.ok(buyOpen)
  window.onkeydown({code:'KeyE'});assert.ok(!buyOpen,'E closes the shop');window.onkeyup({code:'KeyE'});window.onkeydown({code:'KeyE'});assert.ok(buyOpen,'and opens it');window.onkeyup({code:'KeyE'})
+ // The shop stays open 30 s into the live round, then closes.
+ {const W=me.weapons,A=me.ammo,C=me.cash,r=world.roundTime
+  world.buyTime=.001;tick(DT);assert.equal(phase,'live');assert.ok(shopOpen(),'still open once live')
+  me.cash=5000;assert.ok(buy(me,'clapper'),'buys live')
+  world.roundTime=TIME.de-LIVE_BUY-.1;assert.ok(!shopOpen()&&!buy(me,'buzzer'),'closed after 30 s')
+  Object.assign(me,{weapons:W,ammo:A,cash:C});world.roundTime=r}
  const c=players.find(p=>p.hasBomb);assert.deepEqual([bomb.x,bomb.y,bomb.z],[c.x,c.y,c.z],'bomb starts on its carrier')
  ${RECORD}
  me.cash=3000

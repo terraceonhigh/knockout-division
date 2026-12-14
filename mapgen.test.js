@@ -52,6 +52,17 @@ test('maps are mirror images across z=0: rooms, doorways, props, the tour and pa
  }
 })
 
+test('no site sees into the junctions or mid: attackers gather out of sight and fight at the lanes',()=>{
+ const grid=(L,a,st,y)=>{const r=[];for(let x=a.x0+.5;x<a.x1;x+=st)for(let z=a.z0+.5;z<a.z1;z+=st)if(L.areaAt(x,a.y+.5,z)===a)r.push({x,y:a.y+y,z});return r}
+ for(const s of SEEDS.slice(0,12)){
+  const {L}=gen(s),far=L.areas.filter(a=>/^(spoke|mid$)/.test(a.id)).flatMap(a=>grid(L,a,1.5,1.2))
+  for(const x of L.sites){
+   const eye=grid(L,x.area,1.5,1.5),seen=far.filter(p=>eye.some(q=>L.clear(q,p)))
+   assert.equal(seen.length,0,`seed ${s}: site ${x.name} sees ${seen.slice(0,3).map(p=>L.callout(p.x,p.y,p.z)).join(', ')}`)
+  }
+ }
+})
+
 test('the same seed gives the same map; different seeds differ; any string seeds',()=>{
  for(const s of ['0','17','0427','hello'])assert.deepEqual(generate(s),generate(s))
  assert.deepEqual(generate(7),generate('7'))

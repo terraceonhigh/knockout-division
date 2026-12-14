@@ -224,8 +224,8 @@ const deRun=map=>de[map]||=[playDE(map,{seed:11}),playDE(map,{seed:29})]
 for(const map of ['toybox','yard','bunk','park','factory','town',...GEN]){
  test(`DE ${map}: attackers plant in a healthy share of 5v5 rounds`,()=>{
   const r=deRun(map),plants=r.reduce((s,o)=>s+o.plants,0),rounds=r.reduce((s,o)=>s+o.rounds.length,0)
-  // Generated maps are mirror-symmetric, so the defenders reach the junctions between the halves as early as the
-  // attackers do: attackers plant in about 35% of rounds over seeds 1-7 and 19 (25% to 54% per map) and win about 30% (12% to 58%).
+  // Generated maps: over seeds 1-11 and 19 attackers plant in about 36% of rounds and win about 45%, but single 12-round
+  // matches swing from a sweep to a whitewash (4/24 to 11/24 plants per map).
   assert.ok(plants/rounds>=(GEN.includes(map)?.15:.4),`${plants}/${rounds} plants`)
  })
  test(`DE ${map}: defenders converge on the planted site within 10 s`,()=>{

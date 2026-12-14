@@ -2,8 +2,9 @@
 // MODES_DEBUG=1 node --test modes.test.js prints each match.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {compile,fromGrid} from './level.js'
-import {maps} from './maps.js'
+import {compile} from './level.js'
+import {maps as hand} from './maps.js'
+import {generate} from './mapgen.js'
 import {step,separate,WALK} from './physics.js'
 import {WEAPONS,gunNades,tickWeapon,fire,punch,absorb,throwNade,stepNade,blastDamage,flashAmount} from './weapons.js'
 import {createAI} from './bots.js'
@@ -11,6 +12,8 @@ import {createMode,fortSpots,hillRoute,routeClear,base,MODES,FORT_R,HILL_R,CAP,R
 import {path} from './toys.js'
 
 const DEBUG=process.env.MODES_DEBUG
+// The hand-made maps plus two generated ones (the menu's Random map, mapgen.js): every per-map check covers both.
+const GEN=['gen7','gen19'],maps=[...hand,...GEN.map(id=>({id,name:id,graph:generate(id.slice(3))}))]
 const rand=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}
 const levels=new Map()
 const lvl=id=>{if(!levels.has(id))levels.set(id,compile(maps.find(m=>m.id===id).graph));return levels.get(id)}
@@ -31,7 +34,6 @@ test('forts: three per map, on the ground floor, B in mid, A and C about as far 
   assert.ok(Math.abs(dA-dC)<8,`${m.id}: A ${dA.toFixed(0)} m from blue, C ${dC.toFixed(0)} m from red`)
   assert.ok(L.pathLength(base(L,0),f[0])<L.pathLength(base(L,1),f[0])-15&&L.pathLength(base(L,1),f[2])<L.pathLength(base(L,0),f[2])-15,m.id)
  }
- const r=fortSpots(compile(fromGrid(5,true)));assert.equal(r.length,3)
 })
 
 test('fort capture: solo 4 s from neutral, faster with teammates, contested freezes, enemy forts neutralise first',()=>{
@@ -218,7 +220,7 @@ export function play(map,mode,{seed=1,secs=120,dt=1/30,skill='contender',level=l
  return {scores,st,obj,players,t:world.now}
 }
 
-const MAPS=['toybox','yard','bunk','park','factory','town']
+const MAPS=['toybox','yard','bunk','park','factory','town',...GEN]
 // The same map with the spawn sides exchanged (spawn0 <-> spawn1, tdm 0 <-> 1): each seed plays from both sides, so the
 // scores measure the map's sides rather than seed luck. Objective data keyed by room or position follows the rooms.
 const swapped=new Map()
@@ -305,11 +307,14 @@ test('objectives keep off conveyor belts and car lift shafts',()=>{
  assert.ok(maps.some(m=>lvl(m.id).belts.length)&&maps.some(m=>lvl(m.id).lifts.length),'some map has a belt and a lift')
 })
 
-test('objective modes run on a seeded random arena',()=>{
- const level=compile(fromGrid(6,true))
- for(const mode of ['flags','hill','teddy']){
-  const r=play(null,mode,{level,secs:30,seed:2})
-  assert.ok(r.t>=29||Math.max(...r.scores)>=r.obj.goal)
+test('objective modes run on more generated arenas',()=>{
+ for(const seed of ['6','31']){
+  const level=compile(generate(seed))
+  for(const mode of ['flags','hill','teddy']){
+   const r=play('random',mode,{level,secs:30,seed:2})
+   assert.ok(r.t>=29||Math.max(...r.scores)>=r.obj.goal)
+   assert.equal(r.st.stuck,0,r.st.stuckAt.join('; '))
+  }
  }
 })
 

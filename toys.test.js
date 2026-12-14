@@ -5,6 +5,7 @@ import {compile} from './level.js'
 import {maps} from './maps.js'
 import {createToys,layout,KINDS,PLACES,PARADE,path} from './toys.js'
 import {routeClear,base} from './modes.js'
+import {generate} from './mapgen.js'
 
 const levels=Object.fromEntries(maps.map(m=>[m.id,compile(m.graph)]))
 const draws=o=>{let n=0;o.traverse(v=>{if(v.isMesh&&v.visible!==false)n++});return n}
@@ -67,9 +68,11 @@ test('toys stay off the plant spots, stand on real ground and keep stationary fl
 
 // The parade is a grand tour: a lap of the ground floor through mid, both halves and most rooms, clear of walls,
 // props, ramps, belts, the car lift and the other toys, passing the bomb sites only at their edges.
+// Generated maps (the menu's Random map, mapgen.js) bake their tour into the graph and have no other toys.
+const GEN=['7','19','42'].map(s=>{const graph=generate(s);return {id:'gen'+s,L:compile(graph),P:{band:graph.tour,toys:[]}}})
 test('the band parades a grand tour of the map',()=>{
- for(const m of maps){
-  const L=levels[m.id],P=PLACES[m.id],r=path(P.band),o={},rooms=new Set(),b=[0,1].map(t=>base(L,t))
+ for(const m of [...maps,...GEN]){
+  const L=m.L??levels[m.id],P=m.P??PLACES[m.id],r=path(P.band),o={},rooms=new Set(),b=[0,1].map(t=>base(L,t))
   assert.ok(routeClear(L,P.band,.75),`${m.id} band route clear of walls, props, ramps and movers`)
   let site=0,near=[0,0]
   for(let s=0;s<r.total;s+=.5){

@@ -47,7 +47,7 @@ const seeded=s=>()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imu
 let flip=null,state='menu',mode='tdm',mapId='toybox',seed='0427',skill='rookie',rng=Math.random
 let level,levelGroup,players=[],me,world,ai,watch,vm,bombMesh
 let phase='live',clock=0,round=0,scores=[0,0],attack=0,post=0,matchOver=false,bomb={}
-let nades=[],traps=[],pops=[],planes=[],planeModels=new Map(),feed=[],chat=[],arcs=[],banner=null,hitMark=null,hurtFlash=0,radar=0,buyOpen=false,aimT=0
+let nades=[],traps=[],pops=[],planes=[],planeModels=new Map(),feed=[],chat=[],arcs=[],banner=null,hitMark=null,hurtFlash=0,radar=0,buyOpen=false,buyAt={x:0,z:0},aimT=0
 let keys={},mouse={fire:false,aim:false,punch:false},audio,playSound,muted=false,ambience=null,ambGain=0
 let toys=null,band=null // living scenery toys and their marching band's music (toys.js, band.js)
 let obj=null,objProps=null,plane=null,planeAt=null,hillSaid=-9 // objective rules (modes.js) and props; the Paper Plane
@@ -222,7 +222,7 @@ function newRound(){
  Object.assign(bomb,{carrier:carrier.id,x:carrier.x,y:carrier.y,z:carrier.z,dropped:false,planted:false,site:null,fuse:0,defuser:null,state:'carried',beep:0,planter:null})
  for(const o of [...nades,...traps,...pops])drop(o.mesh)
  nades=[];traps=[];pops=[];world.smokes=[];world.heard=[];fx.clear();toys?.reset();band?.next()
- phase='buy';post=0;world.buyTime=BUY_TIME;world.roundTime=TIME.de;buyOpen=me.alive
+ buyAt={x:me.x,z:me.z};phase='buy';post=0;world.buyTime=BUY_TIME;world.roundTime=TIME.de;buyOpen=me.alive
  say(swap?'SWITCHING SIDES':'ROUND '+round,me.team===attack?(carrier===me?'YOU HAVE THE BOMB · PLANT AT A OR B':'ATTACK · PLANT AT A OR B'):'DEFEND A AND B',null,2.4)
  sound('bell')
 }
@@ -393,7 +393,7 @@ function kill(q,by,wid,head){
  fx.ko({x:q.x,y:q.y+2,z:q.z},q.color);toys?.event('ko',q);sound('ko',q,{range:28});sound('boing',q,{range:20,gain:.7})
  if(by===me&&q!==me){
   hitMark={age:0,kind:'kill'};sound('killConfirm')
-  const s=STREAKS.find(s=>s.at===streakStep(me.streak)&&mode!=='de')
+  const s=STREAKS.find(s=>s.at===streakStep(me.streak)&&mode!=='de'&&skill!=='rookie')
   say(head?'HEADSHOT!':wid==='glove'?'UPPERCUT!':'K.O.!',s?s.name+' READY · PRESS '+s.key:mode==='de'?'+$'+reward:me.streak>1?me.streak+' IN A ROW':'',head?0xffb000:null,1.4)
  }
  if(q===me){mouse.fire=mouse.punch=false;aimT=0}
@@ -413,6 +413,7 @@ function shoot(p,r=fire(p,level,players,rng)){
   const land=r.impacts.some(i=>i.point===t.b)?'wall':r.hits.some(h=>h.point===t.b&&h.target!==watch)?'bot':null
   fx.tracer(p===watch?muzzleOf(t.a,p):t.a,t.b,undefined,r.weapon,land);toys?.hit(t.a,t.b)
  }
+ for(const s of r.swings||[])toys?.hit(s.a,s.b)
  for(const i of r.impacts)fx.impact(i.point,r.weapon==='buzzer'||r.weapon==='clapper'?p.color:undefined,r.weapon)
  for(const h of r.hits)hurt(h.target,absorb(h.target,h.dmg,r.weapon),p,r.weapon,h.head,h.point)
  const a=p.ammo[r.weapon]
@@ -468,7 +469,10 @@ function shop(i){
 // DE: the shop stays open for the first LIVE_BUY seconds of the live round as well (B only then: E is plant/defuse).
 const liveBuy=()=>phase==='live'&&!bomb.planted?Math.max(0,LIVE_BUY-(TIME.de-world.roundTime)):0
 const canBuy=()=>mode==='de'&&(phase==='buy'||liveBuy()>0)
-const shopOpen=()=>mode==='de'?buyOpen&&canBuy()&&me.alive:!me.alive
+// The buy menu only works (and closes by itself) inside a spawn room; a map without spawn-tagged areas uses 10 m from where the round began.
+const isSpawn=a=>/^spawn/.test(a.tag||'')
+const inSpawn=()=>{const a=level.areaAt(me.x,me.y+.5,me.z);return level.areas.some(isSpawn)?!!a&&isSpawn(a):Math.hypot(me.x-buyAt.x,me.z-buyAt.z)<10}
+const shopOpen=()=>mode==='de'?buyOpen&&canBuy()&&me.alive&&inSpawn():!me.alive
 // Objective modes (Fort Flags, Band Hill, Steal the Teddy): a K.O. sits out 15 s, so a side that wins a fight has time to use it.
 const respawnT=()=>isObjective(mode)?OBJ_RESPAWN:RESPAWN
 function teamSay(team,text){
@@ -573,6 +577,7 @@ function tick(dt){
  if(hitMark&&(hitMark.age+=dt)>.35)hitMark=null
  hurtFlash=Math.max(0,hurtFlash-dt*2.5)
  if(mode==='de'&&phase==='post'&&(post-=dt)<=0){if(matchOver)return finish(scores[me.team]>=GOAL.de?'VICTORY':'DEFEAT');newRound()}
+ if(buyOpen&&!inSpawn())buyOpen=false
  playerInput(dt)
  if(mode!=='dm')for(const t of [0,1])ai.team(t,world,dt)
  for(const p of players)if(p.bot)ai.think(p,world,dt)
@@ -713,7 +718,7 @@ function hudView(t){
  const carrier=B.carrier!=null?players[B.carrier]:null
  let prompt=null
  if(mode==='de'&&me.alive){
-  if(phase==='buy'&&!buyOpen)prompt='B  BUY MENU'
+  if(phase==='buy'&&!buyOpen&&inSpawn())prompt='E  BUY MENU'
   else if(me.hasBomb&&siteAt(me)&&!me.progress)prompt='HOLD E TO PLANT'
   else if(me.team!==attack&&B.state==='planted'&&dist3(me,B)<1.6&&!me.progress)prompt='HOLD E TO DEFUSE'
  }
@@ -949,8 +954,8 @@ window.onkeydown=e=>{
  if(digit&&shopOpen())return shop(+digit-1)
  if(!me.alive)return
  if(digit)equip(me,SLOTS[digit-1])
- // E opens the shop too: in buy time there is nothing to plant or defuse.
- if((k==='KeyB'||k==='KeyE'&&phase==='buy')&&canBuy())buyOpen=!buyOpen
+ // E toggles the shop in the spawn room, where there is nothing to plant or defuse.
+ if(k==='KeyE'&&canBuy()&&inSpawn())buyOpen=!buyOpen
  if(k==='KeyG'&&me.weapons.nades.length&&me.cd<=0&&!(me.punchT>0)){toss(me,me.weapons.nades[0]);me.cd=.6}
  const streak={KeyZ:3,KeyX:5,KeyV:7}[k]
  if(streak)deploy(streak)

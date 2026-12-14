@@ -153,7 +153,7 @@ test('semi-auto needs a trigger release, auto keeps firing; ammo and reload', ()
  assert.equal(n,28);assert.equal(b.ammo.buzzer.mag,0)
  assert.ok(b.reload>0||b.ammo.buzzer.mag===28,'auto-reloads on empty')
  for(let i=0;i<40;i++)tickWeapon(b,.1)
- assert.equal(b.ammo.buzzer.mag,28);assert.equal(b.ammo.buzzer.reserve,112-28)
+ assert.equal(b.ammo.buzzer.mag,28);assert.equal(b.ammo.buzzer.reserve,112,'reserve is bottomless')
  assert.ok(!startReload(b),'full mag')
 })
 
@@ -217,11 +217,11 @@ test('Clapper loads its tube one shell at a time, and a trigger pull cuts the re
  const p={x:0,y:0,z:0,slot:'primary',weapons:{primary:'clapper'},ammo:{clapper:{mag:2,reserve:3}},input:{reload:true}}
  const ev=[];let t=0
  for(;t<.5;t+=1/60){ev.push(...tickWeapon(p,1/60));p.input.reload=false}
- assert.deepEqual(p.ammo.clapper,{mag:3,reserve:2},'one shell after one shell-time')
+ assert.deepEqual(p.ammo.clapper,{mag:3,reserve:3},'one shell after one shell-time')
  assert.ok(p.reload>0,'still loading')
  p.input.fire=true;tickWeapon(p,1/60)
  assert.equal(p.reload,0,'trigger pull stops the reload with 3 in the tube')
  p.input={reload:true};for(t=0;t<3;t+=1/60){ev.push(...tickWeapon(p,1/60));p.input.reload=false}
- assert.deepEqual(p.ammo.clapper,{mag:5,reserve:0},'loads until the reserve runs out')
+ assert.deepEqual(p.ammo.clapper,{mag:7,reserve:3},'loads until full, reserve untouched')
  assert.equal(ev.filter(e=>e.type==='reloaded').length,1)
 })

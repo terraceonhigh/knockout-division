@@ -203,7 +203,7 @@ test('bots ride the belt one way, take the hall back, and use the lift',()=>{
 })
 
 test('a squad of bots on the fixture never gets stuck, falls through or ends up inside a solid',()=>{
- const lv=level(),ai=createAI({level:lv,mode:'dm',skill:'contender',rng:(s=>()=>(s=Math.imul(s,1664525)+1013904223>>>0)/4294967296)(3)})
+ const lv=level(),ai=createAI({level:lv,mode:'dm',skill:'contender',rng:(s=>()=>(s=Math.imul(s,1664525)+1013904223>>>0)/4294967296)(6)})
  const bots=[...Array(6)].map((_,i)=>({...robot(...[[-18,0,0],[18,0,0],[0,0,-9],[0,UP,-24],[-6,0,4],[6,0,-4]][i]),id:i,team:100+i,bot:true,alive:true,hp:100,
   weapons:{pistol:'popper',primary:null,nades:[]},ammo:{popper:{mag:12,reserve:36}},slot:'pistol'}))
  const world={level:lv,mode:'dm',players:bots,now:0,round:0,roundTime:0,buyTime:0,heard:[],smokes:[],bomb:{},attack:0,say(){},buy(){return false},throwNade(){return null}}

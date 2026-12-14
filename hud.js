@@ -421,7 +421,7 @@ function ammo(w,h,me){
  }else if(!melee){
   const mag=Math.max(0,num(W.mag)),lowA=mag<=Math.ceil(W.magSize*.25)
   text(mag,x+pw-90*S,y+42*S,38,lowA?RED:INK,'right',false)
-  text('/ '+Math.max(0,num(W.reserve)),x+pw-84*S,y+50*S,16,INK,'left',false)
+  text('/ '+(num(W.reserve)>0?'∞':0),x+pw-84*S,y+50*S,16,INK,'left',false)
   if(W.cycle!=null&&W.cycle<1){
    const bx=x+64*S,by=y+64*S,bw=pw-96*S
    bar(bx,by,bw,7*S,W.cycle,YEL)

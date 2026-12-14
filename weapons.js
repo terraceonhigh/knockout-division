@@ -87,11 +87,11 @@ export function tickWeapon(p,dt){
   p.reload=0
   const a=p.ammo?.[weaponId(p)]
   if(a&&w?.tube){
-   // Tube magazine: one shell per `reload` seconds, each with its own click, until full or out of reserve.
-   if(a.reserve>0&&a.mag<w.mag){a.mag++;a.reserve--}
+   // Tube magazine: one shell per `reload` seconds, each with its own click, until full.
+   if(a.reserve>0&&a.mag<w.mag){a.mag++}  // ponytail: bottomless reserve, guns never run dry
    if(a.mag<w.mag&&a.reserve>0){p.reload=w.reload;at('reload')}else at('reloaded')
   }else{
-   if(a&&w){const n=Math.min(w.mag-a.mag,a.reserve);a.mag+=n;a.reserve-=n}
+   if(a&&w){const n=Math.min(w.mag-a.mag,a.reserve);a.mag+=n}
    at('reloaded')
   }
  }
@@ -167,7 +167,7 @@ function cast(p,id,level,targets,rng){
  const f=aimDir(yaw,pitch),r={x:Math.cos(yaw),y:0,z:Math.sin(yaw)}
  const u={x:r.y*f.z-r.z*f.y,y:r.z*f.x-r.x*f.z,z:r.x*f.y-r.y*f.x} // up = right x forward
  const muzzle=w.melee?o:{x:o.x+r.x*.18-u.x*.12+f.x*.4,y:o.y+r.y*.18-u.y*.12+f.y*.4,z:o.z+r.z*.18-u.z*.12+f.z*.4}
- const out={hits:[],tracers:[],impacts:[],fired:true,weapon:id,sound:w.sound},byTarget=new Map()
+ const out={hits:[],tracers:[],swings:[],impacts:[],fired:true,weapon:id,sound:w.sound},byTarget=new Map()
  // Teammates block shots (the pellet stops on them) but take no damage.
  const bodies=targets.filter(q=>q!==p&&q.alive!==false)
  // Pellet pattern: Clapper = centre + ring of 8, rotated randomly each shot; others one pellet in a random disk.
@@ -186,7 +186,7 @@ function cast(p,id,level,targets,rng){
    if(t<best||(t===best&&hit&&b.head)){best=t;hit={q,head:b.head}}
   }
   const pt={x:o.x+d.x*best,y:o.y+d.y*best,z:o.z+d.z*best}
-  if(!w.melee)out.tracers.push({a:muzzle,b:pt})
+  if(!w.melee)out.tracers.push({a:muzzle,b:pt});else out.swings.push({a:o,b:pt}) // a punch tips scenery toys over like a shot does
   if(hit&&hit.q.team===p.team&&p.team!==undefined)out.impacts.push({point:pt,friendly:hit.q})
   else if(hit){
    const dmg=w.dmg*falloff(w,best)*(hit.head?w.head:1),h=byTarget.get(hit.q)

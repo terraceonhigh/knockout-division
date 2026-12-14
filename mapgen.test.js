@@ -74,3 +74,17 @@ test('the fixed fallback layout (no draws left) is valid too',()=>{
  const g=generate('fallback',0),L=compile(g)
  assert.equal(g.attempts,1);assert.equal(validate(L,g.tour),null)
 })
+
+test('maps differ in more than size: landmarks, decks, closed side doors; no seed falls back to the fixed layout',()=>{
+ const kinds=new Set(),lm=['keep','carpark','teapot','rocket','hosetower','trex-skull','garage','castletower','ship']
+ let decks=0,closed=0
+ for(const s of SEEDS){
+  const {g}=gen(s)
+  assert.ok(g.attempts<=80,`seed ${s} fell back (${g.attempts} draws)`)
+  for(const p of g.props)if(lm.includes(p.kind))kinds.add(p.kind)
+  if(g.areas.some(a=>a.id.startsWith('deck')))decks++
+  if(g.areas.some(a=>a.id==='siteWs')&&!g.links.some(l=>l.a==='sideWs'&&l.b==='siteWs'))closed++
+ }
+ assert.ok(kinds.size>=6,`only ${[...kinds]} landmarks over ${SEEDS.length} seeds`)
+ assert.ok(decks>=4&&closed>=5,`decks ${decks}, closed side doors ${closed}`)
+})

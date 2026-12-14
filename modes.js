@@ -89,6 +89,7 @@ export function fortSpots(level){
  if(fortCache.has(level))return fortCache.get(level)
  const y0=Math.min(...level.areas.map(a=>a.y)),b0=base(level,0),b1=base(level,1)
  const ok=a=>Math.abs(a.y-y0)<.05&&!/spawn/.test(a.tag||'')&&a.tdm==null
+ const gen=!!level.graph?.tour // a generated map (mapgen.js): its landmark props can stand anywhere, so keep every one out of the ring
  const pts=[]
  for(const [min,r] of [[6,2.2],[3,1.2]]){
   for(const a of level.areas.filter(a=>ok(a)&&Math.min(a.x1-a.x0,a.z1-a.z0)>=min)){
@@ -98,7 +99,7 @@ export function fortSpots(level){
     // Nothing overhead within a robot's reach (decks over a lane).
     if(level.boxes.some(o=>o.kind==='floor'&&o.y0>a.y+.5&&o.y0<a.y+3&&x>o.x0&&x<o.x1&&z>o.z0&&z<o.z1))continue
     // Nor a shelf inside the zone ring: its bottom board sits at the ring's height and would show through it.
-    if(level.props.some(o=>o.kind==='shelf'&&Math.hypot(Math.max(o.x-o.w/2-x,0,x-o.x-o.w/2),Math.max(o.z-o.d/2-z,0,z-o.z-o.d/2))<FORT_R+.1))continue
+    if(level.props.some(o=>(o.kind==='shelf'||gen&&o.h>.1)&&Math.hypot(Math.max(o.x-o.w/2-x,0,x-o.x-o.w/2),Math.max(o.z-o.d/2-z,0,z-o.z-o.d/2))<FORT_R+.1))continue
     const p={x,y:a.y,z,area:a},d0=level.pathLength(b0,p),d1=level.pathLength(b1,p)
     if(Number.isFinite(d0)&&Number.isFinite(d1))pts.push({...p,d0,d1,r:d0/(d0+d1)})
    }

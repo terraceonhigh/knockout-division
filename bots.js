@@ -24,9 +24,9 @@ import {WALK,CROUCH} from './physics.js'
 // wob: the hand-shake floor the error never tracks below (rad), head: chance to go for the head.
 // turn: rad/s. comp: recoil compensation. cs: counter-strafe chance. util: utility use. disc: plan discipline.
 export const SKILLS={
- rookie:   {react:.6, err:.13, track:2.2,lag:.9,wob:.05, turn:4.5,fov:1.75,head:.06,comp:0,  cs:.1,crouch:0,  strafe:1.3,util:.3, disc:.4, wait:6, hear:.75,burst:.18,click:.2,sniper:false},
- contender:{react:.34,err:.075,track:3.4,lag:.6,wob:.036,turn:7,  fov:2.0, head:.18,comp:.5, cs:.6,crouch:.3, strafe:.9,util:.7, disc:.75,wait:10,hear:1,  burst:.28,click:.14,sniper:false},
- champion: {react:.2, err:.04, track:5,  lag:.3,wob:.027,turn:10, fov:2.2, head:.3, comp:.85,cs:.95,crouch:.6,strafe:.7,util:.95,disc:.95,wait:13,hear:1.2,burst:.38,click:.11,sniper:true},
+ rookie:   {react:.6, err:.13, track:2.2,lag:.9,wob:.05, turn:4.5,fov:1.75,head:.06,comp:0,  cs:.1,crouch:0,  strafe:1.3,util:.3, disc:.4, wait:6, flank:.15,fear:1.5,hear:.75,burst:.18,click:.2,sniper:false},
+ contender:{react:.34,err:.075,track:3.4,lag:.6,wob:.036,turn:7,  fov:2.0, head:.18,comp:.5, cs:.6,crouch:.3, strafe:.9,util:.7, disc:.75,wait:10,flank:.35,fear:1,hear:1,  burst:.28,click:.14,sniper:false},
+ champion: {react:.2, err:.04, track:5,  lag:.3,wob:.027,turn:10, fov:2.2, head:.3, comp:.85,cs:.95,crouch:.6,strafe:.7,util:.95,disc:.95,wait:13,flank:.5, fear:.6,hear:1.2,burst:.38,click:.11,sniper:true},
 }
 // Hearing range in meters per world.heard kind (unknown kinds: 20).
 export const EARS={step:16,land:18,jump:9,reload:8,shot:45,pistol:40,buzzer:45,ratchet:50,shotgun:45,longspring:60,punch:10,
@@ -108,6 +108,15 @@ export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
    D-=l
   }
   return pts[0]
+ }
+ // Non-DE flank: a waypoint in an area off the direct path (a side lane, an upper floor) that costs 10-60% extra walk.
+ function sideVia(from,goal){
+  const direct=level.pathLength(from,goal)
+  if(!(direct>24))return null
+  const onWay=new Set(poly(from,goal).map(q=>level.areaAt(q.x,q.y+.5,q.z)))
+  const cands=level.areas.filter(a=>!onWay.has(a)&&!/^spawn/.test(a.tag||'')).map(a=>spot(center(a))).filter(Boolean)
+   .filter(v=>{const L=level.pathLength(from,v)+level.pathLength(v,goal);return L>direct*1.1&&L<direct*1.6+8})
+  return cands.length?cands[R()*cands.length|0]:null
  }
  const sees=(a,q)=>level.canSee({...a,crouch:0},q)
  // First spot along pts (from D0 back) that none of the watchers can see.
@@ -256,6 +265,7 @@ export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
    const was=sq.alive.get(p.id);sq.alive.set(p.id,p.alive!==false)
    if(was&&p.alive===false){
     const k=world.players.find(q=>q.id===p.lastHurtBy&&q.team!==t&&q.alive!==false)
+    for(const q of bots)if(q.brain&&d3(q,p)<25)q.brain.fear=Math.min(1,q.brain.fear+.3*S.fear)
     if(k&&d3(k,p)<40&&level.clear(p,k)){note(sq,k,now);say(world,sq,'ko',`Down! One ${level.callout(k.x,k.y,k.z)||'close'}`)}
    }
   }
@@ -282,6 +292,18 @@ export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
   const inside=d2(p,c)<r-.5&&Math.abs(p.y-c.y)<1.5
   return {goal,look,hold:inside,hurry:true,retreat:!inside&&d2(p,c)<push}
  }
+// Hold-angle posts around a point: up to 8 spots 6-14 m out, one per sector, each with a line to c, 4 m+ apart.
+ const posts=c=>{
+  const eye={x:c.x,y:c.y+1.2,z:c.z},out=[]
+  for(let k=0;k<8;k++){
+   const a=k*TAU/8
+   for(const r of [11,8,14,6]){
+    const q=spot({x:c.x+Math.cos(a)*r,y:c.y,z:c.z+Math.sin(a)*r},q=>d2(q,c)>4&&sees(q,eye),3)
+    if(q&&out.every(o=>d2(o,q)>4)){out.push({...q,a});break}
+   }
+  }
+  return out
+ }
  const fortGeo=new Map()
  const OBJ={
   // Fort Flags: guard what we own (one each, two if it is under attack), everyone else takes the nearest fort we
@@ -306,10 +328,17 @@ export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
     if(split)for(const p of nearest(pool,todo[1].f,split))pl.roles.set(p.id,todo[1].i)
     for(const p of pool)pl.roles.set(p.id,(todo[0]??F[0]).i)
    }
-   const seat=new Map()
+   let g;const seat=new Map(),now=world.now
    for(const p of bots){
     const o=F[pl.roles.get(p.id)??0],k=seat.get(o.i)??0;seat.set(o.i,k+1)
-    sq.orders.set(p.id,zoneOrder(p,o.spots[(k+p.id)%o.spots.length],o.f,o.f.r,o.look))
+    const z=zoneOrder(p,o.spots[(k+p.id)%o.spots.length],o.f,o.f.r,o.look)
+    // Prosecute: a fresh contact just outside a fort nobody is contesting. The guard nearest it goes after it
+    // (within 16 m of the fort) while the others keep holding.
+    if(d2(p,o.f)<o.f.r+16&&o.f.count[1-t]===0){
+     const e=sq.intel.filter(e=>now-e.t<3&&d2(e,o.f)>o.f.r+1&&d2(e,o.f)<o.f.r+16).sort((a,b)=>d3(a,p)-d3(b,p))[0]
+     if(e&&((g=bots.filter(q=>pl.roles.get(q.id)===o.i)).length<2||nearest(g,e,1)[0]===p))sq.orders.set(p.id,{goal:{x:e.x,y:e.y,z:e.z},hurry:true})
+     else sq.orders.set(p.id,{...z,flank:!z.hold})
+    }else sq.orders.set(p.id,{...z,flank:!z.hold})
    }
   },
   // Band Hill: everyone meets the band where it will be, then walks with it, spread along its route. When the other
@@ -321,7 +350,31 @@ export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
     if(pl.gather!=null&&(bots.filter(p=>d2(p,H)<20).length>=Math.min(3,bots.length)||now-pl.gather>7)){pl.gather=null;pl.push=now+8}
    }else pl.gather=null
    pl.eta??=new Map()
+   // Someone of ours is already on the band: two stay on it on opposite sides, the rest hold angles on it from
+   // 8-12 m out, one sector each, so one firecracker can't take the squad. Re-dealt about once a second.
+   const spread=H.count[sq.t]>0&&bots.length>2
+   if(spread&&!(now-(pl.spT??-9)<1)){
+    pl.spT=now
+    const byD=[...bots].sort((a,b)=>d2(a,H)-d2(b,H)),hold=byD.slice(0,2),rest=byD.slice(2),ph=now*.05
+    pl.sp=new Map()
+    hold.forEach((p,k)=>{const a=ph+k*Math.PI,q=spot({x:H.x+Math.cos(a)*2.5,y:H.y,z:H.z+Math.sin(a)*2.5},q=>d2(q,H)<H.r-.5&&Math.abs(q.y-H.y)<1.5,1.5);pl.sp.set(p.id,{q:q||H,in:true,a})})
+    const eye={x:H.x,y:H.y+1.2,z:H.z},taken=[]
+    rest.forEach((p,k)=>{
+     const a=ph+(k+.5)*TAU/rest.length
+     for(const r of [10,8,12]){
+      const q=spot({x:H.x+Math.cos(a)*r,y:H.y,z:H.z+Math.sin(a)*r},q=>d2(q,H)>7&&sees(q,eye)&&taken.every(t=>d2(t,q)>5),4)
+      if(q){taken.push(q);pl.sp.set(p.id,{q,a});return}
+     }
+    })
+   }
+   if(!spread)pl.sp=null
    bots.forEach((p,i)=>{
+    const sp=pl.sp?.get(p.id)
+    if(sp){
+     const out={x:H.x+Math.cos(sp.a)*14,y:H.y+1.4,z:H.z+Math.sin(sp.a)*14}
+     sq.orders.set(p.id,sp.in?{...zoneOrder(p,sp.q,H,H.r,out,Infinity),hold:d2(p,H)<H.r-.5}:{goal:sp.q,look:out,hold:true,hurry:true})
+     return
+    }
     const far=d2(p,H),off=((i%5)-2)*1.3
     // Far off, aim where the band will be when we get there: run time by path (two passes at the intercept, redone
     // once a second), since the band's tour can be a wall away but half the map round.
@@ -348,7 +401,7 @@ export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
    const t=sq.t,M=O.teddies[t],E=O.teddies[1-t],{pl,due}=deal(sq,world,bots)
    const byId=id=>world.players.find(q=>q.id===id)
    const mate=world.players.find(q=>q.team===t&&q.alive!==false&&q.teddy===1-t),foe=M.state==='carried'?byId(M.carrier):null
-   pl.guard??=ring(M.home,6,3);pl.look??=facingOut(M.home,t);pl.stage??=new Map();pl.push??=0
+   pl.guard??=ring(M.home,6,3);pl.posts??=posts(M.home);pl.look??=facingOut(M.home,t);pl.stage??=new Map();pl.push??=0
    if(due){
     pl.roles.clear()
     const pool=bots.filter(p=>p!==mate)
@@ -357,14 +410,23 @@ export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
     if(mate)for(const p of nearest(pool,mate,Math.min(2,pool.length-1)))pl.roles.set(p.id,'escort')
     // One guard, two once enemies have been seen near the stand.
     const threat=sq.intel.some(e=>world.now-e.t<5&&d3(e,M.home)<25)
-    for(const p of nearest(pool,M.home,Math.min(mate||threat?2:1,pool.length-(mate?0:1))))pl.roles.set(p.id,'guard')
+    for(const p of nearest(pool,M.home,Math.min((bots.length>=5?2:1)+(threat&&bots.length>=4?1:0),pool.length-(mate?0:1))))pl.roles.set(p.id,'guard')
     for(const p of pool)pl.roles.set(p.id,mate?'escort':'steal')
    }
    // Raids go in together: the thieves gather ~22 m short of the teddy, then push for 15 s.
    const thieves=bots.filter(p=>p!==mate&&(pl.roles.get(p.id)??'steal')==='steal')
-   const stageOf=p=>{let s=pl.stage.get(p.id);if(!s||world.now-s.t>1){const q=along(poly(p,E),22);s={t:world.now,q:spot(q,()=>true,2)||q};pl.stage.set(p.id,s)}return s.q}
+   // Each raid takes two different lanes (direct or a side lane), never the one the last raid opened with, so the
+   // thieves arrive from two sides at once. Thieves alternate between the two.
+   const lanesFor=()=>{
+    const vs=[null]
+    for(let i=0;i<4&&vs.length<4&&thieves.length;i++){const v=sideVia(thieves[0],E);if(v&&vs.every(x=>!x||d2(x,v)>8))vs.push({...v})}
+    const same=(u,v)=>!u&&!v||!!u&&!!v&&d2(u,v)<8,pick=vs.filter(v=>pl.lastA===undefined||!same(v,pl.lastA)),A=pick[R()*pick.length|0]??null,rest=vs.filter(v=>!same(v,A)),B=rest.length?rest[R()*rest.length|0]:A
+    pl.lastA=A
+    return new Map(thieves.map((p,i)=>[p.id,i%2?B:A]))
+   }
+   const stageOf=p=>{let s=pl.stage.get(p.id);if(!s||world.now-s.t>1){const v=pl.lane?.get(p.id),q=along(v?[...poly(p,v),...poly(v,E).slice(1)]:poly(p,E),22);s={t:world.now,q:spot(q,()=>true,2)||q};pl.stage.set(p.id,s)}return s.q}
    if(E.state==='home'&&world.now>pl.push){
-    pl.gather??=world.now
+    if(pl.gather==null){pl.gather=world.now;pl.lane=lanesFor()}
     const ready=thieves.filter(p=>d3(p,E)<26||d2(p,stageOf(p))<4).length
     if(ready>=Math.min(3,thieves.length)||world.now-pl.gather>10){pl.gather=null;pl.push=world.now+15}
    }else if(E.state!=='home')pl.gather=null
@@ -375,15 +437,25 @@ export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
     if(r==='carry'){
      const near=d2(p,M.home)<6
      o=M.state==='home'||!near?{goal:M.home,hurry:true,retreat:true}:{goal:M.home,look:pl.look,hold:true}
-    }else if(r==='hunt'&&foe)o={goal:{x:foe.x,y:foe.y,z:foe.z},hurry:true,retreat:d3(p,foe)>12}
+    }else if(r==='hunt'&&foe)o={goal:{x:foe.x,y:foe.y,z:foe.z},hurry:true,retreat:d3(p,foe)>12,flank:true}
     else if(r==='fetch'&&M.state==='dropped')o={goal:{x:M.x,y:M.y,z:M.z},hurry:true,retreat:true}
     else if((r==='escort'||r==='hunt'||r==='fetch')&&mate){
      const a=(mate.yaw||0)+Math.PI+(g++%2?-.8:.8),f={x:mate.x+Math.sin(a)*2.5,y:mate.y,z:mate.z-Math.cos(a)*2.5}
      o={goal:spotNear(f,mate),hurry:d2(p,mate)>4,follow:true}
+    }else if(r==='guard'&&pl.posts.length){
+     // Guards hold different angles on the stand (re-dealt every ~25 s, the first toward the freshest contact near it).
+     if(world.now-(pl.gT??-99)>25){
+      pl.gT=world.now;pl.gp=new Map()
+      const e=sq.intel.filter(e=>world.now-e.t<6&&d3(e,M.home)<30).sort((a,b)=>b.t-a.t)[0],free=[...pl.posts].sort(()=>R()-.5)
+      if(e)free.sort((a,b)=>Math.abs(wrap(a.a-Math.atan2(e.z-M.home.z,e.x-M.home.x)))-Math.abs(wrap(b.a-Math.atan2(e.z-M.home.z,e.x-M.home.x))))
+      for(const q of bots)if(pl.roles.get(q.id)==='guard'&&free.length)pl.gp.set(q.id,free.shift())
+     }
+     const s=pl.gp?.get(p.id)||pl.posts[p.id%pl.posts.length]
+     o={goal:s,look:{x:s.x+Math.cos(s.a)*12,y:s.y+1.4,z:s.z+Math.sin(s.a)*12},hold:true,hurry:true}
     }else if(r==='guard'||r==='hunt'||r==='fetch'){const s=pl.guard[p.id%pl.guard.length];o={goal:s,look:pl.look,hold:true,hurry:true}}
     else if(E.state==='carried')o={goal:M.home,look:pl.look,hold:true}
     else if(pl.gather!=null&&d3(p,E)>26){const s=stageOf(p);o={goal:s,look:{x:E.x,y:E.y+1.4,z:E.z},hold:true,hurry:true}}
-    else o={goal:{x:E.x,y:E.y,z:E.z},hurry:true,retreat:d3(p,E)<25}
+    else o={goal:{x:E.x,y:E.y,z:E.z},hurry:true,retreat:d3(p,E)<25,via:pl.lane?.get(p.id)||undefined}
     sq.orders.set(p.id,o)
    }
   }
@@ -666,7 +738,7 @@ export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
     if(!pt||d2(L,pt)<4||now-pt.t>18){pt={...patrol(),t:now};pl.patrol.set(gi,pt)}
     goal=pt
    }
-   sq.orders.set(L.id,{goal,hurry:!intel})
+   sq.orders.set(L.id,{goal,hurry:!intel,flank:true})
    live.slice(1).forEach((p,j)=>{
     const a=(L.yaw||0)+Math.PI+(j?-.7:.7),f={x:L.x+Math.sin(a)*2.5,y:L.y,z:L.z-Math.cos(a)*2.5}
     sq.orders.set(p.id,{goal:spotNear(f,L),hurry:d2(p,L)>5,follow:true})
@@ -676,7 +748,7 @@ export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
  const spotNear=(f,L)=>level.groundAt(f.x,f.z,L.y+.3)>L.y-.4&&level.clear({...L,crouch:0},{...f,crouch:0})?f:{x:L.x,y:L.y,z:L.z}
 
  // ---- per bot ----
- const brain=()=>({target:null,lkp:null,react:0,need:0,ex:0,ey:0,head:false,cs:false,crouchy:false,scan:R()*.12,hp:null,
+ const brain=()=>({target:null,lkp:null,react:0,need:0,ex:0,ey:0,head:false,cs:false,crouchy:false,scan:R()*.12,hp:null,fear:0,
   heardT:-Infinity,nNear:0,anchor:null,anchorT:0,unstick:0,ux:0,uz:0,sT:0,sd:1,burst:0,nVis:0,throw:null,awayYaw:0,utilKey:null,utilTry:null,utilGo:false,nadeT:0,
   wander:null,away:0,inSite:0,round:null,dead:false,lost:0,fall:0,fallO:null,
   seen:new Map(),trapOk:0,trapStuck:0,nRew:null,useAt:0,stkT:0,planeT:0})
@@ -712,6 +784,11 @@ export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
    const k=world.players.find(q=>q.id===p.lastHurtBy)
    if(k&&k.team!==p.team){const n=level.clear(p,k)?2:Math.min(8,d3(p,k)*.25);remember(b,{x:k.x+(R()-.5)*n,y:k.y,z:k.z+(R()-.5)*n},now)}
   }
+  // Fear (0..1): hits, a teammate going down nearby and being outnumbered raise it, time lowers it. Rookies panic most.
+  if(b.hp!=null&&p.hp<b.hp)b.fear=Math.min(1,b.fear+(b.hp-p.hp)/100*1.2*S.fear)
+  b.fear=Math.max(0,b.fear-dt*.12)
+  if(b.fear>.65&&!b.scared&&sq&&mode!=='dm')say(world,sq,'fear'+p.id,'Need backup!')
+  b.scared=mode!=='de'&&b.fear>.65
   b.hp=p.hp
   if(b.target&&(b.target.alive===false||blind||!visible(p,b.target,world))){remember(b,b.target,now);b.lost=now;b.target=null}
   if((b.scan-=dt)<=0&&!blind){
@@ -726,6 +803,7 @@ export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
     const s=d+a*12-(q===b.target?12:0)-(q.hasBomb?4:0)
     if(s<bs){bs=s;best=q}
    }
+   if(b.nVis>1&&b.nVis>world.players.filter(q=>q!==p&&q.team===p.team&&q.alive!==false&&d3(p,q)<15).length+1)b.fear=Math.min(1,b.fear+.04*S.fear)
    if(best&&best!==b.target)acquire(p,b,best,now)
   }
   for(const e of world.heard||[]){
@@ -1004,13 +1082,13 @@ export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
   // Falling back, or long-range contact on the way somewhere: keep going (shooting on the move).
   if(o?.retreat||d>30&&o?.goal&&d2(p,o.goal)>2){const w=liftStep(level,p,level.route(p,o.goal),world.now);if(w)go(inp,w.x-p.x,w.z-p.z);return}
   if(o?.follow&&fwd>0)fwd*=.5
-  const low=p.hp<35&&(b.nVis>1||(q.hp??100)>p.hp+25)
+  const low=p.hp<35&&(b.nVis>1||(q.hp??100)>p.hp+25)||b.scared
   // Losing a fight with talc in hand (outside DE): smoke the gap, a third of the way to them, and back off behind it.
   if(low&&mode!=='de'&&d>6&&now-b.nadeT>8&&p.weapons?.nades?.includes('talc')){
    const g={x:p.x+(q.x-p.x)/3,y:p.y+.3,z:p.z+(q.z-p.z)/3},aim=lob(p,g)
    if(aim){b.throw={kind:'talc',pt:g,aim,t0:now};b.nadeT=now;return}
   }
-  if(low)fwd=-1
+  if(low)fwd=b.scared&&p.hp>=35&&!free(p.x-fx*1.2,p.y,p.z-fz*1.2)?0:-1 // a scared bot with a wall or ramp behind holds and strafes
   const precise=id==='ratchet'||id==='longspring'||d>12&&id!=='clapper'&&id!=='glove'
   if(!still&&!low&&!post)fwd=1
   else if(b.cs&&precise&&!low&&d<w.range&&b.react>=b.need&&(p.cd||0)<.15&&off<.1){fwd=0;side=0;inp.crouch=b.crouchy&&d>10}
@@ -1059,6 +1137,17 @@ export function createAI({level,mode='dm',skill='contender',rng=Math.random}){
   if(!goal){
    if(!b.wander||d2(p,b.wander)<2||now-b.wander.t>20)b.wander={...patrol(),t:now}
    goal=b.wander
+  }
+  // Flank: per leg (a new goal, or 20 s), roll once for a detour through a side lane; abandoned in sight of a contact.
+  if(mode!=='de'&&goal&&goal!==fresh&&(!o||o.flank)){
+   let f=b.flk
+   if(!f||now-f.t>20||d2(f.goal,goal)>12)f=b.flk={goal:{x:goal.x,z:goal.z},t:now,via:R()<S.flank?sideVia(p,goal):null,done:false}
+   if(f.via&&!f.done){if(d2(p,f.via)<2&&Math.abs(p.y-f.via.y)<1.6||d3(p,goal)<d3(f.via,goal)-1)f.done=true;else goal=f.via}
+  }
+  // Scared with nobody in sight: go and stand with the nearest teammate instead of the plan.
+  if(b.scared&&!fresh&&!o?.plant&&!o?.defuse){
+   const m=world.players.filter(q=>q!==p&&q.team===p.team&&q.alive!==false&&d3(p,q)<35).sort((x,y)=>d3(x,p)-d3(y,p))[0]
+   if(m&&d2(p,m)>5)goal={x:m.x,y:m.y,z:m.z}
   }
   const dd=d2(p,goal),there=dd<.7&&Math.abs((goal.y??p.y)-p.y)<1.6
   if(goal===fresh&&there)b.lkp=null

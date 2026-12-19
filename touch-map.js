@@ -1,25 +1,24 @@
-// Touch controls, the parts without a page: which button does what, the stick's response, and where things go.
-// touch.js puts them on screen; this file is plain data and maths so it can be tested in node.
+// Touch controls, the parts without a page: which button does what, the stick's response, where things go, and the
+// aim maths. touch.js puts them on screen; this file is plain data and maths so it can be tested in node.
+// Nothing here keeps a timer: every function that cares about time takes the clock as an argument.
 
-// Every on-screen button drives something the keyboard or mouse already does.
-// key: held like that key (main.js's keys + onkeydown/onkeyup); mouse: held like that mouse button;
-// call: a one-shot that has no single key in main.js (swap cycles like the mouse wheel, buy toggles the shop in the
-// spawn room; the README lists Q, T and B, but main.js binds none of them, so no badge claims them).
-// toggle: a tap latches it (crouch), as a thumb can't hold it while moving.
+// The four always-on buttons, the contextual ones, and the two pills. Everything else is a tap on the HUD
+// (ammo = reload, weapon name = swap, cash = buy, score bar = scores) or automatic (reload when empty).
+// key: held like that key (main.js's keys + onkeydown/onkeyup); mouse: held like that mouse flag; call: a one-shot.
 export const ACTIONS={
- fire:{mouse:'fire',label:'FIRE'},
- aim:{mouse:'aim',label:'AIM'},
+ fire:{special:'fire',label:'FIRE'},       // hold = aim down sights (+ gentle aim assist); scoped weapons fire on release
+ jump:{special:'jump',label:'JUMP'},       // tap = jump; hold = duck while held
  punch:{mouse:'punch',label:'PUNCH'},
- jump:{key:'Space',label:'JUMP'},
- crouch:{key:'KeyC',toggle:true,label:'DUCK',badge:'C'},
- reload:{key:'KeyR',label:'RELOAD'},
- nade:{key:'KeyG',label:'NADE',badge:'G'},
- use:{key:'KeyE',label:'USE',badge:'E'},
- scores:{key:'Tab',label:'SCORES'},
- swap:{call:'swap',label:'SWAP'},
- buy:{call:'buy',label:'BUY'},
- pause:{call:'pause',label:'PAUSE'},
+ nade:{key:'KeyG',label:'NADE'},
+ use:{key:'KeyE',label:'E',context:true},  // only while the game says there is something to plant/defuse/buy
+ streak3:{key:'KeyZ',label:'PLANE',context:true},
+ streak5:{key:'KeyX',label:'TRAP',context:true},
+ streak7:{key:'KeyV',label:'GLOVE',context:true},
+ pause:{call:'pause',label:'❚❚'},
+ debug:{call:'debug',label:'DBG'},
 }
+// HUD regions that act like buttons (drawHud writes their rects into view.taps).
+export const HUD_TAPS={swap:'swap weapon',reload:'reload',buy:'buy menu',scores:'scoreboard'}
 
 // Left stick: a radial dead zone (the same in every direction, so diagonals aren't sticky), the rest rescaled
 // to 0..1 so movement starts smoothly at its edge, then a power curve for fine control near the centre.
@@ -29,58 +28,129 @@ export function stickVector(x,y,dead=.2,curve=1.5){
  const t=Math.min(1,(m-dead)/(1-dead))**curve
  return {x:x/m*t,y:y/m*t}
 }
+// Tank mode ("one thumb"): the stick's y walks forward/back, its x turns; it never strafes.
+export const TANK_TURN=2.4 // rad/s at full throw
+export function tankDrive(v,dt,turn=TANK_TURN){return {forward:v.y,strafe:0,dyaw:v.x*turn*dt}}
 
-// Landscape-ish screens get Switch-style grips at both edges; portrait and squarer ones a Game Boy-style panel below.
+// JUMP: a tap (released before holdMs) jumps on release; a hold ducks from holdMs until let go.
+export function createJumpDuck(holdMs=250){
+ let downAt=null
+ return {
+  down(t){downAt=t},
+  // 'jump' for a tap, null for the end of a duck (or a stray up).
+  up(t){const tap=downAt!=null&&t-downAt<holdMs;downAt=null;return tap?'jump':null},
+  ducking(t){return downAt!=null&&t-downAt>=holdMs},
+  get held(){return downAt!=null},
+ }
+}
+
+// FIRE: always aims down sights while held. Scoped weapons (a real zoom: the Longspring) scope on press and
+// shoot on release; everything else shoots while held.
+export const isScoped=w=>(w?.zoom??1)>=3
+export function fireStyle(w){return isScoped(w)?{aim:true,fireOnPress:false,fireOnRelease:true}:{aim:true,fireOnPress:true,fireOnRelease:false}}
+
+// ---------- aim maths (yaw/pitch as main.js: forward = (sin yaw cos p, sin p, -cos yaw cos p), pitch up positive) ----------
+export const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
+export function anglesTo(from,to){
+ const dx=to.x-from.x,dy=to.y-from.y,dz=to.z-from.z
+ return {yaw:Math.atan2(dx,-dz),pitch:Math.atan2(dy,Math.hypot(dx,dz))}
+}
+export const ASSIST_CONE=6*Math.PI/180 // "a few degrees" either side of the crosshair
+export const ASSIST_RATE=7 // per second: the share of the remaining offset closed each second (gentle, never a lock)
+
+// Horizontal distances along a yaw ray from o where it is inside box's x/z footprint, or null if it never is.
+export function footprintSpan(o,yaw,b){
+ const d={x:Math.sin(yaw),z:-Math.cos(yaw)}
+ let t0=0,t1=Infinity
+ for(const k of ['x','z']){
+  const lo=b[k+'0'],hi=b[k+'1']
+  if(Math.abs(d[k])<1e-12){if(o[k]<lo||o[k]>hi)return null;continue}
+  let a=(lo-o[k])/d[k],c=(hi-o[k])/d[k]
+  if(a>c)[a,c]=[c,a]
+  t0=Math.max(t0,a);t1=Math.min(t1,c)
+  if(t0>t1)return null
+ }
+ return [t0,t1]
+}
+// Tank mode's vertical snap: the pitch at which a shot along `yaw` from `eye` passes through the middle of box b
+// (halfway through its footprint, halfway up), so it cannot miss when the yaw lines up (aligned). When the yaw ray
+// misses the footprint it aims at the box centre's height (the horizontal assist brings the yaw round).
+export function snapPitch(eye,yaw,b){
+ const cy=(b.y0+b.y1)/2,s=footprintSpan(eye,yaw,b)
+ const t=s?(s[0]+s[1])/2:Math.hypot((b.x0+b.x1)/2-eye.x,(b.z0+b.z1)/2-eye.z)
+ return {pitch:Math.atan2(cy-eye.y,Math.max(1e-6,t)),aligned:!!s}
+}
+// The target to help with: among candidates ({id, box:{x0..z1}}), the one whose box centre is nearest the crosshair
+// within `cone` (radians either side; pitch is ignored in tank mode, which sets pitch itself). A target whose
+// footprint the crosshair already crosses always counts (close bodies are wider than the cone).
+export function pickTarget(eye,yaw,pitch,candidates,{cone=ASSIST_CONE,ignorePitch=false}={}){
+ let best=null
+ for(const q of candidates){
+  const b=q.box,c={x:(b.x0+b.x1)/2,y:(b.y0+b.y1)/2,z:(b.z0+b.z1)/2},a=anglesTo(eye,c)
+  const dyaw=wrap(a.yaw-yaw),dpitch=a.pitch-pitch
+  const onIt=!!footprintSpan(eye,yaw,b)
+  if(!onIt&&Math.abs(dyaw)>cone)continue
+  if(!ignorePitch&&Math.abs(dpitch)>cone*1.5)continue
+  const score=Math.abs(dyaw)+(ignorePitch?0:Math.abs(dpitch))
+  if(!best||score<best.score)best={q,score,dyaw,dpitch,centre:c,onIt}
+ }
+ return best
+}
+// One tick of gentle assist: close a share of the offset, never past it.
+export function nudge(offset,dt,rate=ASSIST_RATE){return offset*Math.min(1,rate*dt)}
+
+// Which HUD tap region (view CSS px) a point falls in; taps = view.taps from drawHud.
+export function hudTap(taps,x,y){
+ for(const k of Object.keys(HUD_TAPS)){const r=taps?.[k];if(r&&x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h)return k}
+ return null
+}
+
+// ---------- layout ----------
+// Landscape-ish screens get putty grips at both edges; portrait and squarer ones a putty panel below.
 export const isWide=(w,h)=>w/h>=1.3
-
-// Layouts are drawn in a design space (one grip 150x390; the panel 390x340, a phone held upright) and scaled to fit,
-// never below a thumb-sized target on a phone (checked in touch.test.js).
-// Each entry: centre x, y, size (diameter, or width for pills/shoulders), shape.
+// Design spaces from T's approved renders (staging fp-wide / fp-tall): one grip 170x390, the panel 390x386.
+// Each entry: centre x, y, size (diameter of the round face, or pill width), shape.
 const GRIP_L=[
- {id:'aim',x:70,y:23,d:96,shape:'shoulder'},
- {id:'scores',x:105,y:62,d:52,shape:'pill'},
- {id:'stick',x:74,y:140,d:96,shape:'stick'},
- {id:'use',x:75,y:226,d:46},
- {id:'swap',x:34,y:268,d:46},
- {id:'nade',x:116,y:268,d:46},
- {id:'buy',x:75,y:310,d:46},
+ {id:'stick',x:85,y:250,d:105,shape:'stick'},
+ {id:'pause',x:55,y:40,d:52,shape:'pill'},
+ {id:'debug',x:118,y:40,d:52,shape:'pill'},
+ {id:'use',x:85,y:140,d:56},
+ {id:'streak3',x:50,y:84,d:60,shape:'pill'},
+ {id:'streak5',x:120,y:84,d:60,shape:'pill'},
+ {id:'streak7',x:85,y:352,d:60,shape:'pill'},
 ]
 const GRIP_R=[
- {id:'fire',x:80,y:23,d:96,shape:'shoulder'},
- {id:'pause',x:45,y:62,d:52,shape:'pill'},
- {id:'fire',x:77,y:125,d:58},
- {id:'jump',x:39,y:172,d:46},
- {id:'reload',x:111,y:176,d:46},
- {id:'punch',x:75,y:224,d:46},
- {id:'crouch',x:98,y:292,d:46},
+ {id:'fire',x:78,y:262,d:115},
+ {id:'jump',x:48,y:132,d:58},
+ {id:'punch',x:124,y:152,d:54},
+ {id:'nade',x:106,y:50,d:50},
 ]
 const PANEL=[
- {id:'stick',x:85,y:150,d:130,shape:'stick'},
- {id:'fire',x:320,y:140,d:84},
- {id:'aim',x:235,y:190,d:66},
- {id:'jump',x:240,y:95,d:54},
- {id:'reload',x:185,y:105,d:50},
- {id:'punch',x:335,y:52,d:54},
- {id:'crouch',x:175,y:180,d:50},
- {id:'nade',x:150,y:262,d:46},
- {id:'swap',x:205,y:262,d:46},
- {id:'use',x:260,y:262,d:46},
- {id:'pause',x:50,y:318,d:64,shape:'pill'},
- {id:'scores',x:120,y:318,d:64,shape:'pill'},
- {id:'buy',x:330,y:318,d:64,shape:'pill'},
+ {id:'stick',x:95,y:190,d:112,shape:'stick'},
+ {id:'fire',x:296,y:236,d:110},
+ {id:'jump',x:246,y:104,d:62},
+ {id:'punch',x:340,y:120,d:54},
+ {id:'nade',x:196,y:318,d:50},
+ {id:'use',x:196,y:216,d:54},
+ {id:'pause',x:165,y:30,d:52,shape:'pill'},
+ {id:'debug',x:228,y:30,d:52,shape:'pill'},
+ {id:'streak3',x:48,y:30,d:62,shape:'pill'},
+ {id:'streak5',x:48,y:68,d:62,shape:'pill'},
+ {id:'streak7',x:342,y:30,d:62,shape:'pill'},
 ]
-// Pills and shoulders are this much as tall as they are wide, but never under 28 px.
-export const barHeight=d=>Math.max(28,Math.round(d*.3))
+// Pills are half as tall as wide, never under 28 px.
+export const barHeight=d=>Math.max(28,Math.round(d*.5))
+const MAX_SCALE=1.25 // tablets: bigger targets, not giant ones
 
-const place=(list,s,ox,oy)=>list.map(c=>({...c,shape:c.shape||'button',x:ox+c.x*s,y:oy+c.y*s,d:c.d*s}))
+const place=(list,s,ox,oy)=>list.map(c=>({...c,shape:c.shape||'button',context:!!ACTIONS[c.id]?.context,x:ox+c.x*s,y:oy+c.y*s,d:c.d*s}))
 
 // Where the game view goes and where every control sits, for a w x h screen (CSS pixels).
 export function layout(w,h){
  if(isWide(w,h)){
-  const g=Math.round(Math.min(.38*h,.2*w)),s=Math.min(g/150,h/390),oy=(h-390*s)/2,ox=(g-150*s)/2
-  return {kind:'wide',view:{x:g,y:0,w:w-2*g,h},panels:[{x:0,y:0,w:g,h,side:'left'},{x:w-g,y:0,w:g,h,side:'right'}],
+  const g=Math.round(Math.min(.2*w,.48*h)),s=Math.min(g/170,h/390,MAX_SCALE),oy=(h-390*s)/2,ox=(g-170*s)/2
+  return {kind:'wide',scale:s,view:{x:g,y:0,w:w-2*g,h},panels:[{x:0,y:0,w:g,h,side:'left'},{x:w-g,y:0,w:g,h,side:'right'}],
    controls:[...place(GRIP_L,s,ox,oy),...place(GRIP_R,s,w-g+ox,oy)]}
  }
- const p=Math.round(Math.min(w,Math.max(.62*w,.42*h))),s=Math.min(w/390,p/340),ox=(w-390*s)/2,oy=h-p+(p-340*s)/2
- return {kind:'tall',view:{x:0,y:0,w,h:h-p},panels:[{x:0,y:h-p,w,h:p,side:'bottom'}],controls:place(PANEL,s,ox,oy)}
+ const p=Math.round(Math.min(.5*h,Math.max(.4*h,386*Math.min(w/390,MAX_SCALE)))),s=Math.min(w/390,p/386,MAX_SCALE),ox=(w-390*s)/2,oy=h-p+(p-386*s)/2
+ return {kind:'tall',scale:s,view:{x:0,y:0,w,h:h-p},panels:[{x:0,y:h-p,w,h:p,side:'bottom'}],controls:place(PANEL,s,ox,oy)}
 }

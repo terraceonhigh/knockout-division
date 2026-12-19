@@ -100,6 +100,7 @@ export function drawHud(ctx,w,h,view){
  if(!view||!view.me||!(w>0&&h>0))return
  c=ctx;S=clamp(Math.min(w/1280,h/720),.6,2.5)
  c.save()
+ view.taps={} // where the tappable HUD parts went (touch: swap, reload, buy, scores), in canvas CSS px
  if(view.end){scoreboard(w,h,view);return c.restore()}
  const v=view,me=v.me,alive=me.alive!==false&&num(me.hp)>0
  const scoped=alive&&v.crosshair?.scoped
@@ -113,7 +114,7 @@ export function drawHud(ctx,w,h,view){
  topBar(w,v);bombStatus(w,h,v,alive);objStatus(w,h,v,alive);feed(w,v.feed);minimap(v)
  if(v.callout)text(String(v.callout).toUpperCase(),20*S+90*S,(mmSize()+40)*S,15,YEL)
  chat(h,v.chat)
- if(alive){health(h,me,v.mode);ammo(w,h,me);streaks(w,h,v.streak)}
+ if(alive){health(h,me,v.mode,v.taps);ammo(w,h,me,v.taps);streaks(w,h,v.streak)}
  else spectate(w,h,v)
  if(alive&&v.prompt)text(v.prompt,w/2,h/2+90*S,16,YEL)
  if(!menu)banner(w,h,v.banner,v.t)
@@ -190,6 +191,7 @@ function topBar(w,v){
  const T=v.top;if(!T)return
  const X=w/2,bw=360*S,bh=58*S,y=12*S
  caption(X-bw/2,y,bw,bh,'#22283a',.2,false)
+ v.taps.scores={x:X-bw/2,y:0,w:bw,h:y+bh+18*S}
  for(const[side,s]of[[-1,T.left],[1,T.right]])if(s){
   const x=X+side*bw*.33
   caption(x-46*S,y+6*S,92*S,bh-12*S,css(s.color),.2,true)
@@ -396,7 +398,7 @@ function chat(h,list){
  }
  c.globalAlpha=1
 }
-function health(h,me,mode){
+function health(h,me,mode,taps={}){
  const x=16*S,y=h-96*S,pw=260*S,ph=80*S,hp=Math.max(0,Math.ceil(num(me.hp))),ar=Math.max(0,Math.ceil(num(me.armor)))
  caption(x,y,pw,ph,PAPER,.12,true)
  text(hp,x+56*S,y+34*S,40,hp<35?RED:INK,'center',false)
@@ -407,14 +409,16 @@ function health(h,me,mode){
  poly([sx,sy,sx+16*S,sy,sx+16*S,sy+12*S,sx+8*S,sy+20*S,sx,sy+12*S]);c.fillStyle=ar?BLUE:'rgba(16,19,28,.25)';c.fill();c.lineWidth=2*S;c.strokeStyle=INK;c.stroke()
  text(ar,sx+24*S,sy+10*S,16,INK,'left',false)
  let ix=x+170*S
- if(mode==='de')text('$'+num(me.cash),x+pw-24*S,y-12*S,18,GREEN,'right')
+ if(mode==='de'){text('$'+num(me.cash),x+pw-24*S,y-12*S,18,GREEN,'right');taps.buy={x:x+pw-120*S,y:y-30*S,w:120*S,h:34*S}}
  if(me.kit){caption(ix,y+44*S,28*S,22*S,GREEN,.2);text('KIT',ix+14*S,y+55*S,9,INK,'center',false);ix+=34*S}
  if(me.hasBomb){caption(ix,y+44*S,40*S,22*S,RED,.2);text('BOMB',ix+20*S,y+55*S,9,PAPER,'center',false)}
 }
-function ammo(w,h,me){
+function ammo(w,h,me,taps={}){
  const W=me.weapon;if(!W)return
  const pw=280*S,ph=80*S,x=w-16*S-pw,y=h-96*S
  caption(x,y,pw,ph,PAPER,.12,true)
+ // Touch: the weapon name half swaps, the ammo count half reloads.
+ taps.swap={x,y,w:pw*.45,h:ph};taps.reload={x:x+pw*.45,y,w:pw*.55,h:ph}
  text(String(W.name||W.id||'').toUpperCase(),x+20*S,y+18*S,16,INK,'left',false)
  const melee=!Number.isFinite(W.magSize)||W.magSize<=0
  if(W.reload>0){

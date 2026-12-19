@@ -5,7 +5,7 @@
 // turns touches into presses, and keeps the touch-only settings (tank mode, aim assist, debug overlay).
 // nipplejs (vendor/nipplejs-1.0.4.mjs) is passed in by main.js: it touches `window` as it loads, so this file
 // must stay importable in node for the tests.
-import {ACTIONS,stickVector,layout,barHeight,createJumpDuck} from './touch-map.js'
+import {ACTIONS,stickVector,layout,barHeight,createJumpDuck,pickSlots} from './touch-map.js'
 
 // Button faces: shapes centred on 0,0, about 200 units across (from staging/ko-mockups/fpdraw.js).
 const SHAPES={
@@ -69,6 +69,14 @@ const CSS=`
 #touch .joystick .front{box-sizing:border-box;background:radial-gradient(circle at 36% 30%,#ffe2b8 0 12%,#ffb04a 32%,#f2952a 80%,#c96d0c)!important;opacity:1!important;
  box-shadow:0 5px 0 #b65d05,0 7px 8px rgba(0,0,0,.25)}
 #touch.shop .tb,#touch.shop .stick,#touch.shop .pill,#touch.shop .lbl,#touch.shop .dbg{display:none}
+#touch .pk{position:absolute;pointer-events:auto;touch-action:none;box-sizing:border-box;border-radius:22px;background:linear-gradient(#efe8d6,#d6ccb2);
+ border:3px solid #a99b78;box-shadow:inset 0 3px 0 #fffaf0,0 7px 0 #a99b78,0 9px 10px rgba(0,0,0,.28);display:flex;flex-direction:column;align-items:center;
+ justify-content:center;gap:2px;padding:6px;overflow:hidden}
+#touch .pk img{flex:1 1 auto;min-height:0;width:100%;object-fit:contain;pointer-events:none;filter:drop-shadow(0 3px 0 rgba(90,78,52,.35))}
+#touch .pk span{flex:none;pointer-events:none;font-weight:900;color:#5c5038;letter-spacing:.1em;white-space:nowrap}
+#touch .pk.sel{background:linear-gradient(#ffe46a,#ffd21f);border-color:#c79a00;box-shadow:inset 0 3px 0 #fff6c4,0 7px 0 #c79a00,0 9px 10px rgba(0,0,0,.28)}
+#touch .pk.sel span{color:#3a2a00}
+#touch .pk.down{transform:translateY(6px);box-shadow:inset 0 3px 0 #fffaf0,0 1px 0 #a99b78}
 #touch .dbg{position:absolute;pointer-events:auto;background:rgba(244,238,223,.94);border:2px solid #a99b78;border-radius:12px;padding:8px 10px;color:#3d3426;
  font:11px/1.3 'DejaVu Sans Mono',monospace;max-width:240px;box-shadow:0 4px 12px rgba(0,0,0,.35)}
 #touch .dbg label{display:flex;gap:8px;align-items:center;font-weight:700;padding:2px 0}
@@ -83,12 +91,12 @@ const STORE='ko-touch-settings',DEFAULTS={tank:false,assist:true,hitboxes:false}
 function loadSettings(){try{return {...DEFAULTS,...JSON.parse(globalThis.localStorage?.getItem(STORE)||'{}')}}catch{return {...DEFAULTS}}}
 function saveSettings(s){try{globalThis.localStorage?.setItem(STORE,JSON.stringify(s))}catch{}}
 
-// game: {key(code,down), press(flag,down), fire(down), jump(), call(name), look(dx,dy), tap(x,y), relayout()};
+// game: {key(code,down), press(flag,down), fire(down), jump(), call(name), look(dx,dy), tap(x,y), pick(i), relayout()};
 // tap x,y are relative to the game view.
 export function createTouch(nipplejs,game){
  let active=false,mode='off',root=null,L=null,manager=null,move={x:0,y:0},dbgOpen=false,dbgPre=null
  const held=new Map(),jd=createJumpDuck(250),settings=loadSettings(),els={}
- let context={use:false,streaks:new Set()}
+ let context={use:false,streaks:new Set()},picks=null,pickEls=[]
  const now=()=>globalThis.performance?.now?.()??Date.now()
 
  function act(id,down){
@@ -170,12 +178,13 @@ export function createTouch(nipplejs,game){
   const key=mode+' '+innerWidth+'x'+innerHeight
   if(key===placed)return
   placed=key
+  pickEls=[]
   // The buttons are rebuilt, so let go of whatever their old copies were holding.
   releaseAll()
   manager?.destroy();manager=null
   for(const k in els)delete els[k]
   root.replaceChildren()
-  root.className=mode==='shop'?'shop':''
+  root.className=mode==='shop'?'shop':mode==='pick'?'shop pick':''
   root.hidden=mode==='off'
   if(mode==='off')return
   root.insertAdjacentHTML('beforeend',DEFS)
@@ -206,6 +215,21 @@ export function createTouch(nipplejs,game){
   }
   showContext()
   drawDebug()
+  drawPicks()
+ }
+ // K.O. loadout picker: the normal controls step aside and the gun buttons sit on the pad (pickSlots).
+ function drawPicks(){
+  if(mode!=='pick'||!picks?.length)return
+  pickSlots(L,picks.length).forEach((r,i)=>{
+   const it=picks[i],el=document.createElement('div');el.className='pk'+(it.owned?' sel':'')
+   Object.assign(el.style,{left:r.x+'px',top:r.y+'px',width:r.w+'px',height:r.h+'px'})
+   if(it.img){const im=document.createElement('img');im.src=it.img;im.alt='';el.append(im)}
+   const t=document.createElement('span');t.textContent=String(it.name).toUpperCase();t.style.fontSize=Math.max(11,Math.round(13*L.scale))+'px'
+   el.append(t)
+   el.onpointerdown=e=>{e.preventDefault();el.classList.add('down');game.pick?.(i)}
+   el.onpointerup=el.onpointercancel=el.onpointerleave=()=>el.classList.remove('down')
+   root.append(el);pickEls[i]=el
+  })
  }
  // Contextual buttons appear and vanish without a rebuild (a rebuild would let go of a held FIRE). One that is
  // held stays up until let go, so a plant whose prompt disappears mid-hold still gets its key-up.
@@ -236,7 +260,8 @@ export function createTouch(nipplejs,game){
   get settings(){return settings},
   // Where the game view goes: beside the grips or above the panel while in a match, else the whole screen.
   view(w,h){return active&&mode!=='off'?layout(w,h).view:{x:0,y:0,w,h}},
-  // 'play' (controls up), 'shop' (buy screen: no controls, taps pick items) or 'off' (menus, pause).
+  // 'play' (controls up), 'shop' (buy screen: no controls, taps pick items), 'pick' (K.O. loadout: gun buttons on the
+  // pad, see setPick) or 'off' (menus, pause).
   setMode(m){
    if(!active||m===mode)return
    const resized=(m==='off')!==(mode==='off')
@@ -249,6 +274,15 @@ export function createTouch(nipplejs,game){
    if(!active)return
    if(c.use===context.use&&c.streaks.size===context.streaks.size&&[...c.streaks].every(s=>context.streaks.has(s)))return
    context=c;showContext()
+  },
+  // The K.O. loadout picker's buttons: [{name, img (data URL or null), owned}] or null; cheap to call every frame.
+  setPick(items){
+   if(!active)return
+   const sig=it=>it?it.map(x=>x.name+'|'+(x.img?x.img.length:0)).join(','):''
+   const same=sig(items)===sig(picks)
+   picks=items
+   if(!same){if(mode==='pick'){placed='';place()}return}
+   items?.forEach((it,i)=>pickEls[i]?.classList.toggle('sel',!!it.owned))
   },
   get debugOpen(){return active&&dbgOpen&&mode==='play'},
   debugText(s){if(dbgPre&&dbgPre.textContent!==s)dbgPre.textContent=s},

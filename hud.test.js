@@ -96,6 +96,22 @@ test('DM K.O.: loadout picker drawn without prices, K.O. card names the killer',
  assert.ok(!t.some(s=>s.startsWith('$')),'no prices or cash in loadout picker')
  assert.ok(t.includes('K.O.!')&&t.includes('RIVET')&&t.includes('CLAPPER')&&t.includes('3'))
 })
+test('touch loadout picker: the pad has the gun buttons, so no cards on the view (the K.O. box stays)',()=>{
+ const v=structuredClone(variants.dmPick);v.buy.touch=true;delete v.buy.rects
+ const t=run(v).texts
+ assert.ok(!t.includes('PICK LOADOUT')&&!t.includes('BUZZER'),'no cards');assert.equal(v.buy.rects,undefined)
+ assert.ok(t.includes('K.O.!'))
+})
+test('narrow view: loadout cards go 2x2 and stay on screen; the shop narrows too',()=>{
+ for(const [view,w,h] of [[variants.dmPick,390,458],[variants.buy,390,458]]){
+  const v=structuredClone(view);run(v,w,h)
+  for(const r of v.buy.rects)assert.ok(r.x>=0&&r.x+r.w<=w,'card on screen')
+ }
+ const v=structuredClone(variants.dmPick);run(v,390,458)
+ assert.equal(v.buy.rects[2].x,v.buy.rects[0].x,'2x2')
+ const d=structuredClone(variants.dmPick);run(d)
+ assert.equal(new Set(d.buy.rects.map(r=>r.y)).size,1,'desktop: one row of four')
+})
 test('DE: no shop while dead',()=>{
  assert.ok(!run(V(v=>{v.buy=sampleBuy();v.me.alive=false;v.me.hp=0})).texts.includes('BOLT SHOP'))
 })

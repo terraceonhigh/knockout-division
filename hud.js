@@ -34,6 +34,7 @@
 //  buy:null|{time (seconds left), items:[{key:'1', name, price, kind?, owned}]},   affordability = me.cash>=price
 //                            DE: shop while alive. DM/TDM: loadout picker while K.O. (no prices, owned = selected)
 //                            drawHud writes back buy.panel and buy.rects[i] ({x,y,w,h}, where it drew them) for touch taps
+//                            buy.touch: the loadout picker is on the touch pad (touch.js), so no cards on the view
 //  chat:[{name, color, text, age}],  bot team callouts; fades 4..5 s
 //  prompt:null|string,       small hint under the crosshair ('PRESS E TO PICK UP')
 //  obj:null|{kind:'flags'|'hill'|'teddy',                objective modes (modes.js); colours null = neutral
@@ -118,7 +119,7 @@ export function drawHud(ctx,w,h,view){
  else spectate(w,h,v)
  if(alive&&v.prompt)text(v.prompt,w/2,h/2+90*S,16,YEL)
  if(!menu)banner(w,h,v.banner,v.t)
- if(shop)buyMenu(w,h,v,!alive)
+ if(shop&&!(v.buy.touch&&!alive))buyMenu(w,h,v,!alive)
  if(v.scoreboard)scoreboard(w,h,v)
  if(num(v.flash)>0){c.globalAlpha=clamp(v.flash,0,1);c.fillStyle='#fff';c.fillRect(0,0,w,h);c.globalAlpha=1}
  c.restore()
@@ -475,7 +476,10 @@ function spectate(w,h,v){
 }
 
 function buyMenu(w,h,v,pick){
- const B=v.buy,cash=pick?Infinity:num(v.me.cash),items=(B.items||[]).slice(0,9),cols=pick?clamp(items.length,1,4):3,cw=200*S,chh=86*S,g=12*S
+ const B=v.buy,cash=pick?Infinity:num(v.me.cash),items=(B.items||[]).slice(0,9),cw=200*S,chh=86*S,g=12*S
+ // Fewer columns when the row would run off a narrow view (4 loadout cards become 2x2, the 3-wide shop 2-wide).
+ let cols=pick?clamp(items.length,1,4):3
+ while(cols>1&&cols*cw+(cols+1)*g>w-8*S)cols=cols===4?2:cols-1
  const pw=cols*cw+(cols+1)*g,ph=Math.ceil(items.length/cols)*(chh+g)+g+70*S,x=(w-pw)/2,y=pick?Math.max(10*S,(h-ph)/2-70*S):(h-ph)/2
  caption(x,y,pw,ph,'#22283a',.04,false)
  // Where the panel and each item went, for touch: main.js turns a tap into the matching 1-9.

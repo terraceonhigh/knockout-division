@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {ACTIONS,stickVector,tankDrive,TANK_TURN,createJumpDuck,fireStyle,isScoped,wrap,anglesTo,pickTarget,snapPitch,footprintSpan,
+import {ACTIONS,stickVector,tankDrive,TANK_TURN,createJumpDuck,fireStyle,isScoped,wrap,anglesTo,pickTarget,snapPitch,footprintSpan,pickSlots,SQUARE,
  nudge,hudTap,ASSIST_CONE,isWide,layout,barHeight} from './touch-map.js'
 import {WEAPONS,fire,hitboxes} from './weapons.js'
 
@@ -146,14 +146,15 @@ test('HUD taps: the rect a point falls in, else null', () => {
 })
 
 const inside=(c,r)=>c.x>=r.x&&c.x<=r.x+r.w&&c.y>=r.y&&c.y<=r.y+r.h
-for(const [w,h,kind] of [[390,844,'tall'],[844,390,'wide'],[820,1180,'tall'],[1180,820,'wide'],[360,740,'tall'],[740,360,'wide'],[412,915,'tall'],[915,412,'wide']]){
+for(const [w,h,kind] of [[390,844,'tall'],[844,390,'wide'],[820,1180,'tall'],[1180,820,'wide'],[360,740,'tall'],[740,360,'wide'],[412,915,'tall'],[915,412,'wide'],[692,717,'wide'],[1000,1000,'wide'],[717,692,'wide'],[790,818,'wide'],[560,700,'tall']]){
  test(`layout ${w}x${h}`, () => {
   assert.equal(isWide(w,h),kind==='wide')
   const L=layout(w,h)
   assert.equal(L.kind,kind)
   assert.ok(L.view.w>0&&L.view.h>0)
   if(kind==='tall')assert.ok(L.view.h>=h*.5,'game keeps at least half the screen')
-  else assert.ok(L.view.w>=w*.55,'game keeps most of the width')
+  // Squarish screens (a fold's inner screen) give the grips full size and the game the middle half or so.
+  else assert.ok(L.view.w>=w*(w/h<SQUARE?.45:.55),'game keeps most of the width')
   const ids=new Set(L.controls.map(c=>c.id))
   for(const id of [...Object.keys(ACTIONS),'stick'])assert.ok(ids.has(id),id+' placed')
   assert.equal(L.controls.length,ids.size,'one of each')
@@ -176,6 +177,18 @@ for(const [w,h,kind] of [[390,844,'tall'],[844,390,'wide'],[820,1180,'tall'],[11
    if(a.shape!=='pill'&&b.shape!=='pill')assert.ok(Math.hypot(a.x-b.x,a.y-b.y)>=(a.d+b.d)/2-.5,`${a.id} and ${b.id} overlap`)
    else{const A=box(a),B=box(b);assert.ok(A.x1<=B.x0||B.x1<=A.x0||A.y1<=B.y0||B.y1<=A.y0,`${a.id} and ${b.id} overlap`)}
   }
+ })
+}
+
+for(const [w,h] of [[390,844],[844,390],[360,740],[740,360],[790,818],[692,717],[820,1180],[1180,820]]){
+ test(`loadout buttons on the pad ${w}x${h}: on the panels, apart, thumb-sized`, () => {
+  const L=layout(w,h),R=pickSlots(L,4)
+  assert.equal(R.length,4)
+  const inPanel=r=>L.panels.some(p=>r.x>=p.x-.5&&r.y>=p.y-.5&&r.x+r.w<=p.x+p.w+.5&&r.y+r.h<=p.y+p.h+.5)
+  for(const r of R){assert.ok(inPanel(r),'on a panel');assert.ok(r.w>=70&&r.h>=60,`${r.w|0}x${r.h|0} big enough`)}
+  for(let i=0;i<4;i++)for(let j=i+1;j<4;j++){const a=R[i],b=R[j];assert.ok(a.x+a.w<=b.x||b.x+b.w<=a.x||a.y+a.h<=b.y||b.y+b.h<=a.y,`${i} and ${j} overlap`)}
+  if(L.kind==='tall')assert.ok(R[0].y===R[1].y&&R[2].y===R[3].y&&R[0].x===R[2].x,'2x2')
+  else assert.ok(R[0].x<w/2&&R[1].x<w/2&&R[2].x>w/2&&R[3].x>w/2,'two per grip')
  })
 }
 

@@ -106,8 +106,10 @@ export function hudTap(taps,x,y){
 }
 
 // ---------- layout ----------
-// Landscape-ish screens get putty grips at both edges; portrait and squarer ones a putty panel below.
-export const isWide=(w,h)=>w/h>=1.3
+// Landscape screens get putty grips at both edges, and so do near-square ones big enough to fit them (a foldable's
+// inner screen, T 19 Dec); portrait screens get a putty panel below.
+export const SQUARE=1.3 // below this w/h a wide layout is "squarish": the grips keep their full size and the view narrows
+export const isWide=(w,h)=>w/h>=SQUARE||w/h>=.8&&w>=600
 // Design spaces from T's approved renders (staging fp-wide / fp-tall): one grip 170x390, the panel 390x386.
 // Each entry: centre x, y, size (diameter of the round face, or pill width), shape.
 const GRIP_L=[
@@ -147,10 +149,33 @@ const place=(list,s,ox,oy)=>list.map(c=>({...c,shape:c.shape||'button',context:!
 // Where the game view goes and where every control sits, for a w x h screen (CSS pixels).
 export function layout(w,h){
  if(isWide(w,h)){
-  const g=Math.round(Math.min(.2*w,.48*h)),s=Math.min(g/170,h/390,MAX_SCALE),oy=(h-390*s)/2,ox=(g-170*s)/2
+  // Real landscape: a fifth of the width each. Squarish: the design's 170 px (or a quarter of the width) so the
+  // buttons stay thumb-sized; the game view keeps the middle half.
+  const g=Math.round(Math.min(w/h<SQUARE?Math.max(.2*w,Math.min(170,.25*w)):.2*w,.48*h)),s=Math.min(g/170,h/390,MAX_SCALE),oy=(h-390*s)/2,ox=(g-170*s)/2
   return {kind:'wide',scale:s,view:{x:g,y:0,w:w-2*g,h},panels:[{x:0,y:0,w:g,h,side:'left'},{x:w-g,y:0,w:g,h,side:'right'}],
    controls:[...place(GRIP_L,s,ox,oy),...place(GRIP_R,s,w-g+ox,oy)]}
  }
  const p=Math.round(Math.min(.5*h,Math.max(.4*h,386*Math.min(w/390,MAX_SCALE)))),s=Math.min(w/390,p/386,MAX_SCALE),ox=(w-390*s)/2,oy=h-p+(p-386*s)/2
  return {kind:'tall',scale:s,view:{x:0,y:0,w,h:h-p},panels:[{x:0,y:h-p,w,h:p,side:'bottom'}],controls:place(PANEL,s,ox,oy)}
+}
+
+// The K.O. loadout picker on touch: n big gun buttons on the pad itself, in place of the normal controls (T, 19 Dec).
+// Portrait: a 2x2 grid on the bottom panel. Grips: two stacked on each grip (left grip the first half).
+// Returns [{x,y,w,h}] (screen CSS px), top-left corners.
+export function pickSlots(L,n=4){
+ const out=[],pad=10*L.scale
+ const grid=(p,cols,rows,first,count)=>{
+  const cw=(p.w-pad*(cols+1))/cols,ch=(p.h-pad*(rows+1))/rows
+  for(let i=0;i<count;i++)out[first+i]={x:p.x+pad+(i%cols)*(cw+pad),y:p.y+pad+Math.floor(i/cols)*(ch+pad),w:cw,h:ch}
+ }
+ if(L.kind==='tall')grid(L.panels[0],2,Math.ceil(n/2),0,n)
+ else{
+  const half=Math.ceil(n/2)
+  // Leave the grip's rounded ends alone and keep the buttons near the middle, where the thumbs rest.
+  for(const [k,p] of L.panels.entries()){
+   const m=Math.max(0,(p.h-Math.min(p.h,2.4*p.w*half/2))/2)
+   grid({x:p.x,y:p.y+m,w:p.w,h:p.h-2*m},1,k?n-half:half,k?half:0,k?n-half:half)
+  }
+ }
+ return out
 }

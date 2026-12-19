@@ -746,7 +746,7 @@ function hudView(t){
   streak:mode==='de'||skill==='rookie'?null:{count:streakStep(me.streak),rewards:STREAKS.map(s=>({at:s.at,name:s.name,key:s.key,ready:me.rewards.includes(s.at),active:s.at===3&&radar>0}))},
   map:level,dots,mapRange:24,
   scoreboard:keys.Tab?{title:(level.name+' · '+(obj?obj.short:mode)).toUpperCase(),rows:scoreRows()}:null,
-  buy:shopOpen()?{time:mode==='de'?(phase==='buy'?world.buyTime:liveBuy()):Math.max(0,respawnT()-me.dead),items:(mode==='de'?SHOP:LOADOUTS).map((id,i)=>({key:String(i+1),
+  buy:shopOpen()?{touch:touch.active&&mode!=='de',time:mode==='de'?(phase==='buy'?world.buyTime:liveBuy()):Math.max(0,respawnT()-me.dead),items:(mode==='de'?SHOP:LOADOUTS).map((id,i)=>({key:String(i+1),
    name:WEAPONS[id]?.name||GEAR[id].name,price:mode==='de'?WEAPONS[id]?.price??GEAR[id].price:0,kind:KIND[id],
    owned:mode==='de'?me.weapons.primary===id||me.weapons.nades.includes(id)||id==='armor'&&me.armor>=100||id==='kit'&&me.kit:me.loadout===id}))
    // Attackers cannot carry a kit: leave the card out (it is last, so the other keys keep their numbers).
@@ -992,8 +992,37 @@ const touch=createTouch(nipplejs,{
   if(k==='reload'){tPress('key','KeyR',true);tPress('key','KeyR',false)}
   if(k==='buy'&&canBuy()&&inSpawn())buyOpen=true
  },
+ // K.O. loadout picker on the pad: a gun button spawns with that gun, like its number key.
+ pick(i){if(shopOpen()&&mode!=='de')shop(i)},
  relayout:()=>resize(),
 })
+// Side views of the loadout guns for the touch picker, from the game's own gun models and toon look. Made once per
+// colour, on the first K.O. on a touch screen, with a small renderer of their own that is thrown away afterwards.
+const gunIcons=new Map()
+function loadoutIcons(color){
+ if(gunIcons.has(color))return gunIcons.get(color)
+ const out={}
+ try{
+  const r=new T.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true}),W=320,H=180
+  r.setPixelRatio(1);r.setSize(W,H,false);r.setClearColor(0,0)
+  const sc=new T.Scene(),cm=new T.OrthographicCamera(-1,1,1,-1,.01,50)
+  sc.add(new T.HemisphereLight(0xfffaff,0x9097c2,2.2))
+  const l=new T.DirectionalLight(0xffedd6,2.4);l.position.set(5,9,2);sc.add(l)
+  for(const id of LOADOUTS){
+   const g=makeGun(T,id,color).group.clone();sc.add(g)
+   const b=new T.Box3().setFromObject(g),c=b.getCenter(new T.Vector3()),z=b.getSize(new T.Vector3())
+   // From the right-hand side, a touch above: the muzzle (-z) points right.
+   const half=Math.max(z.z*.56,z.y*.56*W/H)
+   Object.assign(cm,{left:-half,right:half,top:half*H/W,bottom:-half*H/W});cm.updateProjectionMatrix()
+   cm.position.set(c.x+10,c.y+1.6,c.z+1.2);cm.lookAt(c)
+   r.render(sc,cm);out[id]=r.domElement.toDataURL('image/png')
+   sc.remove(g)
+  }
+  r.dispose();r.forceContextLoss()
+ }catch(e){console.warn('gun icons',e)}
+ gunIcons.set(color,out)
+ return out
+}
 function resize(){
  const r=touch.view(innerWidth,innerHeight),w=r.w,h=r.h
  renderer.setPixelRatio(Math.min(1.5,devicePixelRatio));renderer.setSize(w,h)
@@ -1119,7 +1148,10 @@ if(/[?&]debug\b/.test(globalThis.location?.search??""))window.KD={get me(){retur
 let last=performance.now(),acc=0
 function loop(now){
  const dt=Math.min(.1,(now-last)/1000);last=now
- touch.setMode(state!=='play'?'off':shopOpen()?'shop':'play')
+ const open=state==='play'&&shopOpen()
+ touch.setMode(state!=='play'?'off':open?(mode==='de'?'shop':'pick'):'play')
+ if(open&&mode!=='de'&&touch.active){const ic=loadoutIcons(me.color)
+  touch.setPick(LOADOUTS.map(id=>({name:WEAPONS[id].name,img:ic[id]||null,owned:me.loadout===id})))}
  if(state==='play')touchContext()
  if(state==='play'){
   if(me.alive){

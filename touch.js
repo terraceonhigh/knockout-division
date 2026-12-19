@@ -87,7 +87,7 @@ const DEFS=`<svg width="0" height="0" style="position:absolute" aria-hidden="tru
 <filter id="ko-soft"><feGaussianBlur stdDeviation="3"/></filter></defs></svg>`
 
 // Touch-only settings, kept per device (localStorage may be missing or throw: then they just don't persist).
-const STORE='ko-touch-settings',DEFAULTS={tank:false,assist:true,hitboxes:false}
+const STORE='ko-touch-settings',DEFAULTS={tank:false,assist:true,hitboxes:false,autofire:true}
 function loadSettings(){try{return {...DEFAULTS,...JSON.parse(globalThis.localStorage?.getItem(STORE)||'{}')}}catch{return {...DEFAULTS}}}
 function saveSettings(s){try{globalThis.localStorage?.setItem(STORE,JSON.stringify(s))}catch{}}
 
@@ -163,7 +163,7 @@ export function createTouch(nipplejs,game){
   const d=document.createElement('div');d.className='dbg'
   // Portrait: below the crosshair, above the HUD panels; landscape: top-left of the view.
   Object.assign(d.style,{left:L.view.x+8+'px',top:L.view.y+(L.kind==='tall'?L.view.h/2+26:8)+'px'})
-  for(const [k,label] of [['tank','Tank mode (one thumb)'],['assist','Aim assist'],['hitboxes','Hitboxes + assist cone']]){
+  for(const [k,label] of [['tank','Tank mode (one thumb)'],['assist','Aim assist'],['hitboxes','Hitboxes + assist cone'],['autofire','Auto-fire (Ratchet, Clapper)']]){
    const l=document.createElement('label'),i=document.createElement('input');i.type='checkbox';i.checked=!!settings[k]
    i.onchange=()=>{settings[k]=i.checked;saveSettings(settings)}
    l.append(i,label);d.append(l)

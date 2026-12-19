@@ -200,11 +200,11 @@ test('touch.js loads in node and stays off without a touch screen (no timers, no
  assert.deepEqual(t.view(800,400),{x:0,y:0,w:800,h:400})
  t.setMode('play');t.setContext({use:true,streaks:new Set([3])});t.resize()
  assert.deepEqual(calls,[])
- assert.deepEqual(t.settings,{tank:false,assist:true,hitboxes:false},'tank mode is off by default')
+ assert.deepEqual(t.settings,{tank:false,assist:true,hitboxes:false,autofire:true},'tank mode is off by default; auto-fire on')
 })
 
 test('touch aim help is touch-only: main.js gates it on touch.active and a touch-held FIRE', () => {
- assert.match(main,/if\(touch\.active&&me\.alive&&state==='play'\)touchAim\(dt\)/)
+ assert.match(main,/if\(touch\.active&&me\.alive&&state==='play'\)\{touchAim\(dt\);touchAuto\(dt\)\}/)
  assert.match(main,/if\(S\.assist&&touchFire\)/)
  assert.match(main,/touchFire=fireStyle\(/)
 })
@@ -214,4 +214,98 @@ test('build inlines nipplejs, so Knockout.html still works offline', () => {
  assert.match(build,/m\?js/,'build.js inlines .mjs imports')
  assert.match(main,/^import nipplejs from '\.\/vendor\/nipplejs-1\.0\.4\.mjs'$/m)
  assert.match(readFileSync(new URL('./vendor/nipplejs-VERSION.txt',import.meta.url),'utf8'),/1\.0\.4 \(MIT\)/)
+})
+
+// ---------- auto-fire on a firing solution ----------
+import {AUTO,AUTO_GUNS,aimVec,rayBox,firingSolution,shotGapMs,createAutoFire} from './touch-map.js'
+
+test('auto-fire guns: Ratchet and Clapper only; tunables sane', () => {
+ assert.deepEqual([...AUTO_GUNS].sort(),['clapper','ratchet'])
+ for(const id of AUTO_GUNS)assert.ok(WEAPONS[id]&&!WEAPONS[id].auto,id+' is a semi gun')
+ assert.ok(AUTO.tapRate>=3&&AUTO.tapRate<=4)
+ assert.ok(AUTO.acquireMs>=120&&AUTO.acquireMs<=150)
+ assert.ok(AUTO.coyoteMs>=250&&AUTO.coyoteMs<=300)
+})
+
+test('cadence: Ratchet at the tap rate, Clapper bound by its pump', () => {
+ assert.ok(Math.abs(shotGapMs(WEAPONS.ratchet)-1000/AUTO.tapRate)<1e-9)
+ assert.ok(shotGapMs(WEAPONS.ratchet)>=WEAPONS.ratchet.rate*1000)
+ assert.equal(shotGapMs(WEAPONS.clapper),WEAPONS.clapper.rate*1000)
+ // The Ratchet's bloom (decays e^-6t) is mostly gone between taps.
+ assert.ok(Math.exp(-6*shotGapMs(WEAPONS.ratchet)/1000)<.2)
+})
+
+test('auto-fire: waits for the acquisition delay, then never above the rate', () => {
+ const af=createAutoFire(),gap=shotGapMs(WEAPONS.ratchet),shots=[]
+ for(let t=0;t<=3000;t+=1000/60)if(af.step(t,{solution:true,gapMs:gap}).fire)shots.push(t)
+ assert.ok(shots[0]>=AUTO.acquireMs&&shots[0]<AUTO.acquireMs+20,'first shot after '+shots[0])
+ for(let i=1;i<shots.length;i++)assert.ok(shots[i]-shots[i-1]>=gap-1e-9)
+ assert.ok(shots.length>=Math.floor((3000-AUTO.acquireMs)/gap)-1&&shots.length<=Math.ceil(3000/gap))
+ // Clapper: bound by the weapon's cycle.
+ const cg=shotGapMs(WEAPONS.clapper),c=createAutoFire(),cs=[]
+ for(let t=0;t<=3000;t+=1000/60)if(c.step(t,{solution:true,gapMs:cg}).fire)cs.push(t)
+ for(let i=1;i<cs.length;i++)assert.ok(cs[i]-cs[i-1]>=WEAPONS.clapper.rate*1000-1e-9)
+})
+
+test('auto-fire: a one-frame flicker never fires; a lost solution restarts acquisition', () => {
+ const af=createAutoFire()
+ assert.equal(af.step(0,{solution:true}).fire,false)
+ assert.equal(af.step(16,{solution:false}).fire,false)
+ assert.equal(af.step(32,{solution:true}).fire,false)
+ assert.equal(af.step(32+AUTO.acquireMs-1,{solution:true}).fire,false)
+ assert.equal(af.step(32+AUTO.acquireMs,{solution:true}).fire,true)
+})
+
+test('auto-fire: not while the gun is not ready (reload, empty, cooling)', () => {
+ const af=createAutoFire()
+ af.step(0,{solution:true})
+ assert.equal(af.step(500,{solution:true,ready:false}).fire,false)
+ assert.equal(af.step(516,{solution:true,ready:true}).fire,true)
+ // A manual shot counts toward the cadence.
+ const b=createAutoFire();b.step(0,{solution:true});b.shot(400)
+ assert.equal(b.step(450,{solution:true,gapMs:286}).fire,false)
+ assert.equal(b.step(686,{solution:true,gapMs:286}).fire,true)
+})
+
+test('ADS coyote: holds through a brief loss, re-acquire keeps it, then lets go', () => {
+ const af=createAutoFire(),C=AUTO.coyoteMs
+ assert.equal(af.step(0,{solution:false}).ads,false)
+ assert.equal(af.step(100,{solution:true}).ads,true)
+ assert.equal(af.step(200,{solution:false}).ads,true)        // lost 100 ms after last solution
+ assert.equal(af.step(100+C,{solution:false}).ads,true)
+ assert.equal(af.step(100+C-10,{solution:true}).ads,true)    // re-acquired inside the window
+ assert.equal(af.step(100+C-10+C,{solution:false}).ads,true)
+ assert.equal(af.step(100+C-10+C+1,{solution:false}).ads,false)
+ // Releasing FIRE gets the same grace.
+ const h=createAutoFire()
+ assert.equal(h.step(0,{solution:false,held:true}).ads,true)
+ assert.equal(h.step(C,{solution:false}).ads,true)
+ assert.equal(h.step(C+1,{solution:false}).ads,false)
+ assert.equal(h.step(C+1,{solution:false}).fire,false)
+})
+
+test('firing solution: foe on the ray; walls, teammates and misses give none', () => {
+ const foe={name:'f',x:0,y:0,z:-10,yaw:0},mate={name:'m',x:0,y:0,z:-5,yaw:0}
+ const o={x:0,y:1.55,z:0},d=aimVec(0,0)
+ const B=q=>hitboxes(q)
+ assert.ok(Math.abs(Math.hypot(d.x,d.y,d.z)-1)<1e-12)
+ assert.equal(rayBox(o,d,60,{x0:-1,x1:1,y0:0,y1:2,z0:-11,z1:-9}),9)
+ const s=firingSolution(o,d,90,Infinity,[{id:'f',foe:true,boxes:B(foe)}])
+ assert.ok(s&&s.id==='f'&&s.dist>9&&s.dist<10.5)
+ assert.equal(firingSolution(o,d,90,6,[{id:'f',foe:true,boxes:B(foe)}]),null,'wall in front')
+ assert.equal(firingSolution(o,d,90,Infinity,[{id:'f',foe:true,boxes:B(foe)},{id:'m',foe:false,boxes:B(mate)}]),null,'teammate in the way')
+ assert.equal(firingSolution(o,d,90,Infinity,[{id:'m',foe:false,boxes:B(mate)}]),null,'never at a teammate')
+ assert.equal(firingSolution(o,d,90,Infinity,[{id:'f',foe:false,boxes:B(foe)}]),null,'unseen (smoked/out of view) foe')
+ assert.equal(firingSolution(o,aimVec(.3,0),90,Infinity,[{id:'f',foe:true,boxes:B(foe)}]),null,'ray misses')
+ assert.equal(firingSolution(o,d,8,Infinity,[{id:'f',foe:true,boxes:B(foe)}]),null,'out of range')
+ // The same ray through weapons.js's own shot lands on the foe (centre pellet, no spread).
+ const p={x:0,y:0,z:0,yaw:0,pitch:0,alive:true,team:0,slot:'primary',weapons:{primary:'ratchet'},ammo:{ratchet:{mag:12,reserve:48}},aimT:1}
+ const r=fire(p,{ray:()=>1},[p,{...foe,alive:true,team:1}],()=>0)
+ assert.equal(r.hits.length,1)
+})
+
+test('main.js: auto-fire is touch-only and Auto-fire is a DBG switch', () => {
+ assert.ok(/function touchAuto/.test(main)&&/touch\.active&&touch\.settings\.autofire/.test(main))
+ const touchSrc=readFileSync(new URL('./touch.js',import.meta.url),'utf8')
+ assert.ok(/autofire:true/.test(touchSrc)&&/'autofire','Auto-fire/.test(touchSrc))
 })

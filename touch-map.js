@@ -179,3 +179,55 @@ export function pickSlots(L,n=4){
  }
  return out
 }
+
+// ---------- auto-fire on a firing solution (touch only; T, 19 Dec) ----------
+// Ratchet and Clapper shoot by themselves when the shot along the crosshair would hit a visible enemy, at a semi
+// "tap-fire" cadence, and hold aim-down-sights with a coyote grace so the scope doesn't flicker.
+export const AUTO_GUNS=new Set(['ratchet','clapper'])
+export const AUTO={tapRate:3.5,acquireMs:130,coyoteMs:280} // shots/s cap, solution held before the first shot, ADS grace
+// The view ray (yaw/pitch as main.js, recoil included by the caller).
+export function aimVec(yaw,pitch){const c=Math.cos(pitch);return {x:Math.sin(yaw)*c,y:Math.sin(pitch),z:-Math.cos(yaw)*c}}
+// Ray (unit d from o) vs box: entry distance within len, or Infinity (the same slab test as weapons.js's shots).
+export function rayBox(o,d,len,b){
+ let t0=0,t1=len
+ for(const k of ['x','y','z']){
+  const lo=b[k+'0'],hi=b[k+'1']
+  if(Math.abs(d[k])<1e-9){if(o[k]<lo||o[k]>hi)return Infinity;continue}
+  let a=(lo-o[k])/d[k],c=(hi-o[k])/d[k]
+  if(a>c)[a,c]=[c,a]
+  t0=Math.max(t0,a);t1=Math.min(t1,c)
+  if(t0>t1)return Infinity
+ }
+ return t0
+}
+// Is there a firing solution? bodies: [{id, foe, boxes:[...]}] for everyone else alive (teammates included: they
+// block the shot, as in weapons.js). wall: distance to the first wall along the ray (Infinity if none in range).
+// Returns {id, dist, head} when the first thing the centre ray meets is a foe's hitbox before the wall, else null.
+export function firingSolution(o,d,range,wall,bodies){
+ let best=Math.min(wall,range),hit=null
+ for(const q of bodies)for(const b of q.boxes){
+  const t=rayBox(o,d,range,b)
+  if(t<best||t===best&&hit&&b.head){best=t;hit={q,head:!!b.head}}
+ }
+ return hit&&hit.q.foe?{id:hit.q.id,dist:best,head:hit.head}:null
+}
+// Time between auto shots: the tap cadence, never faster than the weapon itself cycles (w.rate seconds).
+export const shotGapMs=(w,tapRate=AUTO.tapRate)=>Math.max(1000/tapRate,(w?.rate||0)*1000)
+// The auto-fire state machine. Call step(t, {solution, held, ready, gapMs}) once per sim tick (t in ms):
+// solution = a firing solution exists now; held = the player holds FIRE; ready = the gun can shoot this tick (no
+// reload, ammo in, cooled down); gapMs = shotGapMs(weapon). Returns {fire, ads}. shot(t) records a manual shot.
+export function createAutoFire({acquireMs=AUTO.acquireMs,coyoteMs=AUTO.coyoteMs}={}){
+ let since=null,lastShot=-Infinity,lastActive=-Infinity
+ return {
+  step(t,{solution,held=false,ready=true,gapMs=1000/AUTO.tapRate}){
+   if(solution){if(since==null)since=t}else since=null
+   if(solution||held)lastActive=t
+   const fire=!!solution&&ready&&t-since>=acquireMs&&t-lastShot>=gapMs
+   if(fire)lastShot=t
+   return {fire,ads:t-lastActive<=coyoteMs}
+  },
+  shot(t){lastShot=t},
+  reset(){since=null;lastShot=-Infinity;lastActive=-Infinity},
+  get acquiring(){return since},
+ }
+}

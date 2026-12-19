@@ -16,7 +16,7 @@ import {createBand} from './band.js'
 import {createMode,MODES,isObjective,carrySlow,objSpawns,spawnFlip} from './modes.js'
 import {createObjectiveProps,makePlane,planePose,makeJack,JACK_POP,JACK_BURST} from './modeprops.js'
 import {createTouch} from './touch.js'
-import {fireStyle,tankDrive,pickTarget,snapPitch,nudge,hudTap,ASSIST_CONE} from './touch-map.js'
+import {fireStyle,tankDrive,pickTarget,snapPitch,nudge,hudTap,ASSIST_CONE,AUTO,AUTO_GUNS,aimVec,firingSolution,shotGapMs,createAutoFire} from './touch-map.js'
 import nipplejs from './vendor/nipplejs-1.0.4.mjs'
 // Integrator: menu, match state machine (DM/TDM/DE and the objective modes in modes.js: Fort Flags, Band Hill,
 // Steal the Teddy), bomb, economy, killstreaks, input, camera, audio and HUD wiring.
@@ -564,7 +564,7 @@ function playerInput(dt){
  // The on-screen stick, analogue, adds to WASD. Tank mode: its y walks, its x turns (no strafe).
  const tm=touch.move,tank=!!tm&&touch.settings.tank
  if(tank&&me.alive)me.yaw+=tankDrive(tm,dt).dyaw
- if(touch.active&&me.alive&&state==='play')touchAim(dt)
+ if(touch.active&&me.alive&&state==='play'){touchAim(dt);touchAuto(dt)}
  const f=(+!!keys.KeyW)-(+!!keys.KeyS)+(tm?.y??0),r=(+!!keys.KeyD)-(+!!keys.KeyA)+(tank?0:tm?.x??0),s=Math.sin(me.yaw),c=Math.cos(me.yaw)
  let x=f*s+r*c,z=r*s-f*c;const l=Math.hypot(x,z);if(l>1){x/=l;z/=l}
  const live=me.alive&&!(mode==='de'&&phase==='buy')
@@ -916,6 +916,29 @@ function touchAim(dt){
   me.pitch=clamp(s.pitch-rp,-1.4,1.4);assistInfo.snap=s.aligned
  }
 }
+// Auto-fire (touch, Ratchet + Clapper; DBG switch): when the centre ray would hit a visible enemy before any wall
+// or teammate, tap the trigger at a semi cadence (AUTO.tapRate, never faster than the gun cycles) after AUTO.acquireMs
+// of solution, and hold ADS while there is a solution or FIRE is held, plus AUTO.coyoteMs of grace after.
+const autoFire=createAutoFire()
+let autoOwns=false,autoInfo=null
+const autoOn=()=>touch.active&&touch.settings.autofire&&AUTO_GUNS.has(weaponId(me))
+function touchAuto(dt){
+ autoInfo=null
+ if(!autoOn()||mode==='de'&&phase==='buy'){if(autoOwns){autoOwns=false;mouse.aim=!!touchFire;autoFire.reset()}return}
+ autoOwns=true
+ const id=weaponId(me),w=WEAPONS[id],a=me.ammo?.[id],t=world.now*1000
+ // Any real shot (manual tap included) restarts the cadence.
+ if((me.firedT??9)<dt*1.5)autoFire.shot(t-me.firedT*1000)
+ const o={x:me.x,y:me.y+eyeHeight(me),z:me.z},d=aimVec(me.yaw+(me.recoil?.yaw||0),me.pitch+(me.recoil?.pitch||0))
+ const wall=Math.min(1,level.ray(o,{x:o.x+d.x*w.range,y:o.y+d.y*w.range,z:o.z+d.z*w.range}))*w.range
+ const bodies=players.filter(q=>q!==me&&q.alive).map(q=>({id:q.name,foe:(mode==='dm'||q.team!==me.team)&&spots(me,q),boxes:hitboxes(q)}))
+ const sol=firingSolution(o,d,w.range,wall,bodies)
+ const ready=!(me.reload>0)&&!((me.cd||0)>0)&&!(me.punchT>0)&&(!w.mag||(a?.mag??0)>0)
+ const r=autoFire.step(t,{solution:!!sol,held:!!touchFire,ready,gapMs:shotGapMs(w)})
+ mouse.aim=r.ads
+ if(r.fire){tPress('mouse','fire',true);tPress('mouse','fire',false)}
+ autoInfo={sol:sol?.id??null,ads:r.ads,fired:r.fire}
+}
 // Which contextual buttons show: E when the game prompts for it (or a plant/defuse is under way), and earned streaks.
 function touchContext(){
  if(!touch.active)return
@@ -949,7 +972,9 @@ function touchOverlay(w,h){
  if(touch.debugOpen){
   const m=touch.move||{x:0,y:0},d=a=>(a*180/Math.PI).toFixed(1)
   touch.debugText(`stick  ${m.x.toFixed(2)} ${m.y.toFixed(2)}${S.tank?'  (tank)':''}\nyaw ${d(me.yaw)}°  pitch ${d(me.pitch)}°\n`+
-   `target ${assistInfo?.target??'-'}\nassist ${assistInfo?.assist?'ON':'off'}  snap ${assistInfo?.snap?'HIT':'-'}  fire ${touchFire?'held':'-'}`)
+   `target ${assistInfo?.target??'-'}\nassist ${assistInfo?.assist?'ON':'off'}  snap ${assistInfo?.snap?'HIT':'-'}  fire ${touchFire?'held':'-'}\n`+
+   `auto ${S.autofire?'ON':'off'} ${AUTO.tapRate}/s acq ${AUTO.acquireMs}ms coyote ${AUTO.coyoteMs}ms\n`+
+   `sol ${autoInfo?.sol??'-'}  ads ${autoInfo?(autoInfo.ads?'Y':'n'):'-'}`)
  }
 }
 const touch=createTouch(nipplejs,{
@@ -962,11 +987,14 @@ const touch=createTouch(nipplejs,{
    if(!me.alive&&mode==='de')return spectate(true)
    touchFire=fireStyle(WEAPONS[weaponId(me)]||{})
    mouse.aim=true
+   // Auto-fire guns: a press is one trigger tap (semi), ADS is then held by touchAuto (with its coyote grace).
+   if(autoOn()){tPress('mouse','fire',true);tPress('mouse','fire',false);return}
    if(touchFire.fireOnPress)tPress('mouse','fire',true)
    return
   }
   const st=touchFire;touchFire=null
   if(!st){mouse.aim=false;return}
+  if(autoOn()&&!st.fireOnRelease)return // touchAuto lets go of ADS after the grace
   if(st.fireOnRelease){
    // One shot on release, still scoped for that tick (hip spread would throw it wide).
    touchFresh.add('mouse:aim');tPress('mouse','aim',false)
@@ -1144,7 +1172,7 @@ window.onkeydown=e=>{
 window.onkeyup=e=>keys[e.code]=false
 // ?debug in the URL exposes live state for browser checks (screenshots, teleporting the camera); off by default.
 if(/[?&]debug\b/.test(globalThis.location?.search??""))window.KD={get me(){return me},get level(){return level},get players(){return players},
- get mode(){return mode},set mode(m){mode=m},get obj(){return obj},get plane(){return plane},get planes(){return planes},get traps(){return traps},get radar(){return radar},set radar(v){radar=v},get scores(){return scores},deploy,get toys(){return toys},get band(){return band},get bomb(){return bomb},get state(){return state},set state(s){state=s},cam,renderer,scene,mouse,keys:()=>keys,get vm(){return vm},finish}
+ get mode(){return mode},set mode(m){mode=m},get obj(){return obj},get plane(){return plane},get planes(){return planes},get traps(){return traps},get radar(){return radar},set radar(v){radar=v},get scores(){return scores},deploy,get toys(){return toys},get band(){return band},get bomb(){return bomb},get state(){return state},set state(s){state=s},cam,renderer,scene,mouse,keys:()=>keys,get vm(){return vm},finish,get world(){return world},get autoInfo(){return autoInfo}}
 let last=performance.now(),acc=0
 function loop(now){
  const dt=Math.min(.1,(now-last)/1000);last=now

@@ -1,0 +1,1 @@
+nipplejs 1.0.4 (MIT) — https://yoannmoi.net/nipplejs/ — npm tarball nipplejs-1.0.4.tgz, dist/index.{js,mjs} copied verbatim on 2026-12-19.

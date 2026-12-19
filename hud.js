@@ -36,6 +36,8 @@
 //                            drawHud writes back buy.panel and buy.rects[i] ({x,y,w,h}, where it drew them) for touch taps
 //                            buy.touch: the loadout picker is on the touch pad (touch.js), so no cards on the view
 //  chat:[{name, color, text, age}],  bot team callouts; fades 4..5 s
+//  docked:bool,             touch grips show the minimap, area label and kill feed in their own screens
+//                            (drawMapScreen, drawFeedScreen), so the view leaves them out
 //  prompt:null|string,       small hint under the crosshair ('PRESS E TO PICK UP')
 //  obj:null|{kind:'flags'|'hill'|'teddy',                objective modes (modes.js); colours null = neutral
 //    forts?:[{name, x,y,z, r, color, capColor (team taking it), progress:0..1, contested}],
@@ -112,8 +114,9 @@ export function drawHud(ctx,w,h,view){
  if(alive)hitmarker(w,h,v.hit)
  if(alive&&!menu)damageArcs(w,h,v.damage)
  if(v.obj&&!menu)markers(w,h,v.obj.markers,v.t)
- topBar(w,v);bombStatus(w,h,v,alive);objStatus(w,h,v,alive);feed(w,v.feed);minimap(v)
- if(v.callout)text(String(v.callout).toUpperCase(),20*S+90*S,(mmSize()+40)*S,15,YEL)
+ topBar(w,v);bombStatus(w,h,v,alive);objStatus(w,h,v,alive)
+ if(!v.docked)feed(w,v.feed),minimap(v)
+ if(v.callout&&!v.docked)text(String(v.callout).toUpperCase(),20*S+90*S,(mmSize()+40)*S,15,YEL)
  chat(h,v.chat)
  if(alive){health(h,me,v.mode,v.taps);ammo(w,h,me,v.taps);streaks(w,h,v.streak)}
  else spectate(w,h,v)
@@ -312,15 +315,16 @@ function banner(w,h,b,t){
 }
 
 const mmSize=()=>200
-function minimap(v){
+function minimap(v,at){
  const m=v.map,me=v.me;if(!m?.areas?.length)return
- const de=v.mode==='de',size=mmSize()*S,x0=14*S,y0=14*S,cx=x0+size/2,cy=y0+size/2,R=num(v.mapRange,22),k=size/2/R
+ // at: {x,y,w,h} for a grip screen (any aspect: the range spans the short side), else the square top-left one
+ const de=v.mode==='de',sw=at?.w??mmSize()*S,sh=at?.h??mmSize()*S,x0=at?.x??14*S,y0=at?.y??14*S,cx=x0+sw/2,cy=y0+sh/2,R=num(v.mapRange,22),k=Math.min(sw,sh)/2/R
  const yaw=num(me.yaw),cs=Math.cos(yaw),sn=Math.sin(yaw),mx=num(me.x),mz=num(me.z),my=num(me.y)
  // world (x,z) -> screen, rotated so the player's forward points up
  const P=(x,z)=>{const dx=x-mx,dz=z-mz;return[cx+(dx*cs+dz*sn)*k,cy+(-dx*sn+dz*cs)*k]}
- caption(x0-6*S,y0-6*S,size+12*S,size+12*S,'#2a3146',0)
- c.save();c.beginPath();c.rect(x0,y0,size,size);c.clip()
- c.fillStyle='#1b2030';c.fillRect(x0,y0,size,size)
+ if(!at)caption(x0-6*S,y0-6*S,sw+12*S,sh+12*S,'#2a3146',0)
+ c.save();c.beginPath();if(at&&c.roundRect)c.roundRect(x0,y0,sw,sh,10*S);else c.rect(x0,y0,sw,sh);c.clip()
+ c.fillStyle='#1b2030';c.fillRect(x0,y0,sw,sh)
  const levels=levelsOf(m),cur=nearest(levels,floorAt(m,mx,mz,my)),quad=a=>{const p=[...P(a.x0,a.z0),...P(a.x1,a.z0),...P(a.x1,a.z1),...P(a.x0,a.z1)];poly(p)}
  const same=a=>Math.abs(num(a.y)-cur)<1.2,below=m.areas.filter(a=>!same(a)&&a.y<cur),above=m.areas.filter(a=>!same(a)&&a.y>cur)
  for(const a of below){quad(a);c.fillStyle='rgba(120,130,160,.25)';c.fill();c.lineWidth=1*S;c.strokeStyle='rgba(255,246,220,.2)';c.stroke()}
@@ -366,11 +370,54 @@ function minimap(v){
  text('N',...P(mx,mz-R*.9),11,'rgba(255,246,220,.6)')
  // level indicator: stacked bars, current one lit
  if(levels.length>1){
-  const lx=x0+size+12*S,bh=10*S
-  levels.forEach((y,i)=>{const yy=y0+size-(i+1)*(bh+4*S),on=Math.abs(y-cur)<.01
+  const lx=at?x0+sw-28*S:x0+sw+12*S,bh=10*S
+  levels.forEach((y,i)=>{const yy=y0+sh-(at?4*S:0)-(i+1)*(bh+4*S),on=Math.abs(y-cur)<.01
    c.fillStyle=on?YEL:'rgba(255,246,220,.3)';c.fillRect(lx,yy,22*S,bh);c.lineWidth=2*S;c.strokeStyle=INK;c.strokeRect(lx,yy,22*S,bh)
-   if(on)text('L'+(i+1),lx+36*S,yy+bh/2,13,YEL)})
+   if(on)text('L'+(i+1),at?lx-14*S:lx+36*S,yy+bh/2,13,YEL)})
  }
+}
+// ---------- touch grip screens (touch.js puts a canvas in each grip's top half; main.js draws them every frame) ----------
+// Both take the screen's CSS size; the caller sets any device-pixel transform first. Like drawHud they read only
+// `view` and leave ctx as found.
+// Left grip: the minimap (forward up, level bars beside it) with the area label under it, fitted to the box.
+export function drawMapScreen(ctx,w,h,view){
+ if(!view?.me||!(w>0&&h>0))return
+ c=ctx;c.save()
+ const pad=6,label=view.callout?String(view.callout).toUpperCase():''
+ S=clamp((w-2*pad)/mmSize(),.5,1.6)
+ const lh=label?26*S:0,mw=w-2*pad,mh=Math.max(20,Math.min(h-2*pad-lh,1.5*mw)),y=Math.max(pad,(h-mh-lh)/2)
+ if(view.map?.areas?.length)minimap(view,{x:pad,y,w:mw,h:mh})
+ if(label){
+  const n=Math.min(15,15*(w-10)/Math.max(1,tw(label,15)))
+  text(label,w/2,y+mh+lh/2+2*S,n,YEL)
+ }
+ c.restore()
+}
+// Right grip: the kill feed, newest first, two compact lines a row (killer / weapon, HEAD, victim), clipped to the box.
+export function drawFeedScreen(ctx,w,h,view){
+ if(!view?.me||!(w>0&&h>0))return
+ c=ctx;c.save()
+ c.beginPath();c.rect(0,0,w,h);c.clip()
+ S=clamp(w/170,.7,1.4)
+ const pad=6*S,rw=w-2*pad,rh=40*S,rows=(view.feed||[]).filter(r=>fade(r.age,5,6)>0)
+ if(!rows.length)text('NO K.O.s YET',w/2,h/2,12,'rgba(255,246,220,.28)','center',false)
+ let y=pad
+ const fit=(s,n,room)=>{s=String(s);if(tw(s,n)<=room)return s;while(s.length>1&&tw(s+'…',n)>room)s=s.slice(0,-1);return s+'…'}
+ for(const r of rows.slice(0,6)){
+  if(y+rh>h)break
+  c.globalAlpha=fade(r.age,5,6)
+  caption(pad,y,rw-4*S,rh,r.mine?YEL:'rgba(16,19,28,.85)',.08,!!r.mine)
+  const x0=pad+8*S,room=rw-20*S,l1=y+11*S,l2=y+rh-11*S
+  text(fit(r.killer||'',14,room),x0,l1,14,bright(css(r.killerColor)),'left')
+  let cx=x0
+  const wp=fit(String(r.weapon||'').toUpperCase(),10,room*.5),ww=tw(wp,10)+10*S
+  caption(cx,l2-7*S,ww,14*S,PAPER,.2);text(wp,cx+ww/2,l2,10,INK,'center',false);cx+=ww+4*S
+  if(r.head){const hw=tw('HEAD',10)+10*S;caption(cx,l2-7*S,hw,14*S,GOLD,.2);text('HEAD',cx+hw/2,l2,10,INK,'center',false);cx+=hw+4*S}
+  text(fit('▸ '+String(r.victim||''),13,Math.max(10,x0+room-cx)),cx,l2,13,bright(css(r.victimColor)),'left')
+  y+=rh+5*S
+ }
+ c.globalAlpha=1
+ c.restore()
 }
 function circle(x,y,r,fill,line=INK){c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fillStyle=fill;c.fill();c.lineWidth=2*S;c.strokeStyle=fill==='rgba(0,0,0,0)'?line:INK;c.stroke()}
 // distinct floor heights (merged within 1.2 m), lowest first

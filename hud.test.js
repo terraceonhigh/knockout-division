@@ -119,3 +119,26 @@ test('minimap: bomb sites only in DE',()=>{
  assert.ok(run(sampleView()).texts.includes('A'))
  assert.ok(!run(V(v=>{v.mode='dm';v.bomb=null})).texts.includes('A'))
 })
+
+import {drawMapScreen,drawFeedScreen} from './hud.js'
+test('docked: the view leaves out the kill feed, minimap and area label (the touch grips show them)',()=>{
+ const t=run(V(v=>{v.docked=true;v.callout='Book Bridge'})).texts
+ assert.ok(!t.includes('HEAD')&&!t.includes('CLAPPER')&&!t.includes('Sprocket'),'no feed on the view')
+ assert.ok(!t.includes('BOOK BRIDGE'),'no area label on the view')
+ assert.ok(run(V(v=>{v.callout='Book Bridge'})).texts.includes('BOOK BRIDGE'),'undocked still has it')
+})
+for(const [w,h] of [[168,394],[149,159],[130,156],[208,392]])test(`grip screens ${w}x${h}: minimap + label, feed rows, balanced and finite`,()=>{
+ for(const [name,view] of Object.entries(variants)){
+  for(const f of [drawMapScreen,drawFeedScreen]){
+   const m=mock();f(m.ctx,w,h,view)
+   assert.deepEqual(m.bad,[],name+' non-finite');assert.equal(m.depth.n,0,name+' save/restore')
+   assert.ok(!m.texts.some(s=>/NaN|undefined|null|\[object/.test(s)),name+' bad text')
+  }
+ }
+ const v=V(v=>{v.callout='Book Bridge'}),a=mock(),b=mock()
+ drawMapScreen(a.ctx,w,h,v);drawFeedScreen(b.ctx,w,h,v)
+ assert.ok(a.texts.includes('BOOK BRIDGE'),'area label under the map')
+ assert.ok(a.log.includes('clip'),'map clipped to its square')
+ if(w>=160)assert.ok(b.texts.includes('HEAD')&&b.texts.some(s=>s.startsWith('RATCHET')),'feed shows weapon and HEAD') // the mock measures 9 px a letter at any size
+ assert.ok(b.texts.includes('You'),'killer named')
+})

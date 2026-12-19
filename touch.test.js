@@ -309,3 +309,37 @@ test('main.js: auto-fire is touch-only and Auto-fire is a DBG switch', () => {
  const touchSrc=readFileSync(new URL('./touch.js',import.meta.url),'utf8')
  assert.ok(/autofire:true/.test(touchSrc)&&/'autofire','Auto-fire/.test(touchSrc))
 })
+
+// ---------- split grips: controls in the bottom half, screens (minimap, kill feed) in the top (T, 19 Dec 20:31Z) ----------
+for(const [w,h] of [[790,818],[692,717],[717,692],[844,390],[915,412],[740,360],[1180,820],[1000,1000]]){
+ test(`split grips ${w}x${h}: controls in the bottom half, minimap left and kill feed right above them`, () => {
+  const L=layout(w,h)
+  assert.ok(L.screens,'screens up');assert.equal(L.pads.length,2)
+  const {map,feed}=L.screens
+  assert.ok(map.x+map.w<=L.view.x&&feed.x>=L.view.x+L.view.w,'minimap on the left grip, feed on the right')
+  for(const r of [map,feed])assert.ok(r.w>=100&&r.h>=100&&r.y>=0,`screen ${r.w|0}x${r.h|0} readable`)
+  for(const p of L.pads){
+   assert.ok(p.y+p.h===h,'pad runs to the bottom')
+   assert.ok(p.h>=h/2-.5&&p.h<=h*.65+.5,`pad ${p.h|0} of ${h}: half, up to 65% on short screens`)
+   if(h>=600)assert.ok(Math.abs(p.h-h/2)<1,'half tall when there is room')
+  }
+  const ext=c=>{const hh=c.shape==='pill'?barHeight(c.d)/2:c.d/2;return {x0:c.x-c.d/2,x1:c.x+c.d/2,y0:c.y-hh,y1:c.y+hh}}
+  for(const c of L.controls){
+   const e=ext(c),p=L.pads[c.x<w/2?0:1]
+   assert.ok(e.y0>=p.y-.5&&e.y1<=h+.5&&e.x0>=p.x-.5&&e.x1<=p.x+p.w+.5,c.id+' inside its grip\'s bottom half')
+   for(const r of [map,feed])assert.ok(e.y0>=r.y+r.h||e.x1<=r.x||e.x0>=r.x+r.w,c.id+' clear of the screens')
+  }
+  // Thumbs rest low and outward: FIRE and MOVE are the lowest big things on their grips.
+  const by=id=>L.controls.find(c=>c.id===id)
+  assert.ok(by('fire').y>by('punch').y&&by('fire').y>by('nade').y&&by('fire').y+by('fire').d/2>=h-.3*L.pads[1].h,'FIRE low')
+  assert.ok(by('stick').y>by('pause').y&&by('stick').y>by('streak3').y&&by('stick').y+by('stick').d/2>=h-.3*L.pads[0].h,'MOVE low')
+  assert.ok(by('fire').x>w-L.pads[1].w/2-1,'FIRE toward the outer edge')
+  // K.O. loadout buttons fill the bottom halves too, below the screens.
+  for(const r of pickSlots(L,4))assert.ok(r.y>=L.pads[0].y-.5&&r.y+r.h<=h+.5,'loadout button in the bottom half')
+ })
+}
+test('portrait has no grip screens', () => {for(const [w,h] of [[390,844],[820,1180]])assert.equal(layout(w,h).screens,null)})
+test('main.js docks the minimap and feed only when touch grips have screens', () => {
+ assert.match(main,/docked:!!touch\.screens/)
+ assert.match(main,/gripScreens\(lastHud\)/)
+})

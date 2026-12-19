@@ -110,9 +110,28 @@ export function hudTap(taps,x,y){
 // inner screen, T 19 Dec); portrait screens get a putty panel below.
 export const SQUARE=1.3 // below this w/h a wide layout is "squarish": the grips keep their full size and the view narrows
 export const isWide=(w,h)=>w/h>=SQUARE||w/h>=.8&&w>=600
-// Design spaces from T's approved renders (staging fp-wide / fp-tall): one grip 170x390, the panel 390x386.
-// Each entry: centre x, y, size (diameter of the round face, or pill width), shape.
+// Grips split in two (T, 19 Dec 20:31Z: "each control segment is half tall... the top left and right corners can be
+// for the minimap and the kill feed"): the bottom of each grip holds its controls, the top a recessed screen (left:
+// minimap + area label, right: kill feed). Compact design spaces for the bottom: 170x210 per grip, x from the grip's
+// left edge (left grip: 0 = screen edge; right grip: 170 = screen edge). FIRE and MOVE sit low and outward.
+const CLUSTER_H=210
 const GRIP_L=[
+ {id:'stick',x:72,y:132,d:108,shape:'stick'},
+ {id:'pause',x:34,y:20,d:52,shape:'pill'},
+ {id:'debug',x:90,y:20,d:52,shape:'pill'},
+ {id:'streak7',x:144,y:20,d:52,shape:'pill'},
+ {id:'streak3',x:48,y:56,d:62,shape:'pill'},
+ {id:'streak5',x:120,y:56,d:62,shape:'pill'},
+ {id:'use',x:146,y:168,d:48},
+]
+const GRIP_R=[
+ {id:'fire',x:106,y:128,d:112},
+ {id:'jump',x:34,y:172,d:54},
+ {id:'punch',x:36,y:80,d:54},
+ {id:'nade',x:104,y:28,d:50},
+]
+// The old full-height grips (170x390), for landscape screens too short for a split (see layout).
+const TALL_L=[
  {id:'stick',x:85,y:250,d:105,shape:'stick'},
  {id:'pause',x:55,y:40,d:52,shape:'pill'},
  {id:'debug',x:118,y:40,d:52,shape:'pill'},
@@ -121,7 +140,7 @@ const GRIP_L=[
  {id:'streak5',x:120,y:84,d:60,shape:'pill'},
  {id:'streak7',x:85,y:352,d:60,shape:'pill'},
 ]
-const GRIP_R=[
+const TALL_R=[
  {id:'fire',x:78,y:262,d:115},
  {id:'jump',x:48,y:132,d:58},
  {id:'punch',x:124,y:152,d:54},
@@ -143,24 +162,43 @@ const PANEL=[
 // Pills are half as tall as wide, never under 28 px.
 export const barHeight=d=>Math.max(28,Math.round(d*.5))
 const MAX_SCALE=1.25 // tablets: bigger targets, not giant ones
+const MIN_SPLIT=.84 // below this scale the split grip's smallest buttons would drop under 40 px: keep the old grips
+const SPREAD=1.45 // a roomy bottom half spreads the cluster upward this much at most (sizes stay at the scale)
 
-const place=(list,s,ox,oy)=>list.map(c=>({...c,shape:c.shape||'button',context:!!ACTIONS[c.id]?.context,x:ox+c.x*s,y:oy+c.y*s,d:c.d*s}))
+const place=(list,s,ox,oy,sy=s,bottom=0)=>list.map(c=>({...c,shape:c.shape||'button',context:!!ACTIONS[c.id]?.context,x:ox+c.x*s,y:oy-(bottom-c.y)*sy,d:c.d*s}))
+const placeTop=(list,s,ox,oy)=>list.map(c=>({...c,shape:c.shape||'button',context:!!ACTIONS[c.id]?.context,x:ox+c.x*s,y:oy+c.y*s,d:c.d*s}))
 
 // Where the game view goes and where every control sits, for a w x h screen (CSS pixels).
+// Wide layouts also give pads (each grip's control area) and screens ({map, feed}: the recessed boxes in the grips'
+// top halves), or screens null on short landscape phones where the controls need the grip's full height.
 export function layout(w,h){
  if(isWide(w,h)){
-  // Real landscape: a fifth of the width each. Squarish: the design's 170 px (or a quarter of the width) so the
-  // buttons stay thumb-sized; the game view keeps the middle half.
-  const g=Math.round(Math.min(w/h<SQUARE?Math.max(.2*w,Math.min(170,.25*w)):.2*w,.48*h)),s=Math.min(g/170,h/390,MAX_SCALE),oy=(h-390*s)/2,ox=(g-170*s)/2
-  return {kind:'wide',scale:s,view:{x:g,y:0,w:w-2*g,h},panels:[{x:0,y:0,w:g,h,side:'left'},{x:w-g,y:0,w:g,h,side:'right'}],
-   controls:[...place(GRIP_L,s,ox,oy),...place(GRIP_R,s,w-g+ox,oy)]}
+  // Real landscape: a fifth of the width each. Squarish: up to 190 px (or a quarter of the width) so the buttons
+  // stay thumb-sized; the game view keeps the middle half.
+  const g=Math.round(Math.min(w/h<SQUARE?Math.max(.2*w,Math.min(190,.25*w)):.2*w,.48*h))
+  const panels=[{x:0,y:0,w:g,h,side:'left'},{x:w-g,y:0,w:g,h,side:'right'}],view={x:g,y:0,w:w-2*g,h}
+  // The control half: half the height, or up to 65% when the cluster needs it to reach its width-bound size.
+  const sw=Math.min(g/170,MAX_SCALE),ch=Math.min(.65*h,Math.max(h/2,CLUSTER_H*sw+8)),s=Math.min(sw,(ch-8)/CLUSTER_H)
+  if(s>=MIN_SPLIT){
+   // Bottom-aligned (thumbs rest low), spread upward a little when the half is roomy.
+   const sy=Math.min(s*SPREAD,Math.max(s,(ch-14)/CLUSTER_H)),ox=(g-170*s)/2
+   const base=h-10 // design y=CLUSTER_H lands here (minus the bottom margin)
+   const pads=panels.map(p=>({x:p.x,y:h-ch,w:g,h:ch,side:p.side}))
+   const top=h-ch,m=Math.max(8,Math.round(.06*g))
+   const scr=p=>({x:p.x+m,y:m,w:g-2*m,h:top-m-4})
+   return {kind:'wide',scale:s,view,panels,pads,screens:{map:scr(panels[0]),feed:scr(panels[1])},
+    controls:[...place(GRIP_L,s,ox,base,sy,CLUSTER_H),...place(GRIP_R,s,w-g+ox,base,sy,CLUSTER_H)]}
+  }
+  const t=Math.min(g/170,h/390,MAX_SCALE),oy=(h-390*t)/2,ox=(g-170*t)/2
+  return {kind:'wide',scale:t,view,panels,pads:panels,screens:null,controls:[...placeTop(TALL_L,t,ox,oy),...placeTop(TALL_R,t,w-g+ox,oy)]}
  }
  const p=Math.round(Math.min(.5*h,Math.max(.4*h,386*Math.min(w/390,MAX_SCALE)))),s=Math.min(w/390,p/386,MAX_SCALE),ox=(w-390*s)/2,oy=h-p+(p-386*s)/2
- return {kind:'tall',scale:s,view:{x:0,y:0,w,h:h-p},panels:[{x:0,y:h-p,w,h:p,side:'bottom'}],controls:place(PANEL,s,ox,oy)}
+ return {kind:'tall',scale:s,view:{x:0,y:0,w,h:h-p},panels:[{x:0,y:h-p,w,h:p,side:'bottom'}],screens:null,controls:placeTop(PANEL,s,ox,oy)}
 }
 
 // The K.O. loadout picker on touch: n big gun buttons on the pad itself, in place of the normal controls (T, 19 Dec).
-// Portrait: a 2x2 grid on the bottom panel. Grips: two stacked on each grip (left grip the first half).
+// Portrait: a 2x2 grid on the bottom panel. Grips: two stacked in each grip's control half (left grip the first half),
+// so the screens above stay up.
 // Returns [{x,y,w,h}] (screen CSS px), top-left corners.
 export function pickSlots(L,n=4){
  const out=[],pad=10*L.scale
@@ -171,10 +209,11 @@ export function pickSlots(L,n=4){
  if(L.kind==='tall')grid(L.panels[0],2,Math.ceil(n/2),0,n)
  else{
   const half=Math.ceil(n/2)
-  // Leave the grip's rounded ends alone and keep the buttons near the middle, where the thumbs rest.
-  for(const [k,p] of L.panels.entries()){
-   const m=Math.max(0,(p.h-Math.min(p.h,2.4*p.w*half/2))/2)
-   grid({x:p.x,y:p.y+m,w:p.w,h:p.h-2*m},1,k?n-half:half,k?half:0,k?n-half:half)
+  // Keep the buttons low, where the thumbs rest, and not taller than about their width (a full-height grip leaves
+  // its rounded ends alone).
+  for(const [k,p] of (L.pads||L.panels).entries()){
+   const rows=k?n-half:half,want=Math.min(p.h,(1.2*p.w+pad)*rows+pad),m=p.h-want
+   grid({x:p.x,y:p.y+(L.screens?m:m/2),w:p.w,h:want},1,rows,k?half:0,rows)
   }
  }
  return out

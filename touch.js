@@ -49,6 +49,9 @@ const CSS=`
 #touch .right{border-radius:34px 0 0 34px;box-shadow:inset 0 3px 0 #fffaf0,inset 0 -5px 0 #c3b58f,-4px 0 10px rgba(0,0,0,.35)}
 #touch .bottom{border-radius:30px 30px 0 0;box-shadow:inset 0 3px 0 #fffaf0,0 -6px 14px rgba(0,0,0,.35)}
 #touch .look{position:absolute;pointer-events:auto;touch-action:none}
+#touch .scr{position:absolute;pointer-events:none;box-sizing:border-box;border-radius:20px;background:#151a27;overflow:hidden;
+ box-shadow:inset 0 5px 9px rgba(0,0,0,.75),inset 0 -2px 3px rgba(255,255,255,.06),0 -2px 0 #b8aa86,0 2px 0 #fffaf0}
+#touch .scr canvas{position:absolute;inset:0;width:100%;height:100%}
 #touch .tb{position:absolute;pointer-events:auto;touch-action:none;border-radius:50%}
 #touch .tb svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
 #touch .tb .cap{transition:transform 40ms}
@@ -96,7 +99,7 @@ function saveSettings(s){try{globalThis.localStorage?.setItem(STORE,JSON.stringi
 export function createTouch(nipplejs,game){
  let active=false,mode='off',root=null,L=null,manager=null,move={x:0,y:0},dbgOpen=false,dbgPre=null
  const held=new Map(),jd=createJumpDuck(250),settings=loadSettings(),els={}
- let context={use:false,streaks:new Set()},picks=null,pickEls=[]
+ let context={use:false,streaks:new Set()},picks=null,pickEls=[],screens=null
  const now=()=>globalThis.performance?.now?.()??Date.now()
 
  function act(id,down){
@@ -133,7 +136,8 @@ export function createTouch(nipplejs,game){
   el.onpointerup=el.onpointercancel=e=>{if(!held.has(e.pointerId))return;held.delete(e.pointerId);el.classList.remove('down');act(c.id,false);showContext()}
   els[c.id]=el
   const label={fire:'FIRE',jump:'JUMP',punch:'PUNCH',nade:'NADE'}[c.id]
-  return label&&!(L.kind==='wide'&&c.id==='nade')?[el,labelAt(label,c.x,c.y+c.d*.59+4*L.scale)]:[el]
+  // Grips have room for FIRE's label only (the faces say the rest; split grips keep JUMP and PUNCH tight to FIRE).
+  return label&&!(L.kind==='wide'&&(c.id==='nade'||L.screens&&c.id!=='fire'))?[el,labelAt(label,c.x,c.y+c.d*.59+4*L.scale)]:[el]
  }
 
  // Drag anywhere on the game view to look; a quick tap there hits the HUD (or picks an item in the shop).
@@ -186,6 +190,7 @@ export function createTouch(nipplejs,game){
   root.replaceChildren()
   root.className=mode==='shop'?'shop':mode==='pick'?'shop pick':''
   root.hidden=mode==='off'
+  screens=null
   if(mode==='off')return
   root.insertAdjacentHTML('beforeend',DEFS)
   L=layout(innerWidth,innerHeight)
@@ -197,6 +202,19 @@ export function createTouch(nipplejs,game){
    const el=document.createElement('div');el.className='panel '+p.side
    Object.assign(el.style,{left:p.x+'px',top:p.y+'px',width:p.w+'px',height:p.h+'px'})
    root.append(el)
+  }
+  // The grips' top halves: recessed screens for the minimap (left) and the kill feed (right); main.js draws them.
+  screens=null
+  if(L.screens){
+   screens={}
+   const dpr=Math.min(2,globalThis.devicePixelRatio||1)
+   for(const [k,r] of Object.entries(L.screens)){
+    const el=document.createElement('div');el.className='scr '+k
+    Object.assign(el.style,{left:r.x+'px',top:r.y+'px',width:r.w+'px',height:r.h+'px'})
+    const cv=document.createElement('canvas');cv.width=Math.round(r.w*dpr);cv.height=Math.round(r.h*dpr)
+    el.append(cv);root.append(el)
+    screens[k]={ctx:cv.getContext('2d'),w:r.w,h:r.h,dpr}
+   }
   }
   root.append(lookZone(L.view))
   for(const c of L.controls){
@@ -284,6 +302,9 @@ export function createTouch(nipplejs,game){
    if(!same){if(mode==='pick'){placed='';place()}return}
    items?.forEach((it,i)=>pickEls[i]?.classList.toggle('sel',!!it.owned))
   },
+  // The grip screens ({map, feed}: {ctx, w, h (CSS px), dpr}) while a split grip layout is up, else null. Rebuilt on
+  // every relayout, so read it each frame.
+  get screens(){return active&&mode!=='off'?screens:null},
   get debugOpen(){return active&&dbgOpen&&mode==='play'},
   debugText(s){if(dbgPre&&dbgPre.textContent!==s)dbgPre.textContent=s},
   resize(){if(active)place()},

@@ -8,7 +8,7 @@ import {createAI} from './bots.js'
 import {buildLevel,setupScene,toon,geo,baker,TEAM_COLORS} from './mesh.js'
 import {makeRobot,animateRobot,makeViewModel,makeGun,koPop} from './robots.js'
 import {createFx} from './fx.js'
-import {drawHud,relAngle} from './hud.js'
+import {drawHud,drawMapScreen,drawFeedScreen,relAngle} from './hud.js'
 import {createSound} from './audio.js'
 import {spatial} from './spatial.js'
 import {createToys} from './toys.js'
@@ -751,7 +751,7 @@ function hudView(t){
    owned:mode==='de'?me.weapons.primary===id||me.weapons.nades.includes(id)||id==='armor'&&me.armor>=100||id==='kit'&&me.kit:me.loadout===id}))
    // Attackers cannot carry a kit: leave the card out (it is last, so the other keys keep their numbers).
    .filter(it=>!(mode==='de'&&it.name===GEAR.kit.name&&me.team===attack))}:null,
-  chat,prompt}
+  chat,prompt,docked:!!touch.screens}
 }
 
 // ---------- rendering ----------
@@ -847,7 +847,7 @@ function scene3d(t,dt){
  // just under the crosshair instead of covering the target (both from the Astra screenshot review).
  vm.group.position.set(.03*(1-aimT),-.03-.025*aimT,-.11-.16*aimT)
  renderer.render(scene,cam)
- if(state!=='end'){drawHud(ctx,w,h,lastHud=hudView(t));return touchOverlay(w,h)}
+ if(state!=='end'){drawHud(ctx,w,h,lastHud=hudView(t));gripScreens(lastHud);return touchOverlay(w,h)}
  drawHud(ctx,w,h,endView)
  const r=endView.scoreboard.rect
  if(r)Object.assign($('endbar').style,{left:r.x+'px',top:r.y+r.h-r.foot+'px',width:r.w+'px',height:r.foot-14+'px'})
@@ -948,6 +948,15 @@ function touchContext(){
 }
 // Debug overlay (touch only, from the DBG pill): hitboxes, the assist cone and a readout.
 const debugProj=new T.Vector3()
+// Touch grips split in two: the minimap and kill feed live in the grips' top halves (touch.js makes the canvases).
+function gripScreens(v){
+ const S=touch.screens;if(!S)return
+ for(const [k,draw] of [['map',drawMapScreen],['feed',drawFeedScreen]]){
+  const s=S[k];if(!s)continue
+  s.ctx.setTransform(s.dpr,0,0,s.dpr,0,0);s.ctx.clearRect(0,0,s.w,s.h)
+  draw(s.ctx,s.w,s.h,v)
+ }
+}
 function touchOverlay(w,h){
  if(!touch.active||state!=='play')return
  const S=touch.settings

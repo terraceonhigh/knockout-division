@@ -33,6 +33,7 @@
 //  scoreboard:null|{title?, rows:[{name, team, color, kills, deaths, cash?, alive, me?, bomb?, kit?}]},
 //  buy:null|{time (seconds left), items:[{key:'1', name, price, kind?, owned}]},   affordability = me.cash>=price
 //                            DE: shop while alive. DM/TDM: loadout picker while K.O. (no prices, owned = selected)
+//                            drawHud writes back buy.panel and buy.rects[i] ({x,y,w,h}, where it drew them) for touch taps
 //  chat:[{name, color, text, age}],  bot team callouts; fades 4..5 s
 //  prompt:null|string,       small hint under the crosshair ('PRESS E TO PICK UP')
 //  obj:null|{kind:'flags'|'hill'|'teddy',                objective modes (modes.js); colours null = neutral
@@ -473,11 +474,14 @@ function buyMenu(w,h,v,pick){
  const B=v.buy,cash=pick?Infinity:num(v.me.cash),items=(B.items||[]).slice(0,9),cols=pick?clamp(items.length,1,4):3,cw=200*S,chh=86*S,g=12*S
  const pw=cols*cw+(cols+1)*g,ph=Math.ceil(items.length/cols)*(chh+g)+g+70*S,x=(w-pw)/2,y=pick?Math.max(10*S,(h-ph)/2-70*S):(h-ph)/2
  caption(x,y,pw,ph,'#22283a',.04,false)
+ // Where the panel and each item went, for touch: main.js turns a tap into the matching 1-9.
+ B.panel={x,y,w:pw,h:ph};B.rects=[]
  text(pick?'PICK LOADOUT':'BOLT SHOP',x+24*S,y+30*S,26,YEL,'left')
  if(!pick)text('$'+cash,x+pw-24*S,y+30*S,24,GREEN,'right')
  if(!pick&&Number.isFinite(B.time))text(Math.ceil(Math.max(0,B.time))+'s',x+pw/2,y+30*S,16,PAPER)
  items.forEach((it,i)=>{
   const cx=x+g+(i%cols)*(cw+g),cy=y+56*S+Math.floor(i/cols)*(chh+g),ok=cash>=num(it.price),own=!!it.owned
+  B.rects[i]={x:cx,y:cy,w:cw,h:chh}
   c.globalAlpha=ok||own?1:.78
   caption(cx,cy,cw,chh,own?'#c6f2d0':ok?PAPER:'#d4d6dc',.08,ok&&!own)
   caption(cx+6*S,cy+6*S,30*S,26*S,YEL,.15);text(it.key??i+1,cx+21*S,cy+19*S,16,INK,'center',false)

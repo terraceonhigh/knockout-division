@@ -25,7 +25,7 @@ function simulate(checks){
  const bad=[],els={}
  const el=id=>els[id]??={id,hidden:false,value:{map:'toybox',skill:'contender',seed:'0427'}[id]??'',textContent:'',classList:{toggle:noop},getContext:()=>context(bad)}
  const document={getElementById:el,pointerLockElement:null,exitPointerLock:noop}
- const mock={T:{...Three,WebGLRenderer:class{render(){}setSize(){}setPixelRatio(){}}},...mods,document,window:{},innerWidth:1280,innerHeight:720,
+ const mock={T:{...Three,WebGLRenderer:class{render(){}setSize(){}setPixelRatio(){}}},...mods,nipplejs:null,document,window:{},innerWidth:1280,innerHeight:720,
   devicePixelRatio:1,requestAnimationFrame:noop,AudioContext:class{resume(){}},assert,bad,els}
  new Function(...Object.keys(mock),code+'\naudio={resume(){}};rng=seeded(7);\nconst DEFAULTS=[mode,skill];mode=\'dm\';skill=\'contender\';\n'+checks)(...Object.values(mock))
 }
@@ -456,7 +456,10 @@ test('standalone build embeds three.js and every module loads',async()=>{
  const urls=[...html.matchAll(/from "(data:[^"]+)"/g)].map(m=>m[1])
  assert.ok(urls.length>=10,'inlined imports: '+urls.length)
  assert.equal((await import(urls[0])).REVISION,'179')
- for(const u of urls)await import(u)
+ // vendor/nipplejs binds window resize/scroll as it loads; give it just enough of a window to do that in node.
+ const hadWindow='window' in globalThis
+ if(!hadWindow)globalThis.window={scrollX:0,scrollY:0,addEventListener(){},removeEventListener(){}}
+ try{for(const u of urls)await import(u)}finally{if(!hadWindow)delete globalThis.window}
  assert.ok(!/location\.replace/.test(html),'standalone page does not redirect to itself')
  rmSync(dir,{recursive:true,force:true})
 })

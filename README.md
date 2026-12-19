@@ -49,6 +49,7 @@ While you are knocked out in any mode but DE, press 1–4 to pick your next prim
 | Interact: plant or defuse the bomb | E |
 | Buy menu (DE buy phase) | B to toggle, then 1–9 |
 | Scores, sound, pause | Tab, M, Esc |
+| Touch (phones, tablets) | Left stick moves, drag the game view to look, buttons for the rest; tap a shop item to buy |
 
 Ctrl is deliberately unbound, so Ctrl+W can't close the tab mid-match. The arrow keys also turn the camera. If the browser denies mouse capture, drag to look and press F to fire. When you are knocked out in DE, click to cycle through living teammates.
 

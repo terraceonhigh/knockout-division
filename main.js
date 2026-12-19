@@ -15,6 +15,8 @@ import {createToys} from './toys.js'
 import {createBand} from './band.js'
 import {createMode,MODES,isObjective,carrySlow,objSpawns,spawnFlip} from './modes.js'
 import {createObjectiveProps,makePlane,planePose,makeJack,JACK_POP,JACK_BURST} from './modeprops.js'
+import {createTouch} from './touch.js'
+import nipplejs from './vendor/nipplejs-1.0.4.mjs'
 // Integrator: menu, match state machine (DM/TDM/DE and the objective modes in modes.js: Fort Flags, Band Hill,
 // Steal the Teddy), bomb, economy, killstreaks, input, camera, audio and HUD wiring.
 // The simulation runs at a fixed 60 Hz; physics, weapons and bots are shared by the player and every robot.
@@ -558,7 +560,8 @@ function trapTick(dt){
 
 // ---------- tick ----------
 function playerInput(dt){
- const f=(+!!keys.KeyW)-(+!!keys.KeyS),r=(+!!keys.KeyD)-(+!!keys.KeyA),s=Math.sin(me.yaw),c=Math.cos(me.yaw)
+ const tm=touch.move // the on-screen stick, analogue; adds to WASD
+ const f=(+!!keys.KeyW)-(+!!keys.KeyS)+(tm?.y??0),r=(+!!keys.KeyD)-(+!!keys.KeyA)+(tm?.x??0),s=Math.sin(me.yaw),c=Math.cos(me.yaw)
  let x=f*s+r*c,z=r*s-f*c;const l=Math.hypot(x,z);if(l>1){x/=l;z/=l}
  const live=me.alive&&!(mode==='de'&&phase==='buy')
  Object.assign(me.input,{move:{x,z},crouch:!!(keys.ShiftLeft||keys.ShiftRight||keys.KeyC),jump:!!keys.Space,
@@ -839,15 +842,53 @@ function scene3d(t,dt){
  // just under the crosshair instead of covering the target (both from the Astra screenshot review).
  vm.group.position.set(.03*(1-aimT),-.03-.025*aimT,-.11-.16*aimT)
  renderer.render(scene,cam)
- if(state!=='end')return drawHud(ctx,w,h,hudView(t))
+ if(state!=='end')return drawHud(ctx,w,h,lastHud=hudView(t))
  drawHud(ctx,w,h,endView)
  const r=endView.scoreboard.rect
  if(r)Object.assign($('endbar').style,{left:r.x+'px',top:r.y+r.h-r.foot+'px',width:r.w+'px',height:r.foot-14+'px'})
 }
+// Touch screens: on-screen controls (touch.js). They press the same keys and mouse flags as below; in a match the game
+// view shrinks to sit between the grips (landscape) or above the panel (portrait).
+let lastHud=null
+const TOUCH_LOOK=.006 // radians per CSS pixel of drag, at the base field of view
+function cycleSlot(dir){
+ const have=SLOTS.filter(s=>s==='pistol'||s==='primary'&&me.weapons.primary||s==='nade'&&me.weapons.nades.length)
+ equip(me,have[(have.indexOf(me.slot)+dir+have.length)%have.length])
+}
+// A tap on the buy menu: an item picks it like its number key; outside the panel closes the DE shop, like B.
+function shopTap(x,y){
+ const B=lastHud?.buy,hit=r=>r&&x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h
+ if(!B||!shopOpen())return
+ const i=(B.rects||[]).findIndex(hit)
+ if(i>=0)return shop(i)
+ if(mode==='de'&&!hit(B.panel))buyOpen=false
+}
+const touch=createTouch(nipplejs,{
+ key:(code,down)=>down?window.onkeydown({code,repeat:false,preventDefault(){}}):window.onkeyup({code}),
+ press(flag,down){
+  if(down&&flag==='fire'&&state==='play'&&!me.alive&&mode==='de')return spectate(true)
+  mouse[flag]=down
+ },
+ call(name){
+  if(name==='pause')return pause()
+  if(state!=='play'||!me.alive)return
+  if(name==='swap')cycleSlot(1)
+  if(name==='buy'&&canBuy()&&inSpawn())buyOpen=!buyOpen
+ },
+ look(dx,dy){
+  if(state!=='play'||!me.alive)return
+  const sens=TOUCH_LOOK*cam.fov/BASE_FOV
+  me.yaw+=dx*sens;me.pitch=clamp(me.pitch-dy*sens,-1.4,1.4)
+ },
+ tap:shopTap,
+ relayout:()=>resize(),
+})
 function resize(){
- const w=innerWidth,h=innerHeight
+ const r=touch.view(innerWidth,innerHeight),w=r.w,h=r.h
  renderer.setPixelRatio(Math.min(1.5,devicePixelRatio));renderer.setSize(w,h)
  hudCanvas.width=w;hudCanvas.height=h;cam.aspect=menuCam.aspect=w/h;cam.updateProjectionMatrix();menuCam.updateProjectionMatrix()
+ if(touch.active)for(const c of [view,hudCanvas])Object.assign(c.style,{left:r.x+'px',top:r.y+'px',width:w+'px',height:h+'px'})
+ touch.resize()
 }
 window.onresize=resize;resize()
 
@@ -872,6 +913,7 @@ function lock(){
 // Capturing the mouse goes fullscreen too, in the same click (only a click may ask); pausing leaves both at once.
 function capture(){
  if(!document.fullscreenElement&&document.documentElement?.requestFullscreen)document.documentElement.requestFullscreen().catch(()=>{})
+ if(touch.active)return // touch looks by dragging the view; no mouse to lock
  requestLook()
 }
 function pause(){
@@ -938,8 +980,7 @@ window.onwheel=e=>{
  wheelAcc+=e.deltaMode?e.deltaY*40:e.deltaY
  if(Math.abs(wheelAcc)<60)return
  const dir=Math.sign(wheelAcc);wheelAcc=0;wheelT=now
- const have=SLOTS.filter(s=>s==='pistol'||s==='primary'&&me.weapons.primary||s==='nade'&&me.weapons.nades.length)
- equip(me,have[(have.indexOf(me.slot)+dir+have.length)%have.length])
+ cycleSlot(dir)
 }
 window.onpointerdown=initAudio
 window.onkeydown=e=>{
@@ -967,6 +1008,7 @@ if(/[?&]debug\b/.test(globalThis.location?.search??""))window.KD={get me(){retur
 let last=performance.now(),acc=0
 function loop(now){
  const dt=Math.min(.1,(now-last)/1000);last=now
+ touch.setMode(state!=='play'?'off':shopOpen()?'shop':'play')
  if(state==='play'){
   if(me.alive){
    me.yaw+=((+!!keys.ArrowRight)-(+!!keys.ArrowLeft))*dt*2.5

@@ -151,3 +151,11 @@ test('lift: touch pods over the bottom corners push health, ammo (and its swap/r
  assert.ok(c.taps.buy.y+c.taps.buy.h<=720-270,'cash (buy tap) clear of the left pod')
  const t=run(V(v=>{v.lift={left:270,right:250}})).texts;assert.ok(t.includes('HP'),'health still drawn')
 })
+test('low mag flashes the whole ammo panel red and asks for a tap on touch; quiet when full, reloading or out of reserve',()=>{
+ const low=f=>V(v=>{v.lift={left:270,right:250};v.me.weapon={id:'ratchet',name:'Ratchet',mag:2,magSize:10,reserve:30,reload:0};f(v)})
+ const a=low(()=>{});run(a);assert.equal(a.taps.lowFlash,true);assert.ok(run(low(()=>{})).texts.includes('TAP TO RELOAD'))
+ const d=low(v=>{delete v.lift});assert.ok(run(d).texts.includes('R  RELOAD'),'desktop hint names the key')
+ for(const [why,f] of [['full mag',v=>v.me.weapon.mag=10],['reloading',v=>v.me.weapon.reload=.4],['no reserve',v=>v.me.weapon.reserve=0]]){
+  const b=low(f);run(b);assert.equal(b.taps.lowFlash,false,why);assert.ok(!run(low(f)).texts.includes('TAP TO RELOAD'),why)
+ }
+})

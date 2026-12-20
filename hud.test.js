@@ -96,10 +96,58 @@ test('DM K.O.: loadout picker drawn without prices, K.O. card names the killer',
  assert.ok(!t.some(s=>s.startsWith('$')),'no prices or cash in loadout picker')
  assert.ok(t.includes('K.O.!')&&t.includes('RIVET')&&t.includes('CLAPPER')&&t.includes('3'))
 })
+test('touch loadout picker: the pad has the gun buttons, so no cards on the view (the K.O. box stays)',()=>{
+ const v=structuredClone(variants.dmPick);v.buy.touch=true;delete v.buy.rects
+ const t=run(v).texts
+ assert.ok(!t.includes('PICK LOADOUT')&&!t.includes('BUZZER'),'no cards');assert.equal(v.buy.rects,undefined)
+ assert.ok(t.includes('K.O.!'))
+})
+test('narrow view: loadout cards go 2x2 and stay on screen; the shop narrows too',()=>{
+ for(const [view,w,h] of [[variants.dmPick,390,458],[variants.buy,390,458]]){
+  const v=structuredClone(view);run(v,w,h)
+  for(const r of v.buy.rects)assert.ok(r.x>=0&&r.x+r.w<=w,'card on screen')
+ }
+ const v=structuredClone(variants.dmPick);run(v,390,458)
+ assert.equal(v.buy.rects[2].x,v.buy.rects[0].x,'2x2')
+ const d=structuredClone(variants.dmPick);run(d)
+ assert.equal(new Set(d.buy.rects.map(r=>r.y)).size,1,'desktop: one row of four')
+})
 test('DE: no shop while dead',()=>{
  assert.ok(!run(V(v=>{v.buy=sampleBuy();v.me.alive=false;v.me.hp=0})).texts.includes('BOLT SHOP'))
 })
 test('minimap: bomb sites only in DE',()=>{
  assert.ok(run(sampleView()).texts.includes('A'))
  assert.ok(!run(V(v=>{v.mode='dm';v.bomb=null})).texts.includes('A'))
+})
+
+import {drawMapScreen,drawFeedScreen} from './hud.js'
+test('docked: the view leaves out the kill feed, minimap and area label (the touch grips show them)',()=>{
+ const t=run(V(v=>{v.docked=true;v.callout='Book Bridge'})).texts
+ assert.ok(!t.includes('HEAD')&&!t.includes('CLAPPER')&&!t.includes('Sprocket'),'no feed on the view')
+ assert.ok(!t.includes('BOOK BRIDGE'),'no area label on the view')
+ assert.ok(run(V(v=>{v.callout='Book Bridge'})).texts.includes('BOOK BRIDGE'),'undocked still has it')
+})
+for(const [w,h] of [[168,394],[149,159],[130,156],[208,392]])test(`grip screens ${w}x${h}: minimap + label, feed rows, balanced and finite`,()=>{
+ for(const [name,view] of Object.entries(variants)){
+  for(const f of [drawMapScreen,drawFeedScreen]){
+   const m=mock();f(m.ctx,w,h,view)
+   assert.deepEqual(m.bad,[],name+' non-finite');assert.equal(m.depth.n,0,name+' save/restore')
+   assert.ok(!m.texts.some(s=>/NaN|undefined|null|\[object/.test(s)),name+' bad text')
+  }
+ }
+ const v=V(v=>{v.callout='Book Bridge'}),a=mock(),b=mock()
+ drawMapScreen(a.ctx,w,h,v);drawFeedScreen(b.ctx,w,h,v)
+ assert.ok(a.texts.includes('BOOK BRIDGE'),'area label under the map')
+ assert.ok(a.log.includes('clip'),'map clipped to its square')
+ if(w>=160)assert.ok(b.texts.includes('HEAD')&&b.texts.some(s=>s.startsWith('RATCHET')),'feed shows weapon and HEAD') // the mock measures 9 px a letter at any size
+ assert.ok(b.texts.includes('You'),'killer named')
+})
+test('lift: touch pods over the bottom corners push health, ammo (and its swap/reload taps) and streaks up above them',()=>{
+ const a=V(()=>{}),b=V(v=>{v.lift={left:270,right:250}})
+ run(a);run(b)
+ for(const k of ['swap','reload'])assert.ok(Math.abs(a.taps[k].y-250-b.taps[k].y)<1e-9,k+' tap rect lifted with the right pod')
+ assert.ok(b.taps.swap.y+b.taps.swap.h<=720-250,'ammo panel clear of the right pod')
+ const c=V(v=>{v.mode='de';v.lift={left:270,right:250}});run(c)
+ assert.ok(c.taps.buy.y+c.taps.buy.h<=720-270,'cash (buy tap) clear of the left pod')
+ const t=run(V(v=>{v.lift={left:270,right:250}})).texts;assert.ok(t.includes('HP'),'health still drawn')
 })

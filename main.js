@@ -3,18 +3,21 @@ import {compile} from './level.js'
 import {generate} from './mapgen.js'
 import {maps} from './maps.js'
 import {step,separate,eyeHeight} from './physics.js'
-import {WEAPONS,gunNades,weaponId,spreadOf,tickWeapon,fire,punch,absorb,throwNade,stepNade,blastDamage,flashAmount} from './weapons.js'
+import {WEAPONS,gunNades,weaponId,spreadOf,tickWeapon,fire,punch,absorb,throwNade,stepNade,blastDamage,flashAmount,hitboxes} from './weapons.js'
 import {createAI} from './bots.js'
 import {buildLevel,setupScene,toon,geo,baker,TEAM_COLORS} from './mesh.js'
 import {makeRobot,animateRobot,makeViewModel,makeGun,koPop} from './robots.js'
 import {createFx} from './fx.js'
-import {drawHud,relAngle} from './hud.js'
+import {drawHud,drawMapScreen,drawFeedScreen,relAngle} from './hud.js'
 import {createSound} from './audio.js'
 import {spatial} from './spatial.js'
 import {createToys} from './toys.js'
 import {createBand} from './band.js'
 import {createMode,MODES,isObjective,carrySlow,objSpawns,spawnFlip} from './modes.js'
 import {createObjectiveProps,makePlane,planePose,makeJack,JACK_POP,JACK_BURST} from './modeprops.js'
+import {createTouch} from './touch.js'
+import {fireStyle,tankDrive,pickTarget,snapPitch,nudge,hudTap,ASSIST_CONE,AUTO,AUTO_GUNS,aimVec,firingSolution,shotGapMs,createAutoFire} from './touch-map.js'
+import nipplejs from './vendor/nipplejs-1.0.4.mjs'
 // Integrator: menu, match state machine (DM/TDM/DE and the objective modes in modes.js: Fort Flags, Band Hill,
 // Steal the Teddy), bomb, economy, killstreaks, input, camera, audio and HUD wiring.
 // The simulation runs at a fixed 60 Hz; physics, weapons and bots are shared by the player and every robot.
@@ -558,11 +561,16 @@ function trapTick(dt){
 
 // ---------- tick ----------
 function playerInput(dt){
- const f=(+!!keys.KeyW)-(+!!keys.KeyS),r=(+!!keys.KeyD)-(+!!keys.KeyA),s=Math.sin(me.yaw),c=Math.cos(me.yaw)
+ // The on-screen stick, analogue, adds to WASD. Tank mode: its y walks, its x turns (no strafe).
+ const tm=touch.move,tank=!!tm&&touch.settings.tank
+ if(tank&&me.alive)me.yaw+=tankDrive(tm,dt).dyaw
+ if(touch.active&&me.alive&&state==='play'){touchAim(dt);touchAuto(dt)}
+ const f=(+!!keys.KeyW)-(+!!keys.KeyS)+(tm?.y??0),r=(+!!keys.KeyD)-(+!!keys.KeyA)+(tank?0:tm?.x??0),s=Math.sin(me.yaw),c=Math.cos(me.yaw)
  let x=f*s+r*c,z=r*s-f*c;const l=Math.hypot(x,z);if(l>1){x/=l;z/=l}
  const live=me.alive&&!(mode==='de'&&phase==='buy')
- Object.assign(me.input,{move:{x,z},crouch:!!(keys.ShiftLeft||keys.ShiftRight||keys.KeyC),jump:!!keys.Space,
-  fire:live&&(mouse.fire||!!keys.KeyF),punch:live&&mouse.punch,aim:live&&mouse.aim,use:!!keys.KeyE,reload:!!keys.KeyR,yaw:me.yaw,pitch:me.pitch,throw:false})
+ Object.assign(me.input,{move:{x,z},crouch:!!(keys.ShiftLeft||keys.ShiftRight||keys.KeyC||touch.crouch),jump:!!keys.Space,
+  fire:live&&(mouse.fire||!!keys.KeyF),punch:live&&mouse.punch,aim:live&&mouse.aim,use:!!keys.KeyE,reload:!!keys.KeyR||touchEmpty(),yaw:me.yaw,pitch:me.pitch,throw:false})
+ touchTicked()
  aimT+=((me.input.aim&&!me.reload&&!(me.punchT>0)&&me.slot!=='nade'?1:0)-aimT)*Math.min(1,dt*14)
  me.aimT=aimT
 }
@@ -738,12 +746,12 @@ function hudView(t){
   streak:mode==='de'||skill==='rookie'?null:{count:streakStep(me.streak),rewards:STREAKS.map(s=>({at:s.at,name:s.name,key:s.key,ready:me.rewards.includes(s.at),active:s.at===3&&radar>0}))},
   map:level,dots,mapRange:24,
   scoreboard:keys.Tab?{title:(level.name+' · '+(obj?obj.short:mode)).toUpperCase(),rows:scoreRows()}:null,
-  buy:shopOpen()?{time:mode==='de'?(phase==='buy'?world.buyTime:liveBuy()):Math.max(0,respawnT()-me.dead),items:(mode==='de'?SHOP:LOADOUTS).map((id,i)=>({key:String(i+1),
+  buy:shopOpen()?{touch:touch.active&&mode!=='de',time:mode==='de'?(phase==='buy'?world.buyTime:liveBuy()):Math.max(0,respawnT()-me.dead),items:(mode==='de'?SHOP:LOADOUTS).map((id,i)=>({key:String(i+1),
    name:WEAPONS[id]?.name||GEAR[id].name,price:mode==='de'?WEAPONS[id]?.price??GEAR[id].price:0,kind:KIND[id],
    owned:mode==='de'?me.weapons.primary===id||me.weapons.nades.includes(id)||id==='armor'&&me.armor>=100||id==='kit'&&me.kit:me.loadout===id}))
    // Attackers cannot carry a kit: leave the card out (it is last, so the other keys keep their numbers).
    .filter(it=>!(mode==='de'&&it.name===GEAR.kit.name&&me.team===attack))}:null,
-  chat,prompt}
+  chat,prompt,docked:!!touch.screens,lift:touch.lift}
 }
 
 // ---------- rendering ----------
@@ -839,15 +847,226 @@ function scene3d(t,dt){
  // just under the crosshair instead of covering the target (both from the Astra screenshot review).
  vm.group.position.set(.03*(1-aimT),-.03-.025*aimT,-.11-.16*aimT)
  renderer.render(scene,cam)
- if(state!=='end')return drawHud(ctx,w,h,hudView(t))
+ if(state!=='end'){drawHud(ctx,w,h,lastHud=hudView(t));gripScreens(lastHud);return touchOverlay(w,h)}
  drawHud(ctx,w,h,endView)
  const r=endView.scoreboard.rect
  if(r)Object.assign($('endbar').style,{left:r.x+'px',top:r.y+r.h-r.foot+'px',width:r.w+'px',height:r.foot-14+'px'})
 }
+// Touch screens: on-screen controls (touch.js). They press the same keys and mouse flags as below; in a match the game
+// view shrinks to sit between the grips (landscape) or above the panel (portrait). Everything here is touch-only:
+// with no touch screen (touch.active false) none of it runs, so mouse and keyboard play is unchanged.
+let lastHud=null,touchFire=null,assistInfo=null
+const TOUCH_LOOK=.006 // radians per CSS pixel of drag, at the base field of view
+function cycleSlot(dir){
+ const have=SLOTS.filter(s=>s==='pistol'||s==='primary'&&me.weapons.primary||s==='nade'&&me.weapons.nades.length)
+ equip(me,have[(have.indexOf(me.slot)+dir+have.length)%have.length])
+}
+// A tap on the buy menu: an item picks it like its number key; outside the panel closes the DE shop, like B.
+function shopTap(x,y){
+ const B=lastHud?.buy,hit=r=>r&&x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h
+ if(!B||!shopOpen())return
+ const i=(B.rects||[]).findIndex(hit)
+ if(i>=0)return shop(i)
+ if(mode==='de'&&!hit(B.panel))buyOpen=false
+}
+// A thumb tap can start and end between two sim ticks, and the tick reads keys/mouse only when it runs. So a touch
+// press always lasts at least one tick: its release waits in touchLate until touchTicked() (end of playerInput).
+const touchFresh=new Set(),touchLate=new Set()
+function setInput(id,down){
+ const [kind,name]=id.split(':')
+ if(kind==='mouse')mouse[name]=down
+ else if(down)window.onkeydown({code:name,repeat:false,preventDefault(){}})
+ else window.onkeyup({code:name})
+}
+function tPress(kind,name,down){
+ const id=kind+':'+name
+ if(down){touchLate.delete(id);touchFresh.add(id);setInput(id,true)}
+ else if(touchFresh.has(id))touchLate.add(id)
+ else setInput(id,false)
+}
+function touchTicked(){
+ touchFresh.clear()
+ for(const id of touchLate)setInput(id,false)
+ touchLate.clear()
+}
+// Reload by itself when the gun is empty (touch has no R key to reach for).
+function touchEmpty(){
+ if(!touch.active||!me.alive)return false
+ const id=weaponId(me),a=me.ammo[id]
+ return !!(WEAPONS[id]?.mag&&a&&a.mag<=0&&a.reserve>0)
+}
+// FIRE held: aim down sights and a gentle pull toward the nearest visible enemy within a few degrees.
+// Tank mode also sets the pitch so a shot along the current yaw goes through the middle of that enemy's body.
+function touchAim(dt){
+ const S=touch.settings
+ assistInfo=null
+ if(!S.assist&&!S.tank)return
+ const eye={x:me.x,y:me.y+eyeHeight(me),z:me.z},ry=me.recoil?.yaw||0,rp=me.recoil?.pitch||0
+ const cands=players.filter(q=>q!==me&&q.alive&&(mode==='dm'||q.team!==me.team)&&spots(me,q)).map(q=>({q,box:hitboxes(q)[0]}))
+ const t=pickTarget(eye,me.yaw+ry,me.pitch+rp,cands,{ignorePitch:S.tank})
+ assistInfo={target:t?t.q.q.name:null,assist:false,snap:false}
+ if(!t)return
+ if(S.assist&&touchFire){
+  me.yaw+=nudge(t.dyaw,dt)
+  if(!S.tank)me.pitch=clamp(me.pitch+nudge(t.dpitch,dt),-1.4,1.4)
+  assistInfo.assist=true
+ }
+ if(S.tank){
+  const s=snapPitch(eye,me.yaw+ry,t.q.box)
+  me.pitch=clamp(s.pitch-rp,-1.4,1.4);assistInfo.snap=s.aligned
+ }
+}
+// Auto-fire (touch, Ratchet + Clapper; DBG switch): when the centre ray would hit a visible enemy before any wall
+// or teammate, tap the trigger at a semi cadence (AUTO.tapRate, never faster than the gun cycles) after AUTO.acquireMs
+// of solution, and hold ADS while there is a solution or FIRE is held, plus AUTO.coyoteMs of grace after.
+const autoFire=createAutoFire()
+let autoOwns=false,autoInfo=null
+const autoOn=()=>touch.active&&touch.settings.autofire&&AUTO_GUNS.has(weaponId(me))
+function touchAuto(dt){
+ autoInfo=null
+ if(!autoOn()||mode==='de'&&phase==='buy'){if(autoOwns){autoOwns=false;mouse.aim=!!touchFire;autoFire.reset()}return}
+ autoOwns=true
+ const id=weaponId(me),w=WEAPONS[id],a=me.ammo?.[id],t=world.now*1000
+ // Any real shot (manual tap included) restarts the cadence.
+ if((me.firedT??9)<dt*1.5)autoFire.shot(t-me.firedT*1000)
+ const o={x:me.x,y:me.y+eyeHeight(me),z:me.z},d=aimVec(me.yaw+(me.recoil?.yaw||0),me.pitch+(me.recoil?.pitch||0))
+ const wall=Math.min(1,level.ray(o,{x:o.x+d.x*w.range,y:o.y+d.y*w.range,z:o.z+d.z*w.range}))*w.range
+ const bodies=players.filter(q=>q!==me&&q.alive).map(q=>({id:q.name,foe:(mode==='dm'||q.team!==me.team)&&spots(me,q),boxes:hitboxes(q)}))
+ const sol=firingSolution(o,d,w.range,wall,bodies)
+ const ready=!(me.reload>0)&&!((me.cd||0)>0)&&!(me.punchT>0)&&(!w.mag||(a?.mag??0)>0)
+ const r=autoFire.step(t,{solution:!!sol,held:!!touchFire,ready,gapMs:shotGapMs(w)})
+ mouse.aim=r.ads
+ if(r.fire){tPress('mouse','fire',true);tPress('mouse','fire',false)}
+ autoInfo={sol:sol?.id??null,ads:r.ads,fired:r.fire}
+}
+// Which contextual buttons show: E when the game prompts for it (or a plant/defuse is under way), and earned streaks.
+function touchContext(){
+ if(!touch.active)return
+ const p=lastHud?.prompt||''
+ touch.setGun(me?.alive?weaponId(me):null)
+ touch.setContext({use:!!me?.alive&&(/\bE\b/.test(p)||me.progress>0),
+  streaks:new Set(me?.alive?(lastHud?.streak?.rewards||[]).filter(r=>r.ready).map(r=>r.at):[])})
+}
+// Debug overlay (touch only, from the DBG pill): hitboxes, the assist cone and a readout.
+const debugProj=new T.Vector3()
+// Touch grips split in two: the minimap and kill feed live in the grips' top halves (touch.js makes the canvases).
+function gripScreens(v){
+ const S=touch.screens;if(!S)return
+ for(const [k,draw] of [['map',drawMapScreen],['feed',drawFeedScreen]]){
+  const s=S[k];if(!s)continue
+  s.ctx.setTransform(s.dpr,0,0,s.dpr,0,0);s.ctx.clearRect(0,0,s.w,s.h)
+  draw(s.ctx,s.w,s.h,v)
+ }
+}
+function touchOverlay(w,h){
+ if(!touch.active||state!=='play')return
+ const S=touch.settings
+ if(S.hitboxes&&me.alive){
+  ctx.save();ctx.lineWidth=2
+  for(const q of players){
+   if(q===me||!q.alive||mode!=='dm'&&q.team===me.team)continue
+   for(const b of hitboxes(q).slice(0,2)){
+    let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity,behind=false
+    for(const X of [b.x0,b.x1])for(const Y of [b.y0,b.y1])for(const Z of [b.z0,b.z1]){
+     debugProj.set(X,Y,Z).project(cam);if(debugProj.z>1)behind=true
+     const sx=(debugProj.x+1)/2*w,sy=(1-debugProj.y)/2*h;x0=Math.min(x0,sx);x1=Math.max(x1,sx);y0=Math.min(y0,sy);y1=Math.max(y1,sy)
+    }
+    if(behind)continue
+    ctx.strokeStyle=assistInfo?.target===q.name?'#ff2d2d':'#00e5ff';ctx.strokeRect(x0,y0,x1-x0,y1-y0)
+   }
+  }
+  const r=Math.tan(ASSIST_CONE)/Math.tan(cam.fov*Math.PI/360)*h/2
+  ctx.strokeStyle=assistInfo?.assist?'#ffd23f':'rgba(255,255,255,.7)';ctx.setLineDash([6,5])
+  ctx.beginPath();ctx.arc(w/2,h/2,r,0,Math.PI*2);ctx.stroke();ctx.restore()
+ }
+ if(touch.debugOpen){
+  const m=touch.move||{x:0,y:0},d=a=>(a*180/Math.PI).toFixed(1)
+  touch.debugText(`stick  ${m.x.toFixed(2)} ${m.y.toFixed(2)}${S.tank?'  (tank)':''}\nyaw ${d(me.yaw)}°  pitch ${d(me.pitch)}°\n`+
+   `target ${assistInfo?.target??'-'}\nassist ${assistInfo?.assist?'ON':'off'}  snap ${assistInfo?.snap?'HIT':'-'}  fire ${touchFire?'held':'-'}\n`+
+   `auto ${S.autofire?'ON':'off'} ${AUTO.tapRate}/s acq ${AUTO.acquireMs}ms coyote ${AUTO.coyoteMs}ms\n`+
+   `sol ${autoInfo?.sol??'-'}  ads ${autoInfo?(autoInfo.ads?'Y':'n'):'-'}`)
+ }
+}
+const touch=createTouch(nipplejs,{
+ key:(code,down)=>tPress('key',code,down),
+ press:(flag,down)=>tPress('mouse',flag,down),
+ // FIRE: hold = aim down sights; normal guns shoot while held, scoped ones shoot when let go.
+ fire(down){
+  if(state!=='play'){if(!down){touchFire=null;mouse.aim=false}return}
+  if(down){
+   if(!me.alive&&mode==='de')return spectate(true)
+   touchFire=fireStyle(WEAPONS[weaponId(me)]||{})
+   mouse.aim=true
+   // Auto-fire guns: a press is one trigger tap (semi), ADS is then held by touchAuto (with its coyote grace).
+   if(autoOn()){tPress('mouse','fire',true);tPress('mouse','fire',false);return}
+   if(touchFire.fireOnPress)tPress('mouse','fire',true)
+   return
+  }
+  const st=touchFire;touchFire=null
+  if(!st){mouse.aim=false;return}
+  if(autoOn()&&!st.fireOnRelease)return // touchAuto lets go of ADS after the grace
+  if(st.fireOnRelease){
+   // One shot on release, still scoped for that tick (hip spread would throw it wide).
+   touchFresh.add('mouse:aim');tPress('mouse','aim',false)
+   tPress('mouse','fire',true);tPress('mouse','fire',false)
+  }else{mouse.aim=false;tPress('mouse','fire',false)}
+ },
+ jump(){tPress('key','Space',true);tPress('key','Space',false)},
+ call(name){if(name==='pause')pause();if(name==='swap'&&state==='play'&&me.alive)cycleSlot(1)},
+ look(dx,dy){
+  if(state!=='play'||!me.alive)return
+  const sens=TOUCH_LOOK*cam.fov/BASE_FOV
+  me.yaw+=dx*sens;me.pitch=clamp(me.pitch-dy*sens,-1.4,1.4)
+ },
+ // A tap on the game view: buy-menu items, else the HUD (ammo = reload, weapon = swap, cash = shop, score bar = scores).
+ tap(x,y){
+  if(shopOpen())return shopTap(x,y)
+  if(state!=='play')return
+  if(keys.Tab){keys.Tab=false;return} // any tap closes the scoreboard
+  const k=hudTap(lastHud?.taps,x,y)
+  if(k==='scores')keys.Tab=true
+  if(!me.alive)return
+  if(k==='swap')cycleSlot(1)
+  if(k==='reload'){tPress('key','KeyR',true);tPress('key','KeyR',false)}
+  if(k==='buy'&&canBuy()&&inSpawn())buyOpen=true
+ },
+ // K.O. loadout picker on the pad: a gun button spawns with that gun, like its number key.
+ pick(i){if(shopOpen()&&mode!=='de')shop(i)},
+ relayout:()=>resize(),
+})
+// Side views of the loadout guns for the touch picker, from the game's own gun models and toon look. Made once per
+// colour, on the first K.O. on a touch screen, with a small renderer of their own that is thrown away afterwards.
+const gunIcons=new Map()
+function loadoutIcons(color){
+ if(gunIcons.has(color))return gunIcons.get(color)
+ const out={}
+ try{
+  const r=new T.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true}),W=320,H=180
+  r.setPixelRatio(1);r.setSize(W,H,false);r.setClearColor(0,0)
+  const sc=new T.Scene(),cm=new T.OrthographicCamera(-1,1,1,-1,.01,50)
+  sc.add(new T.HemisphereLight(0xfffaff,0x9097c2,2.2))
+  const l=new T.DirectionalLight(0xffedd6,2.4);l.position.set(5,9,2);sc.add(l)
+  for(const id of LOADOUTS){
+   const g=makeGun(T,id,color).group.clone();sc.add(g)
+   const b=new T.Box3().setFromObject(g),c=b.getCenter(new T.Vector3()),z=b.getSize(new T.Vector3())
+   // From the right-hand side, a touch above: the muzzle (-z) points right.
+   const half=Math.max(z.z*.56,z.y*.56*W/H)
+   Object.assign(cm,{left:-half,right:half,top:half*H/W,bottom:-half*H/W});cm.updateProjectionMatrix()
+   cm.position.set(c.x+10,c.y+1.6,c.z+1.2);cm.lookAt(c)
+   r.render(sc,cm);out[id]=r.domElement.toDataURL('image/png')
+   sc.remove(g)
+  }
+  r.dispose();r.forceContextLoss()
+ }catch(e){console.warn('gun icons',e)}
+ gunIcons.set(color,out)
+ return out
+}
 function resize(){
- const w=innerWidth,h=innerHeight
+ const r=touch.view(innerWidth,innerHeight),w=r.w,h=r.h
  renderer.setPixelRatio(Math.min(1.5,devicePixelRatio));renderer.setSize(w,h)
  hudCanvas.width=w;hudCanvas.height=h;cam.aspect=menuCam.aspect=w/h;cam.updateProjectionMatrix();menuCam.updateProjectionMatrix()
+ if(touch.active)for(const c of [view,hudCanvas])Object.assign(c.style,{left:r.x+'px',top:r.y+'px',width:w+'px',height:h+'px'})
+ touch.resize()
 }
 window.onresize=resize;resize()
 
@@ -872,6 +1091,7 @@ function lock(){
 // Capturing the mouse goes fullscreen too, in the same click (only a click may ask); pausing leaves both at once.
 function capture(){
  if(!document.fullscreenElement&&document.documentElement?.requestFullscreen)document.documentElement.requestFullscreen().catch(()=>{})
+ if(touch.active)return // touch looks by dragging the view; no mouse to lock
  requestLook()
 }
 function pause(){
@@ -938,8 +1158,7 @@ window.onwheel=e=>{
  wheelAcc+=e.deltaMode?e.deltaY*40:e.deltaY
  if(Math.abs(wheelAcc)<60)return
  const dir=Math.sign(wheelAcc);wheelAcc=0;wheelT=now
- const have=SLOTS.filter(s=>s==='pistol'||s==='primary'&&me.weapons.primary||s==='nade'&&me.weapons.nades.length)
- equip(me,have[(have.indexOf(me.slot)+dir+have.length)%have.length])
+ cycleSlot(dir)
 }
 window.onpointerdown=initAudio
 window.onkeydown=e=>{
@@ -963,10 +1182,15 @@ window.onkeydown=e=>{
 window.onkeyup=e=>keys[e.code]=false
 // ?debug in the URL exposes live state for browser checks (screenshots, teleporting the camera); off by default.
 if(/[?&]debug\b/.test(globalThis.location?.search??""))window.KD={get me(){return me},get level(){return level},get players(){return players},
- get mode(){return mode},set mode(m){mode=m},get obj(){return obj},get plane(){return plane},get planes(){return planes},get traps(){return traps},get radar(){return radar},set radar(v){radar=v},get scores(){return scores},deploy,get toys(){return toys},get band(){return band},get bomb(){return bomb},get state(){return state},set state(s){state=s},cam,renderer,scene,mouse,keys:()=>keys,get vm(){return vm},finish}
+ get mode(){return mode},set mode(m){mode=m},get obj(){return obj},get plane(){return plane},get planes(){return planes},get traps(){return traps},get radar(){return radar},set radar(v){radar=v},get scores(){return scores},deploy,get toys(){return toys},get band(){return band},get bomb(){return bomb},get state(){return state},set state(s){state=s},cam,renderer,scene,mouse,keys:()=>keys,get vm(){return vm},finish,get world(){return world},get autoInfo(){return autoInfo},get touch(){return touch}}
 let last=performance.now(),acc=0
 function loop(now){
  const dt=Math.min(.1,(now-last)/1000);last=now
+ const open=state==='play'&&shopOpen()
+ touch.setMode(state!=='play'?'off':open?(mode==='de'?'shop':'pick'):'play')
+ if(open&&mode!=='de'&&touch.active){const ic=loadoutIcons(me.color)
+  touch.setPick(LOADOUTS.map(id=>({name:WEAPONS[id].name,img:ic[id]||null,owned:me.loadout===id})))}
+ if(state==='play')touchContext()
  if(state==='play'){
   if(me.alive){
    me.yaw+=((+!!keys.ArrowRight)-(+!!keys.ArrowLeft))*dt*2.5

@@ -33,7 +33,13 @@
 //  scoreboard:null|{title?, rows:[{name, team, color, kills, deaths, cash?, alive, me?, bomb?, kit?}]},
 //  buy:null|{time (seconds left), items:[{key:'1', name, price, kind?, owned}]},   affordability = me.cash>=price
 //                            DE: shop while alive. DM/TDM: loadout picker while K.O. (no prices, owned = selected)
+//                            drawHud writes back buy.panel and buy.rects[i] ({x,y,w,h}, where it drew them) for touch taps
+//                            buy.touch: the loadout picker is on the touch pad (touch.js), so no cards on the view
 //  chat:[{name, color, text, age}],  bot team callouts; fades 4..5 s
+//  docked:bool,             touch grips show the minimap, area label and kill feed in their own screens
+//                            (drawMapScreen, drawFeedScreen), so the view leaves them out
+//  lift:null|{left,right},   touch pods over the view's bottom corners: px they reach up from the bottom, so the
+//                            health (left), ammo and streak (right) panels and the chat sit above them
 //  prompt:null|string,       small hint under the crosshair ('PRESS E TO PICK UP')
 //  obj:null|{kind:'flags'|'hill'|'teddy',                objective modes (modes.js); colours null = neutral
 //    forts?:[{name, x,y,z, r, color, capColor (team taking it), progress:0..1, contested}],
@@ -99,6 +105,7 @@ export function drawHud(ctx,w,h,view){
  if(!view||!view.me||!(w>0&&h>0))return
  c=ctx;S=clamp(Math.min(w/1280,h/720),.6,2.5)
  c.save()
+ view.taps={} // where the tappable HUD parts went (touch: swap, reload, buy, scores), in canvas CSS px
  if(view.end){scoreboard(w,h,view);return c.restore()}
  const v=view,me=v.me,alive=me.alive!==false&&num(me.hp)>0
  const scoped=alive&&v.crosshair?.scoped
@@ -109,14 +116,16 @@ export function drawHud(ctx,w,h,view){
  if(alive)hitmarker(w,h,v.hit)
  if(alive&&!menu)damageArcs(w,h,v.damage)
  if(v.obj&&!menu)markers(w,h,v.obj.markers,v.t)
- topBar(w,v);bombStatus(w,h,v,alive);objStatus(w,h,v,alive);feed(w,v.feed);minimap(v)
- if(v.callout)text(String(v.callout).toUpperCase(),20*S+90*S,(mmSize()+40)*S,15,YEL)
- chat(h,v.chat)
- if(alive){health(h,me,v.mode);ammo(w,h,me);streaks(w,h,v.streak)}
+ topBar(w,v);bombStatus(w,h,v,alive);objStatus(w,h,v,alive)
+ if(!v.docked)feed(w,v.feed),minimap(v)
+ if(v.callout&&!v.docked)text(String(v.callout).toUpperCase(),20*S+90*S,(mmSize()+40)*S,15,YEL)
+ const lh=h-num(v.lift?.left),rh=h-num(v.lift?.right)
+ chat(lh,v.chat)
+ if(alive){health(lh,me,v.mode,v.taps);ammo(w,rh,me,v.taps);streaks(w,rh,v.streak)}
  else spectate(w,h,v)
  if(alive&&v.prompt)text(v.prompt,w/2,h/2+90*S,16,YEL)
  if(!menu)banner(w,h,v.banner,v.t)
- if(shop)buyMenu(w,h,v,!alive)
+ if(shop&&!(v.buy.touch&&!alive))buyMenu(w,h,v,!alive)
  if(v.scoreboard)scoreboard(w,h,v)
  if(num(v.flash)>0){c.globalAlpha=clamp(v.flash,0,1);c.fillStyle='#fff';c.fillRect(0,0,w,h);c.globalAlpha=1}
  c.restore()
@@ -189,6 +198,7 @@ function topBar(w,v){
  const T=v.top;if(!T)return
  const X=w/2,bw=360*S,bh=58*S,y=12*S
  caption(X-bw/2,y,bw,bh,'#22283a',.2,false)
+ v.taps.scores={x:X-bw/2,y:0,w:bw,h:y+bh+18*S}
  for(const[side,s]of[[-1,T.left],[1,T.right]])if(s){
   const x=X+side*bw*.33
   caption(x-46*S,y+6*S,92*S,bh-12*S,css(s.color),.2,true)
@@ -308,15 +318,16 @@ function banner(w,h,b,t){
 }
 
 const mmSize=()=>200
-function minimap(v){
+function minimap(v,at){
  const m=v.map,me=v.me;if(!m?.areas?.length)return
- const de=v.mode==='de',size=mmSize()*S,x0=14*S,y0=14*S,cx=x0+size/2,cy=y0+size/2,R=num(v.mapRange,22),k=size/2/R
+ // at: {x,y,w,h} for a grip screen (any aspect: the range spans the short side), else the square top-left one
+ const de=v.mode==='de',sw=at?.w??mmSize()*S,sh=at?.h??mmSize()*S,x0=at?.x??14*S,y0=at?.y??14*S,cx=x0+sw/2,cy=y0+sh/2,R=num(v.mapRange,22),k=Math.min(sw,sh)/2/R
  const yaw=num(me.yaw),cs=Math.cos(yaw),sn=Math.sin(yaw),mx=num(me.x),mz=num(me.z),my=num(me.y)
  // world (x,z) -> screen, rotated so the player's forward points up
  const P=(x,z)=>{const dx=x-mx,dz=z-mz;return[cx+(dx*cs+dz*sn)*k,cy+(-dx*sn+dz*cs)*k]}
- caption(x0-6*S,y0-6*S,size+12*S,size+12*S,'#2a3146',0)
- c.save();c.beginPath();c.rect(x0,y0,size,size);c.clip()
- c.fillStyle='#1b2030';c.fillRect(x0,y0,size,size)
+ if(!at)caption(x0-6*S,y0-6*S,sw+12*S,sh+12*S,'#2a3146',0)
+ c.save();c.beginPath();if(at&&c.roundRect)c.roundRect(x0,y0,sw,sh,10*S);else c.rect(x0,y0,sw,sh);c.clip()
+ c.fillStyle='#1b2030';c.fillRect(x0,y0,sw,sh)
  const levels=levelsOf(m),cur=nearest(levels,floorAt(m,mx,mz,my)),quad=a=>{const p=[...P(a.x0,a.z0),...P(a.x1,a.z0),...P(a.x1,a.z1),...P(a.x0,a.z1)];poly(p)}
  const same=a=>Math.abs(num(a.y)-cur)<1.2,below=m.areas.filter(a=>!same(a)&&a.y<cur),above=m.areas.filter(a=>!same(a)&&a.y>cur)
  for(const a of below){quad(a);c.fillStyle='rgba(120,130,160,.25)';c.fill();c.lineWidth=1*S;c.strokeStyle='rgba(255,246,220,.2)';c.stroke()}
@@ -362,11 +373,54 @@ function minimap(v){
  text('N',...P(mx,mz-R*.9),11,'rgba(255,246,220,.6)')
  // level indicator: stacked bars, current one lit
  if(levels.length>1){
-  const lx=x0+size+12*S,bh=10*S
-  levels.forEach((y,i)=>{const yy=y0+size-(i+1)*(bh+4*S),on=Math.abs(y-cur)<.01
+  const lx=at?x0+sw-28*S:x0+sw+12*S,bh=10*S
+  levels.forEach((y,i)=>{const yy=y0+sh-(at?4*S:0)-(i+1)*(bh+4*S),on=Math.abs(y-cur)<.01
    c.fillStyle=on?YEL:'rgba(255,246,220,.3)';c.fillRect(lx,yy,22*S,bh);c.lineWidth=2*S;c.strokeStyle=INK;c.strokeRect(lx,yy,22*S,bh)
-   if(on)text('L'+(i+1),lx+36*S,yy+bh/2,13,YEL)})
+   if(on)text('L'+(i+1),at?lx-14*S:lx+36*S,yy+bh/2,13,YEL)})
  }
+}
+// ---------- touch grip screens (touch.js puts a canvas in each grip's top half; main.js draws them every frame) ----------
+// Both take the screen's CSS size; the caller sets any device-pixel transform first. Like drawHud they read only
+// `view` and leave ctx as found.
+// Left grip: the minimap (forward up, level bars beside it) with the area label under it, fitted to the box.
+export function drawMapScreen(ctx,w,h,view){
+ if(!view?.me||!(w>0&&h>0))return
+ c=ctx;c.save()
+ const pad=6,label=view.callout?String(view.callout).toUpperCase():''
+ S=clamp((w-2*pad)/mmSize(),.5,1.6)
+ const lh=label?26*S:0,mw=w-2*pad,mh=Math.max(20,Math.min(h-2*pad-lh,1.5*mw)),y=Math.max(pad,(h-mh-lh)/2)
+ if(view.map?.areas?.length)minimap(view,{x:pad,y,w:mw,h:mh})
+ if(label){
+  const n=Math.min(15,15*(w-10)/Math.max(1,tw(label,15)))
+  text(label,w/2,y+mh+lh/2+2*S,n,YEL)
+ }
+ c.restore()
+}
+// Right grip: the kill feed, newest first, two compact lines a row (killer / weapon, HEAD, victim), clipped to the box.
+export function drawFeedScreen(ctx,w,h,view){
+ if(!view?.me||!(w>0&&h>0))return
+ c=ctx;c.save()
+ c.beginPath();c.rect(0,0,w,h);c.clip()
+ S=clamp(w/170,.7,1.4)
+ const pad=6*S,rw=w-2*pad,rh=40*S,rows=(view.feed||[]).filter(r=>fade(r.age,5,6)>0)
+ if(!rows.length)text('NO K.O.s YET',w/2,h/2,12,'rgba(255,246,220,.28)','center',false)
+ let y=pad
+ const fit=(s,n,room)=>{s=String(s);if(tw(s,n)<=room)return s;while(s.length>1&&tw(s+'…',n)>room)s=s.slice(0,-1);return s+'…'}
+ for(const r of rows.slice(0,6)){
+  if(y+rh>h)break
+  c.globalAlpha=fade(r.age,5,6)
+  caption(pad,y,rw-4*S,rh,r.mine?YEL:'rgba(16,19,28,.85)',.08,!!r.mine)
+  const x0=pad+8*S,room=rw-20*S,l1=y+11*S,l2=y+rh-11*S
+  text(fit(r.killer||'',14,room),x0,l1,14,bright(css(r.killerColor)),'left')
+  let cx=x0
+  const wp=fit(String(r.weapon||'').toUpperCase(),10,room*.5),ww=tw(wp,10)+10*S
+  caption(cx,l2-7*S,ww,14*S,PAPER,.2);text(wp,cx+ww/2,l2,10,INK,'center',false);cx+=ww+4*S
+  if(r.head){const hw=tw('HEAD',10)+10*S;caption(cx,l2-7*S,hw,14*S,GOLD,.2);text('HEAD',cx+hw/2,l2,10,INK,'center',false);cx+=hw+4*S}
+  text(fit('▸ '+String(r.victim||''),13,Math.max(10,x0+room-cx)),cx,l2,13,bright(css(r.victimColor)),'left')
+  y+=rh+5*S
+ }
+ c.globalAlpha=1
+ c.restore()
 }
 function circle(x,y,r,fill,line=INK){c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fillStyle=fill;c.fill();c.lineWidth=2*S;c.strokeStyle=fill==='rgba(0,0,0,0)'?line:INK;c.stroke()}
 // distinct floor heights (merged within 1.2 m), lowest first
@@ -395,7 +449,7 @@ function chat(h,list){
  }
  c.globalAlpha=1
 }
-function health(h,me,mode){
+function health(h,me,mode,taps={}){
  const x=16*S,y=h-96*S,pw=260*S,ph=80*S,hp=Math.max(0,Math.ceil(num(me.hp))),ar=Math.max(0,Math.ceil(num(me.armor)))
  caption(x,y,pw,ph,PAPER,.12,true)
  text(hp,x+56*S,y+34*S,40,hp<35?RED:INK,'center',false)
@@ -406,14 +460,16 @@ function health(h,me,mode){
  poly([sx,sy,sx+16*S,sy,sx+16*S,sy+12*S,sx+8*S,sy+20*S,sx,sy+12*S]);c.fillStyle=ar?BLUE:'rgba(16,19,28,.25)';c.fill();c.lineWidth=2*S;c.strokeStyle=INK;c.stroke()
  text(ar,sx+24*S,sy+10*S,16,INK,'left',false)
  let ix=x+170*S
- if(mode==='de')text('$'+num(me.cash),x+pw-24*S,y-12*S,18,GREEN,'right')
+ if(mode==='de'){text('$'+num(me.cash),x+pw-24*S,y-12*S,18,GREEN,'right');taps.buy={x:x+pw-120*S,y:y-30*S,w:120*S,h:34*S}}
  if(me.kit){caption(ix,y+44*S,28*S,22*S,GREEN,.2);text('KIT',ix+14*S,y+55*S,9,INK,'center',false);ix+=34*S}
  if(me.hasBomb){caption(ix,y+44*S,40*S,22*S,RED,.2);text('BOMB',ix+20*S,y+55*S,9,PAPER,'center',false)}
 }
-function ammo(w,h,me){
+function ammo(w,h,me,taps={}){
  const W=me.weapon;if(!W)return
  const pw=280*S,ph=80*S,x=w-16*S-pw,y=h-96*S
  caption(x,y,pw,ph,PAPER,.12,true)
+ // Touch: the weapon name half swaps, the ammo count half reloads.
+ taps.swap={x,y,w:pw*.45,h:ph};taps.reload={x:x+pw*.45,y,w:pw*.55,h:ph}
  text(String(W.name||W.id||'').toUpperCase(),x+20*S,y+18*S,16,INK,'left',false)
  const melee=!Number.isFinite(W.magSize)||W.magSize<=0
  if(W.reload>0){
@@ -470,14 +526,20 @@ function spectate(w,h,v){
 }
 
 function buyMenu(w,h,v,pick){
- const B=v.buy,cash=pick?Infinity:num(v.me.cash),items=(B.items||[]).slice(0,9),cols=pick?clamp(items.length,1,4):3,cw=200*S,chh=86*S,g=12*S
+ const B=v.buy,cash=pick?Infinity:num(v.me.cash),items=(B.items||[]).slice(0,9),cw=200*S,chh=86*S,g=12*S
+ // Fewer columns when the row would run off a narrow view (4 loadout cards become 2x2, the 3-wide shop 2-wide).
+ let cols=pick?clamp(items.length,1,4):3
+ while(cols>1&&cols*cw+(cols+1)*g>w-8*S)cols=cols===4?2:cols-1
  const pw=cols*cw+(cols+1)*g,ph=Math.ceil(items.length/cols)*(chh+g)+g+70*S,x=(w-pw)/2,y=pick?Math.max(10*S,(h-ph)/2-70*S):(h-ph)/2
  caption(x,y,pw,ph,'#22283a',.04,false)
+ // Where the panel and each item went, for touch: main.js turns a tap into the matching 1-9.
+ B.panel={x,y,w:pw,h:ph};B.rects=[]
  text(pick?'PICK LOADOUT':'BOLT SHOP',x+24*S,y+30*S,26,YEL,'left')
  if(!pick)text('$'+cash,x+pw-24*S,y+30*S,24,GREEN,'right')
  if(!pick&&Number.isFinite(B.time))text(Math.ceil(Math.max(0,B.time))+'s',x+pw/2,y+30*S,16,PAPER)
  items.forEach((it,i)=>{
   const cx=x+g+(i%cols)*(cw+g),cy=y+56*S+Math.floor(i/cols)*(chh+g),ok=cash>=num(it.price),own=!!it.owned
+  B.rects[i]={x:cx,y:cy,w:cw,h:chh}
   c.globalAlpha=ok||own?1:.78
   caption(cx,cy,cw,chh,own?'#c6f2d0':ok?PAPER:'#d4d6dc',.08,ok&&!own)
   caption(cx+6*S,cy+6*S,30*S,26*S,YEL,.15);text(it.key??i+1,cx+21*S,cy+19*S,16,INK,'center',false)

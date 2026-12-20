@@ -82,9 +82,9 @@ const svgOf=(id,vb='-100 -100 200 200',extra='')=>{const f=faceParts(id)
  return `<svg viewBox="${vb}" overflow="visible"><g class="base">${f.base}</g><g class="cap">${f.cap}${extra}</g></svg>`}
 // Light-grey "laser-printed" legend with a fine toner grain, for the Walkman keys.
 const laser=(t,fs)=>`<text x="0" y="-2" text-anchor="middle" dominant-baseline="central" font-size="${fs}" font-weight="700" fill="#d9d7cf" font-family="'DejaVu Sans',Verdana,sans-serif" letter-spacing="1" filter="url(#ko-toner)" opacity=".95">${t}</text>`
-// The Game & Watch D-pad: four triangle buttons, laid out in px at k=1 about the pad's centre (pods6-169.html).
-function dpadSvg(){
- const {sc,vg,hg,lrs,w,h}=DPAD,tri=(k,x,y,s)=>{const f=faceParts(k)
+// The Game & Watch D-pad: four triangle buttons, laid out in px at k=1 about the pad's centre (pods6-169.html), all scaled by g.
+function dpadSvg(g=1){
+ const {lrs}=DPAD,[sc,vg,hg,w,h]=[DPAD.sc,DPAD.vg,DPAD.hg,DPAD.w,DPAD.h].map(v=>v*g),tri=(k,x,y,s)=>{const f=faceParts(k)
   return `<g class="tri ${k}" transform="translate(${x},${y}) scale(${s})"><g class="base">${f.base}</g><g class="cap">${f.cap}</g></g>`}
  return `<svg viewBox="${-w/2} ${-h/2} ${w} ${h}" overflow="visible">${tri('dup',0,-vg,sc)}${tri('ddn',0,vg,sc)}${tri('dlt',-hg,0,sc*lrs)}${tri('drt',hg,0,sc*lrs)}</svg>`
 }
@@ -251,11 +251,11 @@ export function createTouch(nipplejs,game){
  function dpad(c){
   const el=document.createElement('div');el.className='dpad'
   Object.assign(el.style,{left:c.x-c.w/2+'px',top:c.y-c.h/2+'px',width:c.w+'px',height:c.h+'px'})
-  el.innerHTML=dpadSvg()
+  el.innerHTML=dpadSvg(c.g)
   const tri={up:el.querySelector('.dup'),down:el.querySelector('.ddn'),left:el.querySelector('.dlt'),right:el.querySelector('.drt')}
   let id=null
   const set=e=>{
-   const r=el.getBoundingClientRect(),v=dpadVector(e.clientX-(r.left+r.width/2),e.clientY-(r.top+r.height/2),9*c.k)
+   const r=el.getBoundingClientRect(),v=dpadVector(e.clientX-(r.left+r.width/2),e.clientY-(r.top+r.height/2),9*c.k*c.g)
    move={x:v.x,y:v.y}
    const on=new Set(v.dir.split(' '));for(const [k,t] of Object.entries(tri))t.classList.toggle('down',on.has(k))
   }

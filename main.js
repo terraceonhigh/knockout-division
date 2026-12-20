@@ -751,7 +751,7 @@ function hudView(t){
    owned:mode==='de'?me.weapons.primary===id||me.weapons.nades.includes(id)||id==='armor'&&me.armor>=100||id==='kit'&&me.kit:me.loadout===id}))
    // Attackers cannot carry a kit: leave the card out (it is last, so the other keys keep their numbers).
    .filter(it=>!(mode==='de'&&it.name===GEAR.kit.name&&me.team===attack))}:null,
-  chat,prompt,docked:!!touch.screens}
+  chat,prompt,docked:!!touch.screens,lift:touch.lift}
 }
 
 // ---------- rendering ----------
@@ -943,6 +943,7 @@ function touchAuto(dt){
 function touchContext(){
  if(!touch.active)return
  const p=lastHud?.prompt||''
+ touch.setGun(me?.alive?weaponId(me):null)
  touch.setContext({use:!!me?.alive&&(/\bE\b/.test(p)||me.progress>0),
   streaks:new Set(me?.alive?(lastHud?.streak?.rewards||[]).filter(r=>r.ready).map(r=>r.at):[])})
 }
@@ -1011,7 +1012,7 @@ const touch=createTouch(nipplejs,{
   }else{mouse.aim=false;tPress('mouse','fire',false)}
  },
  jump(){tPress('key','Space',true);tPress('key','Space',false)},
- call(name){if(name==='pause')pause()},
+ call(name){if(name==='pause')pause();if(name==='swap'&&state==='play'&&me.alive)cycleSlot(1)},
  look(dx,dy){
   if(state!=='play'||!me.alive)return
   const sens=TOUCH_LOOK*cam.fov/BASE_FOV

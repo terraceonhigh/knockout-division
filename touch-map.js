@@ -2,8 +2,9 @@
 // aim maths. touch.js puts them on screen; this file is plain data and maths so it can be tested in node.
 // Nothing here keeps a timer: every function that cares about time takes the clock as an argument.
 
-// The four always-on buttons, the contextual ones, and the two pills. Everything else is a tap on the HUD
-// (ammo = reload, weapon name = swap, cash = buy, score bar = scores) or automatic (reload when empty).
+// The four always-on buttons, SWAP, the contextual ones, and the two keys. Everything else is a tap on the HUD
+// (ammo = reload, weapon name = swap too, cash = buy, score bar = scores) or automatic (reload when empty).
+// Movement is the D-pad (landscape) or the stick (portrait): see dpadVector and stickVector.
 // key: held like that key (main.js's keys + onkeydown/onkeyup); mouse: held like that mouse flag; call: a one-shot.
 export const ACTIONS={
  fire:{special:'fire',label:'FIRE'},       // hold = aim down sights (+ gentle aim assist); scoped weapons fire on release
@@ -16,6 +17,7 @@ export const ACTIONS={
  streak7:{key:'KeyV',label:'GLOVE',context:true},
  pause:{call:'pause',label:'❚❚'},
  debug:{call:'debug',label:'DBG'},
+ swap:{call:'swap',label:'SWAP'},          // the current gun's silhouette; a tap cycles to the next gun (T, 20 Dec)
 }
 // HUD regions that act like buttons (drawHud writes their rects into view.taps).
 export const HUD_TAPS={swap:'swap weapon',reload:'reload',buy:'buy menu',scores:'scoreboard'}
@@ -106,99 +108,131 @@ export function hudTap(taps,x,y){
 }
 
 // ---------- layout ----------
-// Landscape screens get putty grips at both edges, and so do near-square ones big enough to fit them (a foldable's
-// inner screen, T 19 Dec); portrait screens get a putty panel below.
-export const SQUARE=1.3 // below this w/h a wide layout is "squarish": the grips keep their full size and the view narrows
+// T's cel controls (20 Dec 2026; staging/ko-mockups/PROD-SPEC.md, pods6-169.html, pods5-tall-grid.html).
+// Landscape, and near-square foldables (which keep the landscape controls rather than the portrait panel): the game
+// fills the screen and two putty pods sit over its bottom corners. Right pod: FIRE, with SWAP (the current gun), Nade,
+// Mitt and Jump on a circle about its crosshair, pi/4 apart, each button's centre of mass on the circle; the pod
+// shrink-wraps them with 18 px margins. Left pod (the same size): the Walkman PAUSE and DBG keys top-left and the Game &
+// Watch D-pad. Portrait: a panel below the game (knob stick; Nade/Swap over Jump/Mitt; FIRE below them).
+// Every control has a box (ctlBox) that is its touch target; buttons also carry s, their face's scale (a face is about
+// 200 units across, so a button's box is 200*s px).
+export const SQUARE=1.3 // w/h from which a screen is "real" landscape
 export const isWide=(w,h)=>w/h>=SQUARE||w/h>=.8&&w>=600
-// Grips split in two (T, 19 Dec 20:31Z: "each control segment is half tall... the top left and right corners can be
-// for the minimap and the kill feed"): the bottom of each grip holds its controls, the top a recessed screen (left:
-// minimap + area label, right: kill feed). Compact design spaces for the bottom: 170x210 per grip, x from the grip's
-// left edge (left grip: 0 = screen edge; right grip: 170 = screen edge). FIRE and MOVE sit low and outward.
-const CLUSTER_H=210
-const GRIP_L=[
- {id:'stick',x:72,y:132,d:108,shape:'stick'},
- {id:'pause',x:34,y:20,d:52,shape:'pill'},
- {id:'debug',x:90,y:20,d:52,shape:'pill'},
- {id:'streak7',x:144,y:20,d:52,shape:'pill'},
- {id:'streak3',x:48,y:56,d:62,shape:'pill'},
- {id:'streak5',x:120,y:56,d:62,shape:'pill'},
- {id:'use',x:146,y:168,d:48},
+// Design numbers at 1280x720 (k=1), measured from pods6-169.html. Right pod: dx in from the right edge, dy up from the
+// bottom; left pod: x in from the left edge.
+export const POD={w:338.83,h:269.41,margin:18}
+export const RING={r:138,deg:{jump:180,punch:135,swap:90,nade:45}} // about FIRE's crosshair
+export const COM={jump:[-.505,4.513],punch:[-.311,-9.622],nade:[6.181,-4.07]} // centre of mass of each face, units
+const BS=.345 // the four small buttons
+const POD_R=[
+ {id:'fire',dx:151.5,dy:92,s:.78},
+ {id:'jump',dx:289.33,dy:93.56,s:BS},   // 9 o'clock
+ {id:'punch',dx:248.97,dy:186.26,s:BS}, // 10:30
+ {id:'swap',dx:146.42,dy:231.75,s:BS},  // 12 o'clock
+ {id:'nade',dx:56.05,dy:188.18,s:BS},   // 1:30
 ]
-const GRIP_R=[
- {id:'fire',x:106,y:128,d:112},
- {id:'jump',x:34,y:172,d:54},
- {id:'punch',x:36,y:80,d:54},
- {id:'nade',x:104,y:28,d:50},
+export const KEY={w:62,h:40,gap:20} // Walkman keys, px at k=1 (the key face is 124x80 units at scale .5)
+export const DPAD={sc:.42,vg:21,hg:73,lrs:.72,w:250,h:176} // triangle scale, up/down and left/right offsets, left/right scale; box
+export const SWAP_BOX={w:318,h:170} // SWAP's touch target, units (the gun silhouette; the morph may spill past it)
+const POD_L=[
+ {id:'pause',x:POD.margin+KEY.w/2,dy:POD.h-POD.margin-KEY.h/2,shape:'key'},
+ {id:'debug',x:POD.margin+KEY.w*1.5+KEY.gap,dy:POD.h-POD.margin-KEY.h/2,shape:'key'},
+ {id:'dpad',x:169.41,dy:112.7,shape:'dpad'},
 ]
-// The old full-height grips (170x390), for landscape screens too short for a split (see layout).
-const TALL_L=[
- {id:'stick',x:85,y:250,d:105,shape:'stick'},
- {id:'pause',x:55,y:40,d:52,shape:'pill'},
- {id:'debug',x:118,y:40,d:52,shape:'pill'},
- {id:'use',x:85,y:140,d:56},
- {id:'streak3',x:50,y:84,d:60,shape:'pill'},
- {id:'streak5',x:120,y:84,d:60,shape:'pill'},
- {id:'streak7',x:85,y:352,d:60,shape:'pill'},
-]
-const TALL_R=[
- {id:'fire',x:78,y:262,d:115},
- {id:'jump',x:48,y:132,d:58},
- {id:'punch',x:124,y:152,d:54},
- {id:'nade',x:106,y:50,d:50},
-]
+// Contextual buttons (E, streak rewards) only show when the game offers them. Landscape: a tray at the bottom of the
+// view between the pods; portrait: free spots on the panel.
+const TRAY=[{id:'streak3',d:56,shape:'pill'},{id:'streak5',d:56,shape:'pill'},{id:'streak7',d:56,shape:'pill'},{id:'use',s:.27}]
+// Portrait panel, 390 x PANEL_H design px from its top-left (pods5-tall-grid.html, panel top at 500 on 390x844).
+export const PANEL_H=344
 const PANEL=[
- {id:'stick',x:95,y:190,d:112,shape:'stick'},
- {id:'fire',x:296,y:236,d:110},
- {id:'jump',x:246,y:104,d:62},
- {id:'punch',x:340,y:120,d:54},
- {id:'nade',x:196,y:318,d:50},
- {id:'use',x:196,y:216,d:54},
- {id:'pause',x:165,y:30,d:52,shape:'pill'},
- {id:'debug',x:228,y:30,d:52,shape:'pill'},
- {id:'streak3',x:48,y:30,d:62,shape:'pill'},
- {id:'streak5',x:48,y:68,d:62,shape:'pill'},
- {id:'streak7',x:342,y:30,d:62,shape:'pill'},
+ {id:'stick',x:97.5,y:174.16,s:.7316,shape:'stick'},
+ {id:'fire',x:285.675,y:259.08,s:.62},
+ {id:'nade',x:239.96,y:57.21,s:.2976},
+ {id:'swap',x:333.95,y:54.48,s:.2976},
+ {id:'jump',x:241.95,y:141.51,s:.2976},
+ {id:'punch',x:329.64,y:145.71,s:.2976},
+ {id:'pause',x:8+KEY.w/2,y:41,shape:'key'},
+ {id:'debug',x:8+KEY.w*1.5+KEY.gap,y:41,shape:'key'},
+ {id:'streak3',x:39,y:82,d:52,shape:'pill'},
+ {id:'streak5',x:101,y:82,d:52,shape:'pill'},
+ {id:'streak7',x:163,y:82,d:52,shape:'pill'},
+ {id:'use',x:192,y:300,s:.25},
 ]
 // Pills are half as tall as wide, never under 28 px.
 export const barHeight=d=>Math.max(28,Math.round(d*.5))
 const MAX_SCALE=1.25 // tablets: bigger targets, not giant ones
-const MIN_SPLIT=.84 // below this scale the split grip's smallest buttons would drop under 40 px: keep the old grips
-const SPREAD=1.45 // a roomy bottom half spreads the cluster upward this much at most (sizes stay at the scale)
 
-const place=(list,s,ox,oy,sy=s,bottom=0)=>list.map(c=>({...c,shape:c.shape||'button',context:!!ACTIONS[c.id]?.context,x:ox+c.x*s,y:oy-(bottom-c.y)*sy,d:c.d*s}))
-const placeTop=(list,s,ox,oy)=>list.map(c=>({...c,shape:c.shape||'button',context:!!ACTIONS[c.id]?.context,x:ox+c.x*s,y:oy+c.y*s,d:c.d*s}))
+// A control's touch box {x0,y0,x1,y1} (screen CSS px).
+export function ctlBox(c){
+ const w=c.w??c.d,h=c.h??(c.shape==='pill'?barHeight(c.d):c.d)
+ return {x0:c.x-w/2,x1:c.x+w/2,y0:c.y-h/2,y1:c.y+h/2}
+}
+// Size a design entry at scale k, centred on (x,y).
+function sized(c,k,x,y){
+ const o={id:c.id,shape:c.shape||'button',context:!!ACTIONS[c.id]?.context,x,y,k}
+ if(o.shape==='key')Object.assign(o,{d:KEY.w*k,w:KEY.w*k,h:KEY.h*k})
+ else if(o.shape==='dpad')Object.assign(o,{d:DPAD.w*k,w:DPAD.w*k,h:DPAD.h*k})
+ else if(o.shape==='pill')o.d=c.d*k
+ else{
+  o.s=c.s*k
+  if(c.id==='swap')Object.assign(o,{shape:'swap',d:SWAP_BOX.w*o.s,w:SWAP_BOX.w*o.s,h:SWAP_BOX.h*o.s})
+  else o.d=200*o.s
+ }
+ return o
+}
+// The pods' scale: the mockup's size at 1280x720, never so small that the small buttons drop under ~45 px (short
+// landscape phones get taller pods instead), and no more than MAX_SCALE on tablets.
+export function podScale(w,h){
+ const base=Math.min(w/1280,h/720),floor=Math.min(.72,w*.3/POD.w,h*.5/POD.h)
+ return Math.min(MAX_SCALE,Math.max(base,floor))
+}
 
-// Where the game view goes and where every control sits, for a w x h screen (CSS pixels).
-// Wide layouts also give pads (each grip's control area) and screens ({map, feed}: the recessed boxes in the grips'
-// top halves), or screens null on short landscape phones where the controls need the grip's full height.
+// Where the game view goes and where every control sits, for a w x h screen (CSS pixels). panels: the putty behind
+// the controls (pods or the portrait panel); pads: where the K.O. loadout buttons go; screens: always null now (the
+// HUD draws the minimap and feed on the view; kept for main.js's grip-screen hook).
 export function layout(w,h){
  if(isWide(w,h)){
-  // Real landscape: a fifth of the width each. Squarish: up to 190 px (or a quarter of the width) so the buttons
-  // stay thumb-sized; the game view keeps the middle half.
-  const g=Math.round(Math.min(w/h<SQUARE?Math.max(.2*w,Math.min(190,.25*w)):.2*w,.48*h))
-  const panels=[{x:0,y:0,w:g,h,side:'left'},{x:w-g,y:0,w:g,h,side:'right'}],view={x:g,y:0,w:w-2*g,h}
-  // The control half: half the height, or up to 65% when the cluster needs it to reach its width-bound size.
-  const sw=Math.min(g/170,MAX_SCALE),ch=Math.min(.65*h,Math.max(h/2,CLUSTER_H*sw+8)),s=Math.min(sw,(ch-8)/CLUSTER_H)
-  if(s>=MIN_SPLIT){
-   // Bottom-aligned (thumbs rest low), spread upward a little when the half is roomy.
-   const sy=Math.min(s*SPREAD,Math.max(s,(ch-14)/CLUSTER_H)),ox=(g-170*s)/2
-   const base=h-10 // design y=CLUSTER_H lands here (minus the bottom margin)
-   const pads=panels.map(p=>({x:p.x,y:h-ch,w:g,h:ch,side:p.side}))
-   const top=h-ch,m=Math.max(8,Math.round(.06*g))
-   const scr=p=>({x:p.x+m,y:m,w:g-2*m,h:top-m-4})
-   return {kind:'wide',scale:s,view,panels,pads,screens:{map:scr(panels[0]),feed:scr(panels[1])},
-    controls:[...place(GRIP_L,s,ox,base,sy,CLUSTER_H),...place(GRIP_R,s,w-g+ox,base,sy,CLUSTER_H)]}
-  }
-  const t=Math.min(g/170,h/390,MAX_SCALE),oy=(h-390*t)/2,ox=(g-170*t)/2
-  return {kind:'wide',scale:t,view,panels,pads:panels,screens:null,controls:[...placeTop(TALL_L,t,ox,oy),...placeTop(TALL_R,t,w-g+ox,oy)]}
+  const k=podScale(w,h),pw=POD.w*k,ph=POD.h*k
+  const panels=[{x:0,y:h-ph,w:pw,h:ph,side:'podL'},{x:w-pw,y:h-ph,w:pw,h:ph,side:'podR'}]
+  const controls=[...POD_L.map(c=>sized(c,k,c.x*k,h-c.dy*k)),...POD_R.map(c=>sized(c,k,w-c.dx*k,h-c.dy*k))]
+  // The tray: bottom centre, between the pods, at least thumb-sized.
+  const tk=Math.max(k,.85),items=TRAY.map(c=>sized(c,tk,0,0)),gap=8*tk
+  const tw=items.reduce((a,c)=>a+(c.w??c.d),0)+gap*(items.length-1)
+  let x=w/2-tw/2
+  for(const c of items){const cw=c.w??c.d;c.x=x+cw/2;c.y=h-12*tk-(c.shape==='pill'?barHeight(c.d):c.d)/2;x+=cw+gap;controls.push(c)}
+  return {kind:'wide',scale:k,view:{x:0,y:0,w,h},panels,pads:panels,screens:null,lift:{left:ph,right:ph},tray:true,controls}
  }
- const p=Math.round(Math.min(.5*h,Math.max(.4*h,386*Math.min(w/390,MAX_SCALE)))),s=Math.min(w/390,p/386,MAX_SCALE),ox=(w-390*s)/2,oy=h-p+(p-386*s)/2
- return {kind:'tall',scale:s,view:{x:0,y:0,w,h:h-p},panels:[{x:0,y:h-p,w,h:p,side:'bottom'}],screens:null,controls:placeTop(PANEL,s,ox,oy)}
+ const s=Math.min(w/390,.5*h/PANEL_H,MAX_SCALE),p=PANEL_H*s,ox=(w-390*s)/2,oy=h-p
+ return {kind:'tall',scale:s,view:{x:0,y:0,w,h:h-p},panels:[{x:0,y:oy,w,h:p,side:'bottom'}],screens:null,lift:null,
+  controls:PANEL.map(c=>sized(c,s,ox+c.x*s,oy+c.y*s))}
+}
+
+// D-pad: a touch at (dx,dy) px from the pad's centre (y down) -> a move vector in stickVector's convention (x right,
+// y forward, length 1 or 0), 8-way: eight 45-degree sectors by angle, so a touch between two triangles is the diagonal.
+// Inside `dead` px nothing moves. dir names the pressed triangles ('up', 'up right', ...) for the visuals.
+export function dpadVector(dx,dy,dead=10){
+ if(!(Math.hypot(dx,dy)>dead))return {x:0,y:0,dir:''}
+ const sec=((Math.round(Math.atan2(-dy,dx)/(Math.PI/4))%8)+8)%8 // 0 = right, counter-clockwise
+ const a=sec*Math.PI/4,r=v=>Math.abs(v)<1e-9?0:v
+ const x=r(Math.cos(a)),y=r(Math.sin(a))
+ return {x,y,dir:[y>0?'up':y<0?'down':'',x>0?'right':x<0?'left':''].filter(Boolean).join(' ')}
+}
+
+// SWAP cycles the guns the player has in the order the game's number keys use; the next gun after `cur`.
+export function nextGun(have,cur){return have.length?have[(have.indexOf(cur)+1)%have.length]:cur}
+// The morph between two guns as strips to play (touch.js has one strip per primary, gun -> popper): [{gun, from, to}]
+// in frame fractions (0 = the gun, 1 = the popper). Primary -> primary goes through the doughball halfway.
+export function morphPlan(from,to,strips){
+ if(from===to||!from||!to)return []
+ const has=g=>strips.includes(g)
+ if(to==='popper'&&has(from))return [{gun:from,from:0,to:1}]
+ if(from==='popper'&&has(to))return [{gun:to,from:1,to:0}]
+ if(has(from)&&has(to))return [{gun:from,from:0,to:.5},{gun:to,from:.5,to:0}]
+ return []
 }
 
 // The K.O. loadout picker on touch: n big gun buttons on the pad itself, in place of the normal controls (T, 19 Dec).
-// Portrait: a 2x2 grid on the bottom panel. Grips: two stacked in each grip's control half (left grip the first half),
-// so the screens above stay up.
+// Portrait: a 2x2 grid on the bottom panel. Pods: two stacked in each pod, kept low where the thumbs rest.
 // Returns [{x,y,w,h}] (screen CSS px), top-left corners.
 export function pickSlots(L,n=4){
  const out=[],pad=10*L.scale
@@ -209,11 +243,9 @@ export function pickSlots(L,n=4){
  if(L.kind==='tall')grid(L.panels[0],2,Math.ceil(n/2),0,n)
  else{
   const half=Math.ceil(n/2)
-  // Keep the buttons low, where the thumbs rest, and not taller than about their width (a full-height grip leaves
-  // its rounded ends alone).
-  for(const [k,p] of (L.pads||L.panels).entries()){
-   const rows=k?n-half:half,want=Math.min(p.h,(1.2*p.w+pad)*rows+pad),m=p.h-want
-   grid({x:p.x,y:p.y+(L.screens?m:m/2),w:p.w,h:want},1,rows,k?half:0,rows)
+  for(const [k,p] of L.pads.entries()){
+   const rows=k?n-half:half,want=Math.min(p.h,(1.2*p.w+pad)*rows+pad)
+   grid({x:p.x,y:p.y+p.h-want,w:p.w,h:want},1,rows,k?half:0,rows)
   }
  }
  return out

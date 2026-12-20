@@ -38,6 +38,8 @@
 //  chat:[{name, color, text, age}],  bot team callouts; fades 4..5 s
 //  docked:bool,             touch grips show the minimap, area label and kill feed in their own screens
 //                            (drawMapScreen, drawFeedScreen), so the view leaves them out
+//  lift:null|{left,right},   touch pods over the view's bottom corners: px they reach up from the bottom, so the
+//                            health (left), ammo and streak (right) panels and the chat sit above them
 //  prompt:null|string,       small hint under the crosshair ('PRESS E TO PICK UP')
 //  obj:null|{kind:'flags'|'hill'|'teddy',                objective modes (modes.js); colours null = neutral
 //    forts?:[{name, x,y,z, r, color, capColor (team taking it), progress:0..1, contested}],
@@ -117,8 +119,9 @@ export function drawHud(ctx,w,h,view){
  topBar(w,v);bombStatus(w,h,v,alive);objStatus(w,h,v,alive)
  if(!v.docked)feed(w,v.feed),minimap(v)
  if(v.callout&&!v.docked)text(String(v.callout).toUpperCase(),20*S+90*S,(mmSize()+40)*S,15,YEL)
- chat(h,v.chat)
- if(alive){health(h,me,v.mode,v.taps);ammo(w,h,me,v.taps);streaks(w,h,v.streak)}
+ const lh=h-num(v.lift?.left),rh=h-num(v.lift?.right)
+ chat(lh,v.chat)
+ if(alive){health(lh,me,v.mode,v.taps);ammo(w,rh,me,v.taps);streaks(w,rh,v.streak)}
  else spectate(w,h,v)
  if(alive&&v.prompt)text(v.prompt,w/2,h/2+90*S,16,YEL)
  if(!menu)banner(w,h,v.banner,v.t)

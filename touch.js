@@ -7,7 +7,7 @@
 // turns touches into presses, and keeps the touch-only settings (tank mode, aim assist, debug overlay).
 // nipplejs (vendor/nipplejs-1.0.4.mjs) is passed in by main.js: it touches `window` as it loads, so this file
 // must stay importable in node for the tests.
-import {ACTIONS,stickVector,dpadVector,layout,barHeight,createJumpDuck,pickSlots,morphPlan,DPAD} from './touch-map.js'
+import {ACTIONS,stickVector,dpadVector,layout,barHeight,createJumpDuck,pickSlots,morphPlan,swapFaceFor,DPAD} from './touch-map.js'
 import {SWAP} from './swap-frames.js'
 
 // Button faces: shapes centred on 0,0, about 200 units across (from staging/ko-mockups/pods6-169.html + fpdraw2.js).
@@ -418,8 +418,9 @@ export function createTouch(nipplejs,game){
    if(c.use===context.use&&c.streaks.size===context.streaks.size&&[...c.streaks].every(s=>context.streaks.has(s)))return
    context=c;showContext()
   },
-  // The gun in hand (a weapon id) for SWAP's face; a change morphs to it. Cheap to call every frame.
-  setGun(id){if(active)swap.set(id||'popper')},
+  // The gun in hand (a weapon id) for SWAP's face; a change morphs to it. Ids without a face (null while K.O.'d, a
+  // nade, the glove) leave it as it is. Cheap to call every frame.
+  setGun(id){const g=swapFaceFor(id,STRIPS);if(active&&g)swap.set(g)},
   get gun(){return swap.gun},
   // The K.O. loadout picker's buttons: [{name, img (data URL or null), owned}] or null; cheap to call every frame.
   setPick(items){

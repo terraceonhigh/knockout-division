@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {ACTIONS,stickVector,tankDrive,TANK_TURN,createJumpDuck,fireStyle,isScoped,wrap,anglesTo,pickTarget,snapPitch,footprintSpan,pickSlots,SQUARE,
- nudge,hudTap,ASSIST_CONE,isWide,layout,barHeight,ctlBox,dpadVector,morphPlan,podScale,POD,RING,COM,KEY,PANEL_H} from './touch-map.js'
+ nudge,hudTap,ASSIST_CONE,isWide,layout,barHeight,ctlBox,dpadVector,morphPlan,swapFaceFor,podScale,POD,RING,COM,KEY,PANEL_H} from './touch-map.js'
 import {SWAP} from './swap-frames.js'
 import {WEAPONS,fire,hitboxes} from './weapons.js'
 
@@ -262,6 +262,8 @@ test('SWAP: a tap cycles the gun (main.js), the face morphs from the old gun to 
  assert.deepEqual(morphPlan('ratchet','popper',S),[{gun:'ratchet',from:0,to:1}])
  assert.deepEqual(morphPlan('popper','clapper',S),[{gun:'clapper',from:1,to:0}],'the way back plays the strip backwards')
  assert.deepEqual(morphPlan('buzzer','longspring',S),[{gun:'buzzer',from:0,to:.5},{gun:'longspring',from:.5,to:0}],'primary to primary via the doughball')
+ for(const id of ['popper',...S])assert.equal(swapFaceFor(id,S),id)
+ for(const id of [null,undefined,'glove','firecracker','talc'])assert.equal(swapFaceFor(id,S),null,`${id} keeps the face`)
  assert.deepEqual(morphPlan('popper','popper',S),[]);assert.deepEqual(morphPlan(null,'popper',S),[]);assert.deepEqual(morphPlan('glove','popper',S),[])
 })
 

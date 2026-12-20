@@ -220,6 +220,9 @@ export function dpadVector(dx,dy,dead=10){
  return {x,y,dir:[y>0?'up':y<0?'down':'',x>0?'right':x<0?'left':''].filter(Boolean).join(' ')}
 }
 
+// Which gun SWAP's face should show for weapon id: a gun with a strip, or the popper; anything else (nothing in
+// hand, a nade, the glove) keeps the face as it is (null), so it never flashes a wrong gun.
+export const swapFaceFor=(id,strips)=>id==='popper'||strips.includes(id)?id:null
 // The morph between two guns as strips to play (touch.js has one strip per primary, gun -> popper): [{gun, from, to}]
 // in frame fractions (0 = the gun, 1 = the popper). Primary -> primary goes through the doughball halfway.
 export function morphPlan(from,to,strips){

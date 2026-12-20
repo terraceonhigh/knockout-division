@@ -164,7 +164,7 @@ for(const [w,h,kind] of [[390,844,'tall'],[844,390,'wide'],[820,1180,'tall'],[11
   assert.equal(L.kind,kind)
   assert.ok(L.view.w>0&&L.view.h>0)
   const ids=new Set(L.controls.map(c=>c.id))
-  for(const id of [...Object.keys(ACTIONS),kind==='tall'?'stick':'dpad'])assert.ok(ids.has(id),id+' placed')
+  for(const id of [...Object.keys(ACTIONS),'dpad'])assert.ok(ids.has(id),id+' placed')
   assert.equal(L.controls.length,ids.size,'one of each')
   assert.equal(L.screens,null,'no grip screens: the HUD draws the minimap and feed on the view')
   if(kind==='tall'){
@@ -193,19 +193,29 @@ for(const [w,h,kind] of [[390,844,'tall'],[844,390,'wide'],[820,1180,'tall'],[11
   // FIRE is the biggest button and sits on the right; movement on the left.
   const by=id=>L.controls.find(c=>c.id===id),F=by('fire')
   for(const id of ['jump','punch','nade','use'])assert.ok(F.d>by(id).d,'FIRE bigger than '+id)
-  assert.ok(F.x>w/2,'FIRE on the right');assert.ok(by(kind==='tall'?'stick':'dpad').x<w/2,'movement on the left')
+  assert.ok(F.x>w/2,'FIRE on the right');assert.ok(by('dpad').x<w/2,'movement on the left');assert.ok(!ids.has('stick'),'the D-pad replaced the stick')
   const cs=L.controls
   for(let i=0;i<cs.length;i++)for(let j=i+1;j<cs.length;j++)assert.ok(!overlap(cs[i],cs[j]),`${cs[i].id} and ${cs[j].id} overlap`)
  })
 }
 
-test('landscape at 1280x720 is the mockup (pods6-169.html), to the pixel', () => {
+test('landscape at 1280x720 is the mockup (pods6-169.html?cel&square), to the pixel', () => {
  const L=layout(1280,720),by=id=>L.controls.find(c=>c.id===id),near=(a,b,e=.6)=>Math.abs(a-b)<=e
  assert.equal(L.scale,1)
- const want={fire:[1128.5,628],jump:[990.67,626.44],punch:[1031.03,533.74],swap:[1133.58,488.25],nade:[1223.95,531.82],dpad:[169.41,607.3]}
+ // the shrink-wrapped cluster moved by the mockup's window.__shift (-3.55, -33.84) so its centre of mass is the square's centre
+ const sx=-3.5517,sy=-33.8381,at=(x,y)=>[x+sx,y+sy]
+ const want={fire:at(1128.5,628),jump:at(990.67,626.44),punch:at(1031.03,533.74),swap:at(1133.58,488.25),nade:at(1223.95,531.82),dpad:[169.41,(381.17+18+40+720)/2]}
  for(const [id,[x,y]] of Object.entries(want))assert.ok(near(by(id).x,x)&&near(by(id).y,y),`${id} at ${by(id).x.toFixed(1)},${by(id).y.toFixed(1)}`)
  const [pl,pr]=L.panels
- assert.ok(near(pr.x,941.17)&&near(pr.y,450.59)&&near(pl.w,338.83)&&near(pl.h,269.41),'pod size and place')
+ assert.ok(near(pr.x,941.17)&&near(pr.y,381.17)&&near(pl.w,338.83)&&near(pl.h,338.83),'square pods, side = the old width')
+ // area-weighted centre of mass of the right cluster on the square's centre
+ const W={fire:(.78*96)**2,jump:(.345*100)**2,punch:(.345*100)**2,nade:(.345*100)**2,swap:90*1.44*90*.96*.5/Math.PI},ids=Object.keys(W),tw=ids.reduce((a,k)=>a+W[k],0)
+ const cx=ids.reduce((a,k)=>a+by(k).x*W[k],0)/tw,cy=ids.reduce((a,k)=>a+by(k).y*W[k],0)/tw
+ assert.ok(near(cx,pr.x+pr.w/2,.01)&&near(cy,pr.y+pr.h/2,.01),`cluster centre ${cx.toFixed(2)},${cy.toFixed(2)}`)
+ // the D-pad: 30% bigger than before, centred left-right in the square and in the room below the keys
+ const dp=by('dpad'),dpb=ctlBox(dp),kb=ctlBox(by('pause'))
+ assert.equal(dp.g,1.3);assert.ok(near(dp.x,pl.w/2)&&near(dp.y,(kb.y1+720)/2),'centred below the keys')
+ assert.ok(dpb.y0>=kb.y1&&dpb.x0>=0&&dpb.x1<=pl.w,'inside the square, clear of the keys')
  // The ring: every small button's centre of mass on a circle about FIRE's crosshair, pi/4 apart, 12 o'clock to 9.
  const F=by('fire')
  for(const [id,deg] of Object.entries(RING.deg)){
@@ -225,18 +235,21 @@ test('pods scale: the mockup size at 1280x720, never too small on a phone, cappe
  assert.equal(podScale(1280,720),1)
  assert.equal(podScale(2560,1440),1.25)
  for(const [w,h] of [[844,390],[740,360],[915,412],[692,717]])assert.ok(podScale(w,h)*.345*200>=42,`${w}x${h} small buttons ${(podScale(w,h)*69).toFixed(0)} px`)
- for(const [w,h] of [[844,390],[740,360]]){const k=podScale(w,h);assert.ok(POD.h*k<=h*.5+.5&&POD.w*k<=w*.3+.5,'pods leave the middle and top for the game')}
+ assert.equal(POD.w,POD.h,'square pods')
+ for(const [w,h] of [[844,390],[740,360]]){const k=podScale(w,h);assert.ok(POD.h*k<=h*.62+.5&&POD.w*k<=w*.3+.5,'pods leave the middle and top for the game')}
 })
 
-test('portrait at 390x844 is the mockup (pods5-tall-grid.html): panel from y=500, 2x2 grid over FIRE', () => {
+test('portrait at 390x844 is the mockup (pods5-tall-grid.html) with the D-pad for the stick: panel from y=500, 2x2 grid over FIRE', () => {
  const L=layout(390,844),by=id=>L.controls.find(c=>c.id===id),near=(a,b,e=.6)=>Math.abs(a-b)<=e
  assert.equal(L.panels[0].y,844-PANEL_H);assert.equal(L.panels[0].y,500)
- assert.ok(near(by('stick').x,97.5)&&near(by('stick').y,674.16)&&near(by('fire').x,285.68)&&near(by('fire').y,759.08))
+ assert.ok(near(by('fire').x,285.68)&&near(by('fire').y,759.08))
+ // the D-pad fills the knob's old space (centred near it, at least as wide), left of the grid and FIRE
+ const dp=by('dpad'),b=ctlBox(dp);assert.ok(Math.hypot(dp.x-97.5,dp.y-674.16)<20&&b.x1-b.x0>=146&&b.x0>=0,'where the knob was')
  // grid: Nade, Swap on top; Jump, Mitt below; centres of mass on the cell centres
  const cell=(id,cx,cy)=>{const c=by(id),[mx,my]=COM[id];assert.ok(near(c.x+mx*c.s,cx,.3)&&near(c.y+my*c.s,cy,.3),id+' centre of mass on its cell')}
  cell('nade',241.8,556);cell('jump',241.8,642.85);cell('punch',329.55,642.85)
  assert.ok(by('swap').y<by('punch').y&&by('swap').x>by('nade').x)
- assert.ok(by('pause').y<by('stick').y&&by('pause').x<by('debug').x)
+ assert.ok(by('pause').y<by('dpad').y&&by('pause').x<by('debug').x)
 })
 
 test('D-pad: 8-way by angle from the centre, diagonals between triangles, a small dead zone', () => {

@@ -121,7 +121,7 @@ export function drawHud(ctx,w,h,view){
  if(v.callout&&!v.docked)text(String(v.callout).toUpperCase(),20*S+90*S,(mmSize()+40)*S,15,YEL)
  const lh=h-num(v.lift?.left),rh=h-num(v.lift?.right)
  chat(lh,v.chat)
- if(alive){health(lh,me,v.mode,v.taps);ammo(w,rh,me,v.taps);streaks(w,rh,v.streak)}
+ if(alive){health(lh,me,v.mode,v.taps);ammo(w,rh,me,v.taps,num(v.t),!!v.lift);streaks(w,rh,v.streak)}
  else spectate(w,h,v)
  if(alive&&v.prompt)text(v.prompt,w/2,h/2+90*S,16,YEL)
  if(!menu)banner(w,h,v.banner,v.t)
@@ -464,20 +464,26 @@ function health(h,me,mode,taps={}){
  if(me.kit){caption(ix,y+44*S,28*S,22*S,GREEN,.2);text('KIT',ix+14*S,y+55*S,9,INK,'center',false);ix+=34*S}
  if(me.hasBomb){caption(ix,y+44*S,40*S,22*S,RED,.2);text('BOMB',ix+20*S,y+55*S,9,PAPER,'center',false)}
 }
-function ammo(w,h,me,taps={}){
+function ammo(w,h,me,taps={},t=0,touch=false){
  const W=me.weapon;if(!W)return
  const pw=280*S,ph=80*S,x=w-16*S-pw,y=h-96*S
- caption(x,y,pw,ph,PAPER,.12,true)
+ // Low mag with rounds to load: the whole panel flashes red (~2.5 Hz) so it gets tapped (T, 20 Dec).
+ const magN=num(W.mag),hasMag=Number.isFinite(W.magSize)&&W.magSize>0
+ const lowFlash=hasMag&&!(W.reload>0)&&num(W.reserve)>0&&magN<W.magSize&&magN<=Math.ceil(W.magSize*.25)
+ const on=lowFlash&&Math.sin(t*16)>-.2
+ caption(x,y,pw,ph,on?RED:PAPER,.12,!on)
+ taps.lowFlash=lowFlash
  // Touch: the weapon name half swaps, the ammo count half reloads.
  taps.swap={x,y,w:pw*.45,h:ph};taps.reload={x:x+pw*.45,y,w:pw*.55,h:ph}
- text(String(W.name||W.id||'').toUpperCase(),x+20*S,y+18*S,16,INK,'left',false)
+ text(String(W.name||W.id||'').toUpperCase(),x+20*S,y+18*S,16,on?PAPER:INK,'left',false)
  const melee=!Number.isFinite(W.magSize)||W.magSize<=0
  if(W.reload>0){
   text('RELOADING',x+pw-24*S,y+42*S,22,RED,'right',false);bar(x+24*S,y+60*S,pw-56*S,9*S,W.reload,YEL)
  }else if(!melee){
   const mag=Math.max(0,num(W.mag)),lowA=mag<=Math.ceil(W.magSize*.25)
-  text(mag,x+pw-90*S,y+42*S,38,lowA?RED:INK,'right',false)
-  text('/ '+(num(W.reserve)>0?'∞':0),x+pw-84*S,y+50*S,16,INK,'left',false)
+  text(mag,x+pw-90*S,y+42*S,38,on?PAPER:lowA?RED:INK,'right',false)
+  text('/ '+(num(W.reserve)>0?'∞':0),x+pw-84*S,y+50*S,16,on?PAPER:INK,'left',false)
+  if(lowFlash&&!(W.cycle!=null&&W.cycle<1))text(touch?'TAP TO RELOAD':'R  RELOAD',x+pw-24*S,y+68*S,11,on?PAPER:RED,'right',false)
   if(W.cycle!=null&&W.cycle<1){
    const bx=x+64*S,by=y+64*S,bw=pw-96*S
    bar(bx,by,bw,7*S,W.cycle,YEL)

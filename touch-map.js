@@ -4,7 +4,7 @@
 
 // The four always-on buttons, SWAP, the contextual ones, and the two keys. Everything else is a tap on the HUD
 // (ammo = reload, weapon name = swap too, cash = buy, score bar = scores) or automatic (reload when empty).
-// Movement is the D-pad (landscape) or the stick (portrait): see dpadVector and stickVector.
+// Movement is the D-pad (see dpadVector); stickVector is kept for the stick's maths.
 // key: held like that key (main.js's keys + onkeydown/onkeyup); mouse: held like that mouse flag; call: a one-shot.
 export const ACTIONS={
  fire:{special:'fire',label:'FIRE'},       // hold = aim down sights (+ gentle aim assist); scoped weapons fire on release
@@ -112,32 +112,41 @@ export function hudTap(taps,x,y){
 // Landscape, and near-square foldables (which keep the landscape controls rather than the portrait panel): the game
 // fills the screen and two putty pods sit over its bottom corners. Right pod: FIRE, with SWAP (the current gun), Nade,
 // Mitt and Jump on a circle about its crosshair, pi/4 apart, each button's centre of mass on the circle; the pod
-// shrink-wraps them with 18 px margins. Left pod (the same size): the Walkman PAUSE and DBG keys top-left and the Game &
-// Watch D-pad. Portrait: a panel below the game (knob stick; Nade/Swap over Jump/Mitt; FIRE below them).
+// shrink-wraps them with 18 px margins, then becomes a square (T, 20 Dec: side = the larger of its width and height) and
+// the cluster moves as one so its area-weighted centre of mass sits on the square's centre (pods6-169.html ?square).
+// Left pod (the same square): the Walkman PAUSE and DBG keys top-left and the Game & Watch D-pad, 30% bigger, centred
+// below them. Portrait: a panel below the game (D-pad; Nade/Swap over Jump/Mitt; FIRE below them).
 // Every control has a box (ctlBox) that is its touch target; buttons also carry s, their face's scale (a face is about
 // 200 units across, so a button's box is 200*s px).
 export const SQUARE=1.3 // w/h from which a screen is "real" landscape
 export const isWide=(w,h)=>w/h>=SQUARE||w/h>=.8&&w>=600
 // Design numbers at 1280x720 (k=1), measured from pods6-169.html. Right pod: dx in from the right edge, dy up from the
 // bottom; left pod: x in from the left edge.
-export const POD={w:338.83,h:269.41,margin:18}
+export const POD={w:338.83,h:338.83,margin:18} // square: the shrink-wrapped 338.83 x 269.41, squared
 export const RING={r:138,deg:{jump:180,punch:135,swap:90,nade:45}} // about FIRE's crosshair
 export const COM={jump:[-.505,4.513],punch:[-.311,-9.622],nade:[6.181,-4.07]} // centre of mass of each face, units
 const BS=.345 // the four small buttons
-const POD_R=[
+const RING_AT=[ // the cluster as the mockup shrink-wrapped it (before the move)
  {id:'fire',dx:151.5,dy:92,s:.78},
  {id:'jump',dx:289.33,dy:93.56,s:BS},   // 9 o'clock
  {id:'punch',dx:248.97,dy:186.26,s:BS}, // 10:30
  {id:'swap',dx:146.42,dy:231.75,s:BS},  // 12 o'clock
  {id:'nade',dx:56.05,dy:188.18,s:BS},   // 1:30
 ]
+// Area weights for the cluster's centre of mass (px^2 at k=1): FIRE (.78*96)^2, the shaped buttons (BS*100)^2, the gun
+// silhouette D*1.44 x D*.96 times .5/pi (D=90, the mockup's gun size).
+export const CLUSTER_W={fire:(.78*96)**2,jump:(BS*100)**2,punch:(BS*100)**2,nade:(BS*100)**2,swap:90*1.44*90*.96*.5/Math.PI}
+export const clusterCentre=list=>{const t=list.reduce((a,c)=>a+CLUSTER_W[c.id],0)
+ return [list.reduce((a,c)=>a+c.dx*CLUSTER_W[c.id],0)/t,list.reduce((a,c)=>a+c.dy*CLUSTER_W[c.id],0)/t]}
+const POD_R=(([cx,cy])=>RING_AT.map(c=>({...c,dx:c.dx+POD.w/2-cx,dy:c.dy+POD.h/2-cy})))(clusterCentre(RING_AT))
 export const KEY={w:62,h:40,gap:20} // Walkman keys, px at k=1 (the key face is 124x80 units at scale .5)
 export const DPAD={sc:.42,vg:21,hg:73,lrs:.72,w:250,h:176} // triangle scale, up/down and left/right offsets, left/right scale; box
+// (all at g=1; a D-pad control's g scales the lot: 1.3 in the landscape square, .82 in the portrait panel)
 export const SWAP_BOX={w:318,h:170} // SWAP's touch target, units (the gun silhouette; the morph may spill past it)
 const POD_L=[
  {id:'pause',x:POD.margin+KEY.w/2,dy:POD.h-POD.margin-KEY.h/2,shape:'key'},
  {id:'debug',x:POD.margin+KEY.w*1.5+KEY.gap,dy:POD.h-POD.margin-KEY.h/2,shape:'key'},
- {id:'dpad',x:169.41,dy:112.7,shape:'dpad'},
+ {id:'dpad',x:POD.w/2,dy:(POD.h-POD.margin-KEY.h)/2,g:1.3,shape:'dpad'}, // centred in the room below the keys
 ]
 // Contextual buttons (E, streak rewards) only show when the game offers them. Landscape: a tray at the bottom of the
 // view between the pods; portrait: free spots on the panel.
@@ -145,7 +154,7 @@ const TRAY=[{id:'streak3',d:56,shape:'pill'},{id:'streak5',d:56,shape:'pill'},{i
 // Portrait panel, 390 x PANEL_H design px from its top-left (pods5-tall-grid.html, panel top at 500 on 390x844).
 export const PANEL_H=344
 const PANEL=[
- {id:'stick',x:97.5,y:174.16,s:.7316,shape:'stick'},
+ {id:'dpad',x:103,y:190,g:.82,shape:'dpad'}, // where the knob stick was, filling its space
  {id:'fire',x:285.675,y:259.08,s:.62},
  {id:'nade',x:239.96,y:57.21,s:.2976},
  {id:'swap',x:333.95,y:54.48,s:.2976},
@@ -171,7 +180,7 @@ export function ctlBox(c){
 function sized(c,k,x,y){
  const o={id:c.id,shape:c.shape||'button',context:!!ACTIONS[c.id]?.context,x,y,k}
  if(o.shape==='key')Object.assign(o,{d:KEY.w*k,w:KEY.w*k,h:KEY.h*k})
- else if(o.shape==='dpad')Object.assign(o,{d:DPAD.w*k,w:DPAD.w*k,h:DPAD.h*k})
+ else if(o.shape==='dpad')Object.assign(o,{g:c.g,d:DPAD.w*c.g*k,w:DPAD.w*c.g*k,h:DPAD.h*c.g*k})
  else if(o.shape==='pill')o.d=c.d*k
  else{
   o.s=c.s*k
@@ -183,7 +192,7 @@ function sized(c,k,x,y){
 // The pods' scale: the mockup's size at 1280x720, never so small that the small buttons drop under ~45 px (short
 // landscape phones get taller pods instead), and no more than MAX_SCALE on tablets.
 export function podScale(w,h){
- const base=Math.min(w/1280,h/720),floor=Math.min(.72,w*.3/POD.w,h*.5/POD.h)
+ const base=Math.min(w/1280,h/720),floor=Math.min(.72,w*.3/POD.w,h*.62/POD.h)
  return Math.min(MAX_SCALE,Math.max(base,floor))
 }
 

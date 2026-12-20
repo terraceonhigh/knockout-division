@@ -142,3 +142,12 @@ for(const [w,h] of [[168,394],[149,159],[130,156],[208,392]])test(`grip screens 
  if(w>=160)assert.ok(b.texts.includes('HEAD')&&b.texts.some(s=>s.startsWith('RATCHET')),'feed shows weapon and HEAD') // the mock measures 9 px a letter at any size
  assert.ok(b.texts.includes('You'),'killer named')
 })
+test('lift: touch pods over the bottom corners push health, ammo (and its swap/reload taps) and streaks up above them',()=>{
+ const a=V(()=>{}),b=V(v=>{v.lift={left:270,right:250}})
+ run(a);run(b)
+ for(const k of ['swap','reload'])assert.ok(Math.abs(a.taps[k].y-250-b.taps[k].y)<1e-9,k+' tap rect lifted with the right pod')
+ assert.ok(b.taps.swap.y+b.taps.swap.h<=720-250,'ammo panel clear of the right pod')
+ const c=V(v=>{v.mode='de';v.lift={left:270,right:250}});run(c)
+ assert.ok(c.taps.buy.y+c.taps.buy.h<=720-270,'cash (buy tap) clear of the left pod')
+ const t=run(V(v=>{v.lift={left:270,right:250}})).texts;assert.ok(t.includes('HP'),'health still drawn')
+})

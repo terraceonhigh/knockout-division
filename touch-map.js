@@ -200,7 +200,9 @@ export function layout(w,h){
   const tw=items.reduce((a,c)=>a+(c.w??c.d),0)+gap*(items.length-1)
   let x=w/2-tw/2
   for(const c of items){const cw=c.w??c.d;c.x=x+cw/2;c.y=h-12*tk-(c.shape==='pill'?barHeight(c.d):c.d)/2;x+=cw+gap;controls.push(c)}
-  return {kind:'wide',scale:k,view:{x:0,y:0,w,h},panels,pads:panels,screens:null,lift:{left:ph,right:ph},tray:true,controls}
+  // The ring's dashed guide (moulded into the right pod), about FIRE's crosshair.
+  const F=controls.find(c=>c.id==='fire'),ring={x:F.x,y:F.y,r:RING.r*k,from:192,to:33}
+  return {kind:'wide',scale:k,view:{x:0,y:0,w,h},panels,pads:panels,screens:null,lift:{left:ph,right:ph},ring,controls}
  }
  const s=Math.min(w/390,.5*h/PANEL_H,MAX_SCALE),p=PANEL_H*s,ox=(w-390*s)/2,oy=h-p
  return {kind:'tall',scale:s,view:{x:0,y:0,w,h:h-p},panels:[{x:0,y:oy,w,h:p,side:'bottom'}],screens:null,lift:null,
@@ -218,8 +220,6 @@ export function dpadVector(dx,dy,dead=10){
  return {x,y,dir:[y>0?'up':y<0?'down':'',x>0?'right':x<0?'left':''].filter(Boolean).join(' ')}
 }
 
-// SWAP cycles the guns the player has in the order the game's number keys use; the next gun after `cur`.
-export function nextGun(have,cur){return have.length?have[(have.indexOf(cur)+1)%have.length]:cur}
 // The morph between two guns as strips to play (touch.js has one strip per primary, gun -> popper): [{gun, from, to}]
 // in frame fractions (0 = the gun, 1 = the popper). Primary -> primary goes through the doughball halfway.
 export function morphPlan(from,to,strips){

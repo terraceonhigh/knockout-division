@@ -1182,7 +1182,7 @@ window.onkeydown=e=>{
 window.onkeyup=e=>keys[e.code]=false
 // ?debug in the URL exposes live state for browser checks (screenshots, teleporting the camera); off by default.
 if(/[?&]debug\b/.test(globalThis.location?.search??""))window.KD={get me(){return me},get level(){return level},get players(){return players},
- get mode(){return mode},set mode(m){mode=m},get obj(){return obj},get plane(){return plane},get planes(){return planes},get traps(){return traps},get radar(){return radar},set radar(v){radar=v},get scores(){return scores},deploy,get toys(){return toys},get band(){return band},get bomb(){return bomb},get state(){return state},set state(s){state=s},cam,renderer,scene,mouse,keys:()=>keys,get vm(){return vm},finish,get world(){return world},get autoInfo(){return autoInfo}}
+ get mode(){return mode},set mode(m){mode=m},get obj(){return obj},get plane(){return plane},get planes(){return planes},get traps(){return traps},get radar(){return radar},set radar(v){radar=v},get scores(){return scores},deploy,get toys(){return toys},get band(){return band},get bomb(){return bomb},get state(){return state},set state(s){state=s},cam,renderer,scene,mouse,keys:()=>keys,get vm(){return vm},finish,get world(){return world},get autoInfo(){return autoInfo},get touch(){return touch}}
 let last=performance.now(),acc=0
 function loop(now){
  const dt=Math.min(.1,(now-last)/1000);last=now

@@ -115,7 +115,7 @@ const CSS=`
 #touch .joystick .front{box-sizing:border-box;background:#ffb04a!important;opacity:1!important;border:3px solid ${INK};box-shadow:inset 0 -7px 0 #f29a2e,0 6px 0 #b65d05,0 6px 0 3px ${INK}}
 #touch .joystick .front:after{content:'';position:absolute;left:20%;top:17%;width:34%;height:15%;border-radius:50%;background:#fff;opacity:.85;transform:rotate(-22deg)}
 #touch.shop .tb,#touch.shop .stick,#touch.shop .pill,#touch.shop .key,#touch.shop .dpad,#touch.shop .dbg{display:none}
-#touch.shop:not(.pick) .podL,#touch.shop:not(.pick) .podR{display:none}
+#touch.shop:not(.pick) .podL,#touch.shop:not(.pick) .podR,#touch.shop .ring{display:none}
 #touch .pk{position:absolute;pointer-events:auto;touch-action:none;box-sizing:border-box;border-radius:22px;background:linear-gradient(#efe8d6,#d6ccb2);
  border:3px solid #a99b78;box-shadow:inset 0 3px 0 #fffaf0,0 7px 0 #a99b78,0 9px 10px rgba(0,0,0,.28);display:flex;flex-direction:column;align-items:center;
  justify-content:center;gap:2px;padding:6px;overflow:hidden}
@@ -334,6 +334,10 @@ export function createTouch(nipplejs,game){
    Object.assign(el.style,{left:p.x+'px',top:p.y+'px',width:p.w+'px',height:p.h+'px'},
     p.side==='podL'?{borderRadius:`0 ${r} 0 0`}:p.side==='podR'?{borderRadius:`${r} 0 0 0`}:{})
    root.append(el)
+  }
+  if(L.ring){ // the dashed guide arc moulded into the right pod, under the buttons (pods6-169.html)
+   const {x,y,r,from,to}=L.ring,pt=d=>[x+r*Math.cos(d*Math.PI/180),y-r*Math.sin(d*Math.PI/180)],[ax,ay]=pt(from),[bx,by]=pt(to)
+   root.insertAdjacentHTML('beforeend',`<svg class="ring" style="position:absolute;left:0;top:0;width:${innerWidth}px;height:${innerHeight}px"><path d="M${ax} ${ay} A${r} ${r} 0 0 1 ${bx} ${by}" fill="none" stroke="#b9ab86" stroke-width="${2*L.scale}" stroke-dasharray="${3*L.scale} ${9*L.scale}" opacity=".8"/></svg>`)
   }
   for(const c of L.controls){
    if(c.shape==='dpad'){root.append(dpad(c));continue}

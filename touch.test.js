@@ -2,10 +2,12 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {ACTIONS,stickVector,tankDrive,TANK_TURN,createJumpDuck,fireStyle,isScoped,wrap,anglesTo,pickTarget,snapPitch,footprintSpan,pickSlots,SQUARE,
- nudge,hudTap,ASSIST_CONE,isWide,layout,barHeight} from './touch-map.js'
+ nudge,hudTap,ASSIST_CONE,isWide,layout,barHeight,ctlBox,dpadVector,morphPlan,podScale,POD,RING,COM,KEY,PANEL_H} from './touch-map.js'
+import {SWAP} from './swap-frames.js'
 import {WEAPONS,fire,hitboxes} from './weapons.js'
 
 const main=readFileSync(new URL('./main.js',import.meta.url),'utf8')
+const touchSrc=readFileSync(new URL('./touch.js',import.meta.url),'utf8')
 
 test('four always-on buttons, contextual ones, and every key they press is one main.js reads', () => {
  const always=Object.keys(ACTIONS).filter(id=>!ACTIONS[id].context&&!ACTIONS[id].call)
@@ -15,8 +17,9 @@ test('four always-on buttons, contextual ones, and every key they press is one m
  assert.deepEqual([ACTIONS.streak3.key,ACTIONS.streak5.key,ACTIONS.streak7.key],['KeyZ','KeyX','KeyV'])
  for(const a of Object.values(ACTIONS))if(a.key)assert.ok(main.includes(a.key),a.key+' is read by main.js')
  for(const a of Object.values(ACTIONS))if(a.mouse)assert.ok(main.includes('mouse.'+a.mouse),'mouse.'+a.mouse)
- // No buttons for what the HUD or the game does itself.
- for(const id of ['reload','swap','buy','scores','aim','crouch'])assert.equal(ACTIONS[id],undefined,id)
+ // No buttons for what the HUD or the game does itself (SWAP is a button since 20 Dec: the gun in hand).
+ for(const id of ['reload','buy','scores','aim','crouch'])assert.equal(ACTIONS[id],undefined,id)
+ assert.equal(ACTIONS.swap.call,'swap')
 })
 
 test('stick: radial dead zone, smooth start, clamped', () => {
@@ -145,40 +148,143 @@ test('HUD taps: the rect a point falls in, else null', () => {
  assert.equal(hudTap(taps,5,5),null);assert.equal(hudTap(undefined,5,5),null)
 })
 
-const inside=(c,r)=>c.x>=r.x&&c.x<=r.x+r.w&&c.y>=r.y&&c.y<=r.y+r.h
-for(const [w,h,kind] of [[390,844,'tall'],[844,390,'wide'],[820,1180,'tall'],[1180,820,'wide'],[360,740,'tall'],[740,360,'wide'],[412,915,'tall'],[915,412,'wide'],[692,717,'wide'],[1000,1000,'wide'],[717,692,'wide'],[790,818,'wide'],[560,700,'tall']]){
+// Touch targets overlap? Round faces (FIRE, Nade, Mitt, Jump, E, the stick) as circles, everything else as boxes.
+const round=c=>c.shape==='button'||c.shape==='stick'
+function overlap(a,b){
+ if(round(a)&&round(b))return Math.hypot(a.x-b.x,a.y-b.y)<(a.d+b.d)/2-.5
+ if(round(a)!==round(b)){const [c,r]=round(a)?[a,ctlBox(b)]:[b,ctlBox(a)]
+  return Math.hypot(c.x-Math.max(r.x0,Math.min(c.x,r.x1)),c.y-Math.max(r.y0,Math.min(c.y,r.y1)))<c.d/2-.5}
+ const A=ctlBox(a),B=ctlBox(b);return !(A.x1<=B.x0+.5||B.x1<=A.x0+.5||A.y1<=B.y0+.5||B.y1<=A.y0+.5)
+}
+const inRect=(b,r)=>b.x0>=r.x-.5&&b.x1<=r.x+r.w+.5&&b.y0>=r.y-.5&&b.y1<=r.y+r.h+.5
+for(const [w,h,kind] of [[390,844,'tall'],[844,390,'wide'],[820,1180,'tall'],[1180,820,'wide'],[360,740,'tall'],[740,360,'wide'],[412,915,'tall'],[915,412,'wide'],[692,717,'wide'],[1000,1000,'wide'],[717,692,'wide'],[790,818,'wide'],[560,700,'tall'],[1280,720,'wide'],[1920,1080,'wide']]){
  test(`layout ${w}x${h}`, () => {
   assert.equal(isWide(w,h),kind==='wide')
   const L=layout(w,h)
   assert.equal(L.kind,kind)
   assert.ok(L.view.w>0&&L.view.h>0)
-  if(kind==='tall')assert.ok(L.view.h>=h*.5,'game keeps at least half the screen')
-  // Squarish screens (a fold's inner screen) give the grips full size and the game the middle half or so.
-  else assert.ok(L.view.w>=w*(w/h<SQUARE?.45:.55),'game keeps most of the width')
   const ids=new Set(L.controls.map(c=>c.id))
-  for(const id of [...Object.keys(ACTIONS),'stick'])assert.ok(ids.has(id),id+' placed')
+  for(const id of [...Object.keys(ACTIONS),kind==='tall'?'stick':'dpad'])assert.ok(ids.has(id),id+' placed')
   assert.equal(L.controls.length,ids.size,'one of each')
+  assert.equal(L.screens,null,'no grip screens: the HUD draws the minimap and feed on the view')
+  if(kind==='tall'){
+   assert.ok(L.view.h>=h*.5,'game keeps at least half the screen')
+   assert.deepEqual(L.view,{x:0,y:0,w,h:L.panels[0].y},'the view ends where the panel starts')
+  }else{
+   // The game fills the screen; the pods sit over its bottom corners, the same size, mirrored.
+   assert.deepEqual(L.view,{x:0,y:0,w,h})
+   const [pl,pr]=L.panels
+   assert.ok(pl.x===0&&pr.x+pr.w===w&&pl.y+pl.h===h&&pr.y+pr.h===h,'pods in the bottom corners')
+   assert.ok(pl.w===pr.w&&pl.h===pr.h,'pods the same size')
+   assert.ok(pl.w+pr.w<=w*.62,'the game keeps the middle')
+   assert.deepEqual(L.lift,{left:pl.h,right:pr.h},'the HUD is told how high the pods reach')
+  }
   for(const c of L.controls){
-   const hh=c.shape==='pill'?barHeight(c.d)/2:c.d/2
-   assert.ok(c.x-c.d/2>=-1&&c.x+c.d/2<=w+1&&c.y-hh>=-1&&c.y+hh<=h+1,c.id+' on screen')
-   assert.ok(!inside(c,{x:L.view.x+1,y:L.view.y+1,w:L.view.w-2,h:L.view.h-2}),c.id+' not over the game view')
+   const b=ctlBox(c)
+   assert.ok(b.x0>=-1&&b.x1<=w+1&&b.y0>=-1&&b.y1<=h+1,c.id+' on screen')
+   // Always-on controls live on the putty; contextual ones (E, streaks) may sit in the tray over the view.
+   if(!c.context)assert.ok(L.panels.some(p=>inRect(b,p)),c.id+' on a pod/panel')
+   else if(kind==='wide')assert.ok(b.x0>=L.panels[0].w&&b.x1<=w-L.panels[1].w,c.id+' in the tray between the pods')
    if(c.shape==='button')assert.ok(c.d>=40,`${c.id} ${c.d.toFixed(0)} px: big enough for a thumb`)
    if(c.shape==='pill')assert.ok(c.d>=44&&barHeight(c.d)>=28,c.id+' pill big enough')
+   if(c.shape==='key')assert.ok(c.w>=36&&c.h>=24,c.id+' key big enough')
+   if(c.shape==='swap')assert.ok(c.w>=64&&c.h>=34,`swap ${c.w|0}x${c.h|0} big enough`)
   }
-  // FIRE is the biggest button and sits on the right; MOVE on the left.
+  // FIRE is the biggest button and sits on the right; movement on the left.
   const by=id=>L.controls.find(c=>c.id===id),F=by('fire')
-  for(const id of ['jump','punch','nade'])assert.ok(F.d>by(id).d,'FIRE bigger than '+id)
-  assert.ok(F.x>w/2,'FIRE on the right');assert.ok(by('stick').x<w/2,'MOVE on the left')
-  // Nothing overlaps (round faces as circles, pills as boxes).
-  const box=c=>c.shape==='pill'?{x0:c.x-c.d/2,x1:c.x+c.d/2,y0:c.y-barHeight(c.d)/2,y1:c.y+barHeight(c.d)/2}:{x0:c.x-c.d/2,x1:c.x+c.d/2,y0:c.y-c.d/2,y1:c.y+c.d/2}
+  for(const id of ['jump','punch','nade','use'])assert.ok(F.d>by(id).d,'FIRE bigger than '+id)
+  assert.ok(F.x>w/2,'FIRE on the right');assert.ok(by(kind==='tall'?'stick':'dpad').x<w/2,'movement on the left')
   const cs=L.controls
-  for(let i=0;i<cs.length;i++)for(let j=i+1;j<cs.length;j++){
-   const a=cs[i],b=cs[j]
-   if(a.shape!=='pill'&&b.shape!=='pill')assert.ok(Math.hypot(a.x-b.x,a.y-b.y)>=(a.d+b.d)/2-.5,`${a.id} and ${b.id} overlap`)
-   else{const A=box(a),B=box(b);assert.ok(A.x1<=B.x0||B.x1<=A.x0||A.y1<=B.y0||B.y1<=A.y0,`${a.id} and ${b.id} overlap`)}
-  }
+  for(let i=0;i<cs.length;i++)for(let j=i+1;j<cs.length;j++)assert.ok(!overlap(cs[i],cs[j]),`${cs[i].id} and ${cs[j].id} overlap`)
  })
 }
+
+test('landscape at 1280x720 is the mockup (pods6-169.html), to the pixel', () => {
+ const L=layout(1280,720),by=id=>L.controls.find(c=>c.id===id),near=(a,b,e=.6)=>Math.abs(a-b)<=e
+ assert.equal(L.scale,1)
+ const want={fire:[1128.5,628],jump:[990.67,626.44],punch:[1031.03,533.74],swap:[1133.58,488.25],nade:[1223.95,531.82],dpad:[169.41,607.3]}
+ for(const [id,[x,y]] of Object.entries(want))assert.ok(near(by(id).x,x)&&near(by(id).y,y),`${id} at ${by(id).x.toFixed(1)},${by(id).y.toFixed(1)}`)
+ const [pl,pr]=L.panels
+ assert.ok(near(pr.x,941.17)&&near(pr.y,450.59)&&near(pl.w,338.83)&&near(pl.h,269.41),'pod size and place')
+ // The ring: every small button's centre of mass on a circle about FIRE's crosshair, pi/4 apart, 12 o'clock to 9.
+ const F=by('fire')
+ for(const [id,deg] of Object.entries(RING.deg)){
+  const c=by(id),[mx,my]=id==='swap'?[-0.0392*1.44*260.87,0.0203*.96*260.87]:COM[id] // swap: the gun image's centre of mass
+  const cx=c.x+mx*c.s,cy=c.y+my*c.s
+  assert.ok(near(Math.hypot(cx-F.x,cy-F.y),RING.r,1.2),`${id} on the ring (${Math.hypot(cx-F.x,cy-F.y).toFixed(1)})`)
+  assert.ok(near(Math.atan2(F.y-cy,cx-F.x)*180/Math.PI,deg,.6),`${id} at ${deg} degrees`)
+ }
+ assert.deepEqual(L.ring&&[L.ring.x,L.ring.y,L.ring.r],[F.x,F.y,RING.r],'the guide arc is the ring')
+ // Walkman keys: top-left of the left pod, 18 px in, ~20 px apart.
+ const p=by('pause'),d=by('debug'),pb=ctlBox(p),db=ctlBox(d)
+ assert.ok(near(pb.x0,POD.margin)&&near(pb.y0,pl.y+POD.margin),'PAUSE 18 px in from the pod corner')
+ assert.ok(near(db.x0-pb.x1,KEY.gap)&&near(p.y,d.y),'DBG beside it, 20 px apart')
+})
+
+test('pods scale: the mockup size at 1280x720, never too small on a phone, capped on tablets', () => {
+ assert.equal(podScale(1280,720),1)
+ assert.equal(podScale(2560,1440),1.25)
+ for(const [w,h] of [[844,390],[740,360],[915,412],[692,717]])assert.ok(podScale(w,h)*.345*200>=42,`${w}x${h} small buttons ${(podScale(w,h)*69).toFixed(0)} px`)
+ for(const [w,h] of [[844,390],[740,360]]){const k=podScale(w,h);assert.ok(POD.h*k<=h*.5+.5&&POD.w*k<=w*.3+.5,'pods leave the middle and top for the game')}
+})
+
+test('portrait at 390x844 is the mockup (pods5-tall-grid.html): panel from y=500, 2x2 grid over FIRE', () => {
+ const L=layout(390,844),by=id=>L.controls.find(c=>c.id===id),near=(a,b,e=.6)=>Math.abs(a-b)<=e
+ assert.equal(L.panels[0].y,844-PANEL_H);assert.equal(L.panels[0].y,500)
+ assert.ok(near(by('stick').x,97.5)&&near(by('stick').y,674.16)&&near(by('fire').x,285.68)&&near(by('fire').y,759.08))
+ // grid: Nade, Swap on top; Jump, Mitt below; centres of mass on the cell centres
+ const cell=(id,cx,cy)=>{const c=by(id),[mx,my]=COM[id];assert.ok(near(c.x+mx*c.s,cx,.3)&&near(c.y+my*c.s,cy,.3),id+' centre of mass on its cell')}
+ cell('nade',241.8,556);cell('jump',241.8,642.85);cell('punch',329.55,642.85)
+ assert.ok(by('swap').y<by('punch').y&&by('swap').x>by('nade').x)
+ assert.ok(by('pause').y<by('stick').y&&by('pause').x<by('debug').x)
+})
+
+test('D-pad: 8-way by angle from the centre, diagonals between triangles, a small dead zone', () => {
+ const r2=Math.SQRT1_2,eq=(v,x,y,dir)=>{assert.ok(Math.abs(v.x-x)<1e-9&&Math.abs(v.y-y)<1e-9,`${JSON.stringify(v)} vs ${x},${y}`);assert.equal(v.dir,dir)}
+ // screen y is down; the vector's y is forward
+ eq(dpadVector(0,-40),0,1,'up');eq(dpadVector(0,40),0,-1,'down');eq(dpadVector(-40,0),-1,0,'left');eq(dpadVector(40,0),1,0,'right')
+ eq(dpadVector(30,-30),r2,r2,'up right');eq(dpadVector(-30,-30),-r2,r2,'up left');eq(dpadVector(30,30),r2,-r2,'down right');eq(dpadVector(-30,30),-r2,-r2,'down left')
+ // sector edges at 22.5 degrees either side of each direction
+ const at=deg=>dpadVector(50*Math.cos(deg*Math.PI/180),-50*Math.sin(deg*Math.PI/180))
+ assert.equal(at(22).dir,'right');assert.equal(at(23).dir,'up right');assert.equal(at(67).dir,'up right');assert.equal(at(68).dir,'up')
+ assert.equal(at(-158).dir,'left');assert.equal(at(-157).dir,'down left')
+ eq(dpadVector(3,-4),0,0,'');eq(dpadVector(0,0),0,0,'');eq(dpadVector(6,-8,12),0,0,'')
+ for(let d=0;d<360;d+=7){const v=at(d);assert.ok(Math.abs(Math.hypot(v.x,v.y)-1)<1e-9,'full speed in every sector')}
+ // tank mode reads it like the stick: y walks, x turns
+ assert.equal(tankDrive(dpadVector(0,-40),1).forward,1);assert.equal(tankDrive(dpadVector(40,0),1).strafe,0)
+})
+
+test('SWAP: a tap cycles the gun (main.js), the face morphs from the old gun to the new', () => {
+ assert.match(main,/name==='swap'&&state==='play'&&me\.alive\)cycleSlot\(1\)/,'call swap cycles to the next gun')
+ assert.match(main,/function cycleSlot\(dir\)\{\n const have=SLOTS\.filter/,'cycleSlot walks the slots the player has')
+ assert.match(main,/touch\.setGun\(me\?\.alive\?weaponId\(me\):null\)/,'main tells touch which gun is in hand every frame')
+ const S=Object.keys(SWAP.strips)
+ assert.deepEqual(morphPlan('ratchet','popper',S),[{gun:'ratchet',from:0,to:1}])
+ assert.deepEqual(morphPlan('popper','clapper',S),[{gun:'clapper',from:1,to:0}],'the way back plays the strip backwards')
+ assert.deepEqual(morphPlan('buzzer','longspring',S),[{gun:'buzzer',from:0,to:.5},{gun:'longspring',from:.5,to:0}],'primary to primary via the doughball')
+ assert.deepEqual(morphPlan('popper','popper',S),[]);assert.deepEqual(morphPlan(null,'popper',S),[]);assert.deepEqual(morphPlan('glove','popper',S),[])
+})
+
+test('SWAP frames: a strip for every primary, PNG strips of n frames, small', () => {
+ const prim=Object.keys(WEAPONS).filter(id=>WEAPONS[id].slot==='primary')
+ assert.deepEqual(Object.keys(SWAP.strips).sort(),prim.sort())
+ assert.ok(SWAP.n>=12&&SWAP.unit>0&&SWAP.cx>0&&SWAP.cx<SWAP.w&&SWAP.cy>0&&SWAP.cy<SWAP.h)
+ let total=0
+ for(const u of Object.values(SWAP.strips)){
+  const b=Buffer.from(u.split(',')[1],'base64');total+=b.length
+  assert.equal(b.toString('latin1',1,4),'PNG')
+  assert.equal(b.readUInt32BE(16),SWAP.w*SWAP.n);assert.equal(b.readUInt32BE(20),SWAP.h)
+ }
+ assert.ok(total<200e3,`${total} bytes`)
+ assert.match(touchSrc,/MORPH_MS=400/,'the morph takes 0.4 s')
+})
+
+test('keys and faces: Walkman PAUSE/DBG, no swap glyph anywhere, cel ink on every face', () => {
+ for(const [w,h] of [[1280,720],[390,844]]){const L=layout(w,h);for(const id of ['pause','debug'])assert.equal(L.controls.find(c=>c.id===id).shape,'key')}
+ assert.equal(ACTIONS.pause.label,'❚❚');assert.equal(ACTIONS.debug.label,'DBG')
+ for(const f of ['touch.js','touch-map.js','main.js','hud.js'])assert.ok(!readFileSync(new URL('./'+f,import.meta.url),'utf8').includes('⇄'),f+' has no ⇄')
+ assert.match(touchSrc,/filter="url\(#ko-toner\)"/,'laser-toner legends');assert.match(touchSrc,/if\(shape!=='key'\)\{ \/\/ matte keys get no specular/)
+})
 
 for(const [w,h] of [[390,844],[844,390],[360,740],[740,360],[790,818],[692,717],[820,1180],[1180,820]]){
  test(`loadout buttons on the pad ${w}x${h}: on the panels, apart, thumb-sized`, () => {
@@ -188,7 +294,7 @@ for(const [w,h] of [[390,844],[844,390],[360,740],[740,360],[790,818],[692,717],
   for(const r of R){assert.ok(inPanel(r),'on a panel');assert.ok(r.w>=70&&r.h>=60,`${r.w|0}x${r.h|0} big enough`)}
   for(let i=0;i<4;i++)for(let j=i+1;j<4;j++){const a=R[i],b=R[j];assert.ok(a.x+a.w<=b.x||b.x+b.w<=a.x||a.y+a.h<=b.y||b.y+b.h<=a.y,`${i} and ${j} overlap`)}
   if(L.kind==='tall')assert.ok(R[0].y===R[1].y&&R[2].y===R[3].y&&R[0].x===R[2].x,'2x2')
-  else assert.ok(R[0].x<w/2&&R[1].x<w/2&&R[2].x>w/2&&R[3].x>w/2,'two per grip')
+  else assert.ok(R[0].x<w/2&&R[1].x<w/2&&R[2].x>w/2&&R[3].x>w/2,'two per pod')
  })
 }
 
@@ -198,7 +304,8 @@ test('touch.js loads in node and stays off without a touch screen (no timers, no
  const t=createTouch(null,{relayout:()=>calls.push('relayout')})
  assert.equal(t.active,false);assert.equal(t.move,null);assert.equal(t.crouch,false)
  assert.deepEqual(t.view(800,400),{x:0,y:0,w:800,h:400})
- t.setMode('play');t.setContext({use:true,streaks:new Set([3])});t.resize()
+ t.setMode('play');t.setContext({use:true,streaks:new Set([3])});t.setGun('ratchet');t.resize()
+ assert.equal(t.lift,null);assert.equal(t.gun,null)
  assert.deepEqual(calls,[])
  assert.deepEqual(t.settings,{tank:false,assist:true,hitboxes:false,autofire:true},'tank mode is off by default; auto-fire on')
 })
@@ -306,40 +413,11 @@ test('firing solution: foe on the ray; walls, teammates and misses give none', (
 
 test('main.js: auto-fire is touch-only and Auto-fire is a DBG switch', () => {
  assert.ok(/function touchAuto/.test(main)&&/touch\.active&&touch\.settings\.autofire/.test(main))
- const touchSrc=readFileSync(new URL('./touch.js',import.meta.url),'utf8')
  assert.ok(/autofire:true/.test(touchSrc)&&/'autofire','Auto-fire/.test(touchSrc))
 })
 
-// ---------- split grips: controls in the bottom half, screens (minimap, kill feed) in the top (T, 19 Dec 20:31Z) ----------
-for(const [w,h] of [[790,818],[692,717],[717,692],[844,390],[915,412],[740,360],[1180,820],[1000,1000]]){
- test(`split grips ${w}x${h}: controls in the bottom half, minimap left and kill feed right above them`, () => {
-  const L=layout(w,h)
-  assert.ok(L.screens,'screens up');assert.equal(L.pads.length,2)
-  const {map,feed}=L.screens
-  assert.ok(map.x+map.w<=L.view.x&&feed.x>=L.view.x+L.view.w,'minimap on the left grip, feed on the right')
-  for(const r of [map,feed])assert.ok(r.w>=100&&r.h>=100&&r.y>=0,`screen ${r.w|0}x${r.h|0} readable`)
-  for(const p of L.pads){
-   assert.ok(p.y+p.h===h,'pad runs to the bottom')
-   assert.ok(p.h>=h/2-.5&&p.h<=h*.65+.5,`pad ${p.h|0} of ${h}: half, up to 65% on short screens`)
-   if(h>=600)assert.ok(Math.abs(p.h-h/2)<1,'half tall when there is room')
-  }
-  const ext=c=>{const hh=c.shape==='pill'?barHeight(c.d)/2:c.d/2;return {x0:c.x-c.d/2,x1:c.x+c.d/2,y0:c.y-hh,y1:c.y+hh}}
-  for(const c of L.controls){
-   const e=ext(c),p=L.pads[c.x<w/2?0:1]
-   assert.ok(e.y0>=p.y-.5&&e.y1<=h+.5&&e.x0>=p.x-.5&&e.x1<=p.x+p.w+.5,c.id+' inside its grip\'s bottom half')
-   for(const r of [map,feed])assert.ok(e.y0>=r.y+r.h||e.x1<=r.x||e.x0>=r.x+r.w,c.id+' clear of the screens')
-  }
-  // Thumbs rest low and outward: FIRE and MOVE are the lowest big things on their grips.
-  const by=id=>L.controls.find(c=>c.id===id)
-  assert.ok(by('fire').y>by('punch').y&&by('fire').y>by('nade').y&&by('fire').y+by('fire').d/2>=h-.3*L.pads[1].h,'FIRE low')
-  assert.ok(by('stick').y>by('pause').y&&by('stick').y>by('streak3').y&&by('stick').y+by('stick').d/2>=h-.3*L.pads[0].h,'MOVE low')
-  assert.ok(by('fire').x>w-L.pads[1].w/2-1,'FIRE toward the outer edge')
-  // K.O. loadout buttons fill the bottom halves too, below the screens.
-  for(const r of pickSlots(L,4))assert.ok(r.y>=L.pads[0].y-.5&&r.y+r.h<=h+.5,'loadout button in the bottom half')
- })
-}
-test('portrait has no grip screens', () => {for(const [w,h] of [[390,844],[820,1180]])assert.equal(layout(w,h).screens,null)})
-test('main.js docks the minimap and feed only when touch grips have screens', () => {
+test('main.js docks the minimap and feed only when touch grips have screens (never, with pods), and lifts the HUD over the pods', () => {
+ assert.match(main,/lift:touch\.lift/)
  assert.match(main,/docked:!!touch\.screens/)
  assert.match(main,/gripScreens\(lastHud\)/)
 })
